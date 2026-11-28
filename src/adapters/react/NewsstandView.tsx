@@ -196,12 +196,10 @@ export function NewsstandView({
             >
               {/* 背面レイヤー：Blender物理レンダリングの金属ラック本体 */}
               {isFourSlotDesktop ? (
-                <img
-                  alt=""
+                <div
                   aria-hidden="true"
                   className="baiten-rack__body-art"
-                  decoding="async"
-                  src={kioskRackBodyUrl}
+                  style={{ backgroundImage: `url(${kioskRackBodyUrl})` }}
                 />
               ) : null}
 
@@ -221,12 +219,10 @@ export function NewsstandView({
 
               {/* 前面レイヤー：Blender物理レンダリングの連続クロームワイヤーケージ */}
               {isFourSlotDesktop ? (
-                <img
-                  alt=""
+                <div
                   aria-hidden="true"
                   className="baiten-rack__wires-art"
-                  decoding="async"
-                  src={kioskRackWiresUrl}
+                  style={{ backgroundImage: `url(${kioskRackWiresUrl})` }}
                 />
               ) : null}
             </div>
@@ -329,18 +325,16 @@ function FoldedNewspaperSlot({
     <div className="baiten-slot">
       <div className="baiten-slot__pocket">
         <button
-          aria-label={`${config.title}（${config.category}）を開く`}
           className={`baiten-folded baiten-folded--${config.theme}${defaultHighlighted ? " is-featured" : ""}`}
           onClick={onOpen}
+          title={`${config.title}（${config.category}）を開く`}
           type="button"
         >
           {/* 実写古紙テクスチャ＋3D多層シートの物理新聞紙プレート */}
-          <img
-            alt=""
+          <div
             aria-hidden="true"
             className="baiten-folded__paper-plate"
-            decoding="async"
-            src={foldedPaperUrl}
+            style={{ backgroundImage: `url(${foldedPaperUrl})` }}
           />
           {/* インク層（mix-blend-mode: multiply で古紙繊維へ印刷インクを馴染ませる） */}
           <div className="baiten-folded__ink">
@@ -374,7 +368,9 @@ function FoldedNewspaperSlot({
           aria-hidden="true"
           className={`baiten-slot__wire${usePerSlotWire ? " is-always-visible" : ""}`}
           decoding="async"
+          height={260}
           src={kioskWireSlotUrl}
+          width={640}
         />
       </div>
 
@@ -510,7 +506,9 @@ function BroadsheetFoldedFront({
                   alt=""
                   className={`baiten-mini-photo baiten-mini-photo--${theme}`}
                   decoding="async"
+                  height={600}
                   src={heroSrc}
+                  width={800}
                 />
               ) : null}
               <div className="baiten-mini-columns">
@@ -554,7 +552,9 @@ function SportsFoldedFront({
               alt=""
               className="baiten-mini-sports__photo"
               decoding="async"
+              height={600}
               src={heroSrc}
+              width={800}
             />
           ) : null}
           <div className="baiten-mini-sports__ticker">

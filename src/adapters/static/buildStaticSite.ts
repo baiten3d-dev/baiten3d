@@ -4,6 +4,7 @@ import {
   cp,
   mkdir,
   readdir,
+  readFile,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -59,6 +60,10 @@ export interface BuildStaticSiteResult {
 interface RuntimeAssets {
   readonly scripts: readonly string[];
   readonly styles: readonly string[];
+  readonly inlineCss: string;
+  readonly kioskBg?: string;
+  readonly morningBg?: string;
+  readonly spreadPlate?: string;
 }
 
 const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#18191D"/><rect x="11" y="10" width="42" height="44" rx="3" fill="#EFECE4"/><line x1="17" y1="18" x2="47" y2="18" stroke="#1C1B19" stroke-width="2.5"/><line x1="17" y1="22" x2="47" y2="22" stroke="#1C1B19" stroke-width="1"/><rect x="35" y="27" width="12" height="21" fill="#1C1B19"/><line x1="17" y1="29" x2="31" y2="29" stroke="#1C1B19" stroke-width="2"/><line x1="17" y1="36" x2="31" y2="36" stroke="#1C1B19" stroke-width="1.5"/><line x1="17" y1="43" x2="31" y2="43" stroke="#1C1B19" stroke-width="1.5"/></svg>`;
@@ -525,12 +530,28 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
       (entry) =>
         `<script type="application/ld+json">${JSON.stringify(entry).replace(/</g, "\\u003c")}</script>`
     ),
-    ...ctx.runtimeAssets.styles.map(
-      (href) => `<link rel="stylesheet" href="${prefix}${escapeHtml(href)}">`
-    ),
-    ctx.runtimeAssets.styles.length === 0
-      ? `<style>body{margin:0;background:#16181C;color:#EFECE4;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;line-height:1.8}main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem}a{color:#E6D7B9}img{max-width:100%;height:auto}.baiten-figure{margin:1.25rem 0;padding:1rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);overflow-x:auto}</style>`
+    ctx.runtimeAssets.scripts.length > 0
+      ? `<link rel="preload" as="fetch" crossorigin="anonymous" href="${prefix}site-data.json">`
       : "",
+    doc.initialView.kind === "stand" && ctx.runtimeAssets.kioskBg
+      ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.kioskBg)}">`
+      : "",
+    doc.initialView.kind !== "stand" && ctx.runtimeAssets.morningBg
+      ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.morningBg)}">`
+      : "",
+    doc.initialView.kind === "edition" && ctx.runtimeAssets.spreadPlate
+      ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.spreadPlate)}">`
+      : "",
+    ctx.runtimeAssets.inlineCss
+      ? `<style>${ctx.runtimeAssets.inlineCss}</style>`
+      : ctx.runtimeAssets.styles.length > 0
+        ? ctx.runtimeAssets.styles
+            .map(
+              (href) =>
+                `<link rel="stylesheet" href="${prefix}${escapeHtml(href)}">`
+            )
+            .join("\n  ")
+        : `<style>body{margin:0;background:#16181C;color:#EFECE4;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;line-height:1.8}main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem}a{color:#E6D7B9}img{max-width:100%;height:auto}.baiten-figure{margin:1.25rem 0;padding:1rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);overflow-x:auto}</style>`,
   ]
     .filter(Boolean)
     .join("\n  ");
@@ -713,12 +734,12 @@ async function copySiteRuntimeIfPresent(
   runtimeDistDir: string | undefined,
   outDir: string
 ): Promise<RuntimeAssets> {
-  if (!runtimeDistDir) return { scripts: [], styles: [] };
+  if (!runtimeDistDir) return { scripts: [], styles: [], inlineCss: "" };
   const assetsDir = join(runtimeDistDir, "assets");
   try {
     await access(assetsDir);
   } catch {
-    return { scripts: [], styles: [] };
+    return { scripts: [], styles: [], inlineCss: "" };
   }
 
   const destAssets = join(outDir, "assets");
@@ -732,7 +753,28 @@ async function copySiteRuntimeIfPresent(
     .filter((file) => file.endsWith(".css"))
     .map((file) => `assets/${file}`);
 
-  return { scripts, styles };
+  // 軽量なランタイム CSS（約 9.8 kB gzip）をインライン化してレンダーブロッキングをゼロにする
+  let inlineCss = "";
+  for (const stylePath of styles) {
+    const raw = await readFile(join(outDir, stylePath), "utf8");
+    inlineCss += raw.replace(/<\/style>/gi, "<\\/style>");
+  }
+
+  const findAsset = (prefixName: string): string | undefined => {
+    const found = files.find(
+      (f) => f.startsWith(prefixName) && f.endsWith(".webp")
+    );
+    return found ? `assets/${found}` : undefined;
+  };
+
+  return {
+    scripts,
+    styles,
+    inlineCss,
+    kioskBg: findAsset("kiosk-bg-"),
+    morningBg: findAsset("morning-table-bg-"),
+    spreadPlate: findAsset("spread-newsprint-blank-"),
+  };
 }
 
 async function writeHtmlRoute(

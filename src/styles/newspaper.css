@@ -109,8 +109,9 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
-  display: block;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position: center;
   pointer-events: none;
   z-index: 1;
   filter: drop-shadow(0 20px 36px rgba(0, 0, 0, 0.42));
@@ -498,6 +499,7 @@
 
 .baiten-lead-photo img {
   width: 100%;
+  height: auto;
   aspect-ratio: 16 / 10;
   max-height: 220px;
   object-fit: cover;
@@ -1139,7 +1141,8 @@
   }
   .baiten-broadsheet__plate--mobile {
     display: block;
-    object-fit: cover;
+    background-size: cover;
+    background-position: center;
     inset: -8% -4%;
     width: 108%;
     height: 116%;
@@ -1550,6 +1553,7 @@
 
 .baiten-focus-hero img {
   width: 100%;
+  height: auto;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   display: block;

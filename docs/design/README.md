@@ -34,3 +34,31 @@
 | `cafe-table`（落ち着いた喫茶店） | `culture`（`夕刊くらし新報`） | [画面案](mockups/cafe-table-spread-large.jpg) / [実画面](comparisons/cafe-table-spread-large-live.webp) |
 | `night-desk`（静かな夜の書斎デスク） | `economic`（`日刊設計経済`） | [画面案](mockups/night-desk-spread-large.jpg) / [実画面](comparisons/night-desk-spread-large-live.webp) |
 | スポーツ紙テーマ参考 | `sports`（`グリモアスポーツ`）※上部トグルは単一読書モードへ統一 | [画面案](mockups/sports-paper-large.jpg) / [実画面](comparisons/sports-paper-large-live.webp) |
+
+## 5. Lighthouse 計測結果（実ビルド・gzip配信）
+
+`examples/newsstand` を `baiten3d build` で静的出力し、gzip 圧縮配信に対して Lighthouse（Desktop / Mobile）を全 4 画面種別で実測した結果です。
+
+| 環境 | 対象ページ | Performance | Accessibility | Best Practices | SEO | CLS | LCP |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Desktop | 駅売店（`/`） | **100** | **100** | **100** | **100** | `0.0098` | `584 ms` |
+| Desktop | 一面見開き（`/it-news/`） | **100** | **100** | **100** | **100** | `0.0000` | `485 ms` |
+| Desktop | 記事フォーカス（`/it-news/webgpu-era/`） | **100** | **100** | **100** | **100** | `0.0058` | `485 ms` |
+| Desktop | 全記事アーカイブ（`/it-news/archive/`） | **100** | **100** | **100** | **100** | `0.0000` | `444 ms` |
+| Mobile | 駅売店（`/`） | **98** | **100** | **100** | **100** | `0.0158` | `2,477 ms` |
+| Mobile | 一面見開き（`/it-news/`） | **97** | **100** | **100** | **100** | `0.0000` | `2,628 ms` |
+| Mobile | 記事フォーカス（`/it-news/webgpu-era/`） | **99** | **100** | **100** | **100** | `0.0093` | `2,255 ms` |
+| Mobile | 全記事アーカイブ（`/it-news/archive/`） | **99** | **100** | **100** | **100** | `0.0000` | `2,102 ms` |
+
+## 6. SEO（JS 無効閲覧）＆ `npm pack` 外部 React 19 組み込み検証
+
+- **JS 無効時のセマンティック HTML・SEO 検証（Playwright `javaScriptEnabled: false`）**：
+  - `/`：`WebSite` JSON-LD、自己参照 `canonical`、`h1: 本日の新聞`
+  - `/it-news/`：`CollectionPage` JSON-LD、自己参照 `canonical`、抜粋＋リンクのみ（本文重複なし）
+  - `/it-news/webgpu-era/`：`NewsArticle`＋`BreadcrumbList` JSON-LD、自己参照 `canonical`、本文全文の完全可読を確認
+  - `/it-news/archive/`：`CollectionPage` JSON-LD、全記事クローラ索引を確認
+  - `sitemap.xml`：全 41 URL を出力
+- **`npm pack` パッケージ検証（外部 React 19 プロジェクト）**：
+  - 生成 tarball（`baiten3d-0.1.0.tgz`）を独立した React 19 環境へインストール
+  - CLI：`npx baiten3d --version`（`0.1.0`）および `npx baiten3d build` による 41 HTML / 4 画像 / 25 検索エントリ出力を確認
+  - React 19 ライブラリ：`baiten3d` からの `NewsstandView`・`NewspaperViewer`・`ArchiveIndexView`・`composeSite` および `baiten3d/styles.css` の読み込み・SSR 描画を確認
