@@ -20,6 +20,11 @@ const publication = composePublication(
       publishedAt: "2026-11-28",
       summary: "Markdownから立体紙面を自動組版する。",
       body: "ここに記事の全文が入ります。",
+      bodyHtml:
+        '<h2 id="sec-1">初期表示にHTMLを優先する理由</h2><p>ここに記事の全文が入ります。</p>',
+      headings: [
+        { id: "sec-1", text: "初期表示にHTMLを優先する理由", level: 2 },
+      ],
       heroImage: "studio-desk.webp",
       heroCaption: "制作環境",
     },
@@ -69,6 +74,42 @@ describe("NewspaperViewer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "紙面全体へ戻る" }));
     expect(screen.getByText(/1面 \/ 全1面/)).toBeInTheDocument();
+  });
+
+  it("虫眼鏡モードで大型ルーペを表示し、クリックで記事フォーカス拡大へ遷移してEscで戻れる", () => {
+    render(<NewspaperViewer publication={publication} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "虫眼鏡" }));
+    const loupe = screen.getByTestId("baiten-optical-loupe");
+    expect(loupe).toBeInTheDocument();
+
+    fireEvent.click(loupe);
+    expect(screen.getByText("180%")).toBeInTheDocument();
+
+    // 倍率調整＋目次開閉
+    fireEvent.click(screen.getByRole("button", { name: "文字を拡大" }));
+    expect(screen.getByText("210%")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "目次" }));
+    expect(screen.getByText("この記事の目次")).toBeInTheDocument();
+
+    // Esc 1回目で目次を閉じ、2回目で全体へ戻る
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByText("この記事の目次")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByText("210%")).not.toBeInTheDocument();
+  });
+
+  it("記事フォーカス拡大で次の記事へ移動できる", () => {
+    render(
+      <NewspaperViewer
+        initialArticleSlug="webgpu-era"
+        publication={publication}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /次の記事へ/ }));
+    expect(screen.getByText("2面の記事本文です。")).toBeInTheDocument();
   });
 
   it("sceneOverrideで喫茶店・夜のデスク背景へ切り替えられる", () => {

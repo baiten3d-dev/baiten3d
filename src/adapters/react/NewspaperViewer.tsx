@@ -2,7 +2,9 @@ import {
   ChevronLeft,
   ChevronRight,
   List,
+  Minus,
   Newspaper,
+  Plus,
   Search,
   Store,
 } from "lucide-react";
@@ -10,7 +12,10 @@ import {
   type JSX,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type {
@@ -22,10 +27,13 @@ import type {
   ReadingScene,
 } from "../../domain/types";
 import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.webp";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
 import spreadPlateUrl from "../../site/art/spread-newsprint-blank.webp";
+import { ArticleFocusView } from "./ArticleFocusView";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
+import { OpticalLoupe } from "./OpticalLoupe";
 import { READING_SCENES } from "./scenes";
+
+const ZOOM_STEPS = [130, 150, 180, 210] as const;
 
 export interface NewspaperViewerProps {
   readonly publication: ComposedPublication;
@@ -33,6 +41,7 @@ export interface NewspaperViewerProps {
   readonly initialEditionId?: string;
   readonly initialArticleSlug?: string;
   readonly sceneOverride?: ReadingScene;
+  readonly entryZoomAnimation?: "subtle" | "none";
   readonly onBackToStand?: () => void;
   readonly onOpenBackNumbers?: () => void;
   readonly onOpenSearch?: () => void;
@@ -54,6 +63,7 @@ export function NewspaperViewer({
   initialEditionId,
   initialArticleSlug,
   sceneOverride,
+  entryZoomAnimation = "subtle",
   onBackToStand,
   onOpenBackNumbers,
   onOpenSearch,
@@ -74,7 +84,49 @@ export function NewspaperViewer({
     initialArticleSlug ?? null
   );
   const [magnifierOn, setMagnifierOn] = useState(false);
+  const [zoomStepIdx, setZoomStepIdx] = useState(2); // 既定 180%
+  const [tocOpen, setTocOpen] = useState(false);
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
+
+  // 虫眼鏡レンズの位置（見開き内の正規化座標）と実寸計測
+  const broadsheetRef = useRef<HTMLDivElement | null>(null);
+  const [stageBox, setStageBox] = useState({ width: 1580, height: 860 });
+  const [loupeRatio, setLoupeRatio] = useState({ rx: 0.37, ry: 0.45 });
+
+  useEffect(() => {
+    if (focusedSlug) return;
+    const el = broadsheetRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageBox({ width: rect.width, height: rect.height });
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [focusedSlug]);
+
+  // Escape キーで段階的に閉じる（目次 → ライトボックス → 記事拡大 → 虫眼鏡）
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (tocOpen) {
+        setTocOpen(false);
+      } else if (lightbox) {
+        setLightbox(null);
+      } else if (focusedSlug) {
+        setFocusedSlug(null);
+      } else if (magnifierOn) {
+        setMagnifierOn(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tocOpen, lightbox, focusedSlug, magnifierOn]);
 
   const totalSheets = Math.max(1, sheets.length);
   const totalSpreads = Math.max(1, Math.ceil(totalSheets / 2));
@@ -84,10 +136,51 @@ export function NewspaperViewer({
   const rightSheet = sheets[safeSpreadIndex * 2] ?? null;
   const leftSheet = sheets[safeSpreadIndex * 2 + 1] ?? null;
 
+  const editionArticles = useMemo(() => {
+    const ordered: Array<{ article: Article; page: number }> = [];
+    const seen = new Set<string>();
+    for (const s of sheets) {
+      for (const b of s.blocks) {
+        if (!seen.has(b.article.slug)) {
+          seen.add(b.article.slug);
+          ordered.push({ article: b.article, page: s.page });
+        }
+      }
+    }
+    for (const a of publication.allArticles) {
+      if (!seen.has(a.slug)) {
+        seen.add(a.slug);
+        ordered.push({ article: a, page: 1 });
+      }
+    }
+    return ordered;
+  }, [sheets, publication.allArticles]);
+
   const focusedBlock = useMemo(
     () => findBlockBySlug(sheets, publication.allArticles, focusedSlug),
     [sheets, publication.allArticles, focusedSlug]
   );
+
+  const focusedArticleIndex = useMemo(
+    () =>
+      focusedBlock
+        ? editionArticles.findIndex(
+            (item) => item.article.slug === focusedBlock.article.slug
+          )
+        : -1,
+    [editionArticles, focusedBlock]
+  );
+
+  const nextArticleEntry =
+    focusedArticleIndex >= 0 && focusedArticleIndex + 1 < editionArticles.length
+      ? editionArticles[focusedArticleIndex + 1]
+      : null;
+  const prevArticleEntry =
+    focusedArticleIndex > 0 ? editionArticles[focusedArticleIndex - 1] : null;
+  const focusedPageNum =
+    focusedArticleIndex >= 0
+      ? (editionArticles[focusedArticleIndex]?.page ?? 1)
+      : 1;
 
   const sceneKey = sceneOverride ?? publication.config.scene;
   const scenePreset = READING_SCENES[sceneKey];
@@ -99,10 +192,53 @@ export function NewspaperViewer({
     ? `${rightSheet?.page ?? 1}–${leftSheet.page}面 / 全${totalSheets}面`
     : `${rightSheet?.page ?? 1}面 / 全${totalSheets}面`;
 
+  const zoomPercent = ZOOM_STEPS[zoomStepIdx] ?? 180;
+
   const handleOpenArticle = (slug: string) => {
     setMagnifierOn(false);
+    setTocOpen(false);
     setFocusedSlug(slug);
     onSelectArticle?.(slug);
+  };
+
+  const handleBroadsheetPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!magnifierOn || !broadsheetRef.current) return;
+    const rect = broadsheetRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const rx = Math.max(
+      0.12,
+      Math.min(0.88, (event.clientX - rect.left) / rect.width)
+    );
+    const ry = Math.max(
+      0.16,
+      Math.min(0.84, (event.clientY - rect.top) / rect.height)
+    );
+    setLoupeRatio({ rx, ry });
+  };
+
+  const handleLoupeActivate = (clientX: number, clientY: number) => {
+    if (
+      clientX > 0 &&
+      clientY > 0 &&
+      typeof document.elementsFromPoint === "function"
+    ) {
+      const elements = document.elementsFromPoint(clientX, clientY);
+      for (const el of elements) {
+        const hit = (el as HTMLElement).closest?.("[data-article-slug]");
+        const slug = hit?.getAttribute("data-article-slug");
+        if (slug) {
+          handleOpenArticle(slug);
+          return;
+        }
+      }
+    }
+    const fallbackSlug =
+      leftSheet?.blocks[0]?.article.slug ??
+      rightSheet?.blocks[0]?.article.slug ??
+      publication.allArticles[0]?.slug;
+    if (fallbackSlug) {
+      handleOpenArticle(fallbackSlug);
+    }
   };
 
   const openFigureFromElement = (
@@ -247,227 +383,310 @@ export function NewspaperViewer({
         </div>
 
         <div className="baiten-reader-topbar__right">
-          {onOpenBackNumbers ? (
-            <button
-              className="baiten-glass-btn baiten-glass-btn--desktop-only"
-              onClick={onOpenBackNumbers}
-              type="button"
-            >
-              <Newspaper aria-hidden="true" size={15} />
-              <span>バックナンバー</span>
-            </button>
-          ) : null}
-          <button
-            aria-label="検索"
-            className="baiten-glass-btn"
-            onClick={onOpenSearch}
-            type="button"
-          >
-            <Search aria-hidden="true" size={15} />
-            <span className="baiten-glass-btn__label">検索</span>
-          </button>
-          <button
-            className="baiten-glass-btn"
-            onClick={onOpenSheetList}
-            type="button"
-          >
-            <List aria-hidden="true" size={15} />
-            <span>紙面一覧</span>
-          </button>
+          {focusedBlock ? (
+            <>
+              <fieldset
+                aria-label="拡大倍率調整"
+                className="baiten-zoom-stepper"
+              >
+                <button
+                  aria-label="文字を縮小"
+                  className="baiten-zoom-stepper__btn"
+                  disabled={zoomStepIdx === 0}
+                  onClick={() => setZoomStepIdx((idx) => Math.max(0, idx - 1))}
+                  type="button"
+                >
+                  <Minus aria-hidden="true" size={14} />
+                </button>
+                <span className="baiten-zoom-stepper__value">
+                  {zoomPercent}%
+                </span>
+                <button
+                  aria-label="文字を拡大"
+                  className="baiten-zoom-stepper__btn"
+                  disabled={zoomStepIdx === ZOOM_STEPS.length - 1}
+                  onClick={() =>
+                    setZoomStepIdx((idx) =>
+                      Math.min(ZOOM_STEPS.length - 1, idx + 1)
+                    )
+                  }
+                  type="button"
+                >
+                  <Plus aria-hidden="true" size={14} />
+                </button>
+              </fieldset>
+              <button
+                aria-expanded={tocOpen}
+                className="baiten-glass-btn"
+                onClick={() => setTocOpen((open) => !open)}
+                type="button"
+              >
+                <List aria-hidden="true" size={15} />
+                <span>目次</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {onOpenBackNumbers ? (
+                <button
+                  className="baiten-glass-btn baiten-glass-btn--desktop-only"
+                  onClick={onOpenBackNumbers}
+                  type="button"
+                >
+                  <Newspaper aria-hidden="true" size={15} />
+                  <span>バックナンバー</span>
+                </button>
+              ) : null}
+              <button
+                aria-label="検索"
+                className="baiten-glass-btn"
+                onClick={onOpenSearch}
+                type="button"
+              >
+                <Search aria-hidden="true" size={15} />
+                <span className="baiten-glass-btn__label">検索</span>
+              </button>
+              <button
+                className="baiten-glass-btn"
+                onClick={onOpenSheetList}
+                type="button"
+              >
+                <List aria-hidden="true" size={15} />
+                <span>紙面一覧</span>
+              </button>
+            </>
+          )}
         </div>
       </header>
 
       <main className="baiten-stage">
         {focusedBlock ? (
-          <div
-            className="baiten-article-focus-frame"
-            style={{
-              backgroundImage: `url(${newsprintTileUrl})`,
-              boxShadow: scenePreset.paperShadow,
-            }}
-          >
-            <article
-              aria-label={focusedBlock.article.title}
-              className="baiten-article-focus"
-              data-mode="article-focus"
-              onClick={(event) =>
-                handleFigureClick(event, focusedBlock.article.title)
-              }
-              onKeyDown={(event) =>
-                handleFigureKeyDown(event, focusedBlock.article.title)
-              }
-            >
-              <div className="baiten-article-focus__masthead-strip">
-                <span className="baiten-article-focus__pub">
-                  {publication.config.title}
-                </span>
-                <span className="baiten-article-focus__edition">
-                  {activeEdition?.label ?? "一面"}
-                </span>
-              </div>
-              <header className="baiten-article-focus__header">
-                {focusedBlock.article.kicker ? (
-                  <span className="baiten-kicker">
-                    {focusedBlock.article.kicker}
-                  </span>
-                ) : null}
-                <h2 className="baiten-article-focus__title">
-                  {focusedBlock.article.title}
-                </h2>
-                {focusedBlock.article.subtitle ? (
-                  <p className="baiten-article-focus__subtitle">
-                    {focusedBlock.article.subtitle}
-                  </p>
-                ) : null}
-                <div className="baiten-article-focus__meta">
-                  {focusedBlock.article.author ? (
-                    <span>{focusedBlock.article.author}</span>
-                  ) : null}
-                  <time>
-                    {formatJapaneseDate(focusedBlock.article.publishedAt)}
-                  </time>
-                </div>
-              </header>
-
-              {focusedBlock.article.heroImage ? (
-                <figure
-                  className="baiten-figure baiten-figure--image baiten-article-focus__hero"
-                  data-figure-kind="image"
-                >
-                  <img
-                    alt={
-                      focusedBlock.article.heroCaption ??
-                      focusedBlock.article.title
-                    }
-                    src={`${assetBase}${publication.config.id}/${focusedBlock.article.heroImage}`}
-                  />
-                  {focusedBlock.article.heroCaption ? (
-                    <figcaption>{focusedBlock.article.heroCaption}</figcaption>
-                  ) : null}
-                </figure>
-              ) : null}
-
-              {focusedBlock.article.bodyHtml ? (
-                <div
-                  className="baiten-article-focus__body"
-                  // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown HTMLを表示
-                  dangerouslySetInnerHTML={{
-                    __html: rewriteArticleImgs(
-                      focusedBlock.article.bodyHtml,
-                      `${assetBase}${publication.config.id}/`
-                    ),
-                  }}
-                />
-              ) : (
-                <p className="baiten-article-focus__body">
-                  {focusedBlock.article.body}
-                </p>
-              )}
-            </article>
-          </div>
+          <ArticleFocusView
+            article={focusedBlock.article}
+            assetBase={assetBase}
+            edition={activeEdition}
+            entryZoomAnimation={entryZoomAnimation}
+            neighborArticle={
+              nextArticleEntry?.article ?? prevArticleEntry?.article ?? null
+            }
+            onCloseToc={() => setTocOpen(false)}
+            onFigureClick={handleFigureClick}
+            onFigureKeyDown={handleFigureKeyDown}
+            publication={publication}
+            tocOpen={tocOpen}
+            zoomPercent={zoomPercent}
+          />
         ) : (
           <div
-            className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}`}
+            className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}${magnifierOn ? " is-magnifier-active" : ""}`}
             data-mode={magnifierOn ? "magnifier" : "overview"}
+            onPointerMove={handleBroadsheetPointerMove}
+            ref={broadsheetRef}
           >
-            {/* 実写古紙の物理見開き新聞プレート（PC）＋四つ折り単面プレート（モバイル） */}
-            <img
-              alt=""
-              aria-hidden="true"
-              className="baiten-broadsheet__plate baiten-broadsheet__plate--desktop"
-              decoding="async"
-              src={spreadPlateUrl}
-            />
-            <img
-              alt=""
-              aria-hidden="true"
-              className="baiten-broadsheet__plate baiten-broadsheet__plate--mobile"
-              decoding="async"
-              src={mobileSheetPlateUrl}
+            <BroadsheetSpreadContent
+              activeEdition={activeEdition}
+              assetBase={assetBase}
+              leftSheet={leftSheet}
+              onFigureClick={handleFigureClick}
+              onFigureKeyDown={handleFigureKeyDown}
+              onSelectArticle={handleOpenArticle}
+              publication={publication}
+              rightSheet={rightSheet}
             />
 
-            {/* インク印刷レイヤー（multiplyブレンドで実写紙の繊維・折り目・皺へ活字が乗る） */}
-            <div className="baiten-spread" dir="ltr">
-              {/* 左ページ（偶数面：2面、4面…） */}
-              <div className="baiten-page baiten-page--left">
-                {leftSheet ? (
-                  <SheetCanvas
-                    assetBase={assetBase}
-                    edition={activeEdition}
-                    onFigureClick={handleFigureClick}
-                    onFigureKeyDown={handleFigureKeyDown}
-                    onSelectArticle={handleOpenArticle}
-                    publication={publication}
-                    sheet={leftSheet}
-                    side="left"
-                  />
-                ) : (
-                  <div className="baiten-page__continuation">
-                    <p>
-                      {publication.config.title} —
-                      バックナンバーより過去号をご覧いただけます
-                    </p>
-                  </div>
+            {/* 手前・大きめ光学虫眼鏡（PC専用：画面高の約50%サイズで8行分くっきり拡大） */}
+            {magnifierOn ? (
+              <OpticalLoupe
+                diameter={Math.round(
+                  Math.max(320, Math.min(510, stageBox.height * 0.56))
                 )}
-              </div>
-
-              {/* 右ページ（奇数面：1面、3面…） */}
-              <div className="baiten-page baiten-page--right">
-                {rightSheet ? (
-                  <SheetCanvas
-                    assetBase={assetBase}
-                    edition={activeEdition}
-                    onFigureClick={handleFigureClick}
-                    onFigureKeyDown={handleFigureKeyDown}
-                    onSelectArticle={handleOpenArticle}
-                    publication={publication}
-                    sheet={rightSheet}
-                    side="right"
-                  />
-                ) : null}
-              </div>
-            </div>
+                onActivate={handleLoupeActivate}
+                stageHeight={stageBox.height}
+                stageWidth={stageBox.width}
+                x={loupeRatio.rx * stageBox.width}
+                y={loupeRatio.ry * stageBox.height}
+                zoom={2.15}
+              >
+                <BroadsheetSpreadContent
+                  activeEdition={activeEdition}
+                  assetBase={assetBase}
+                  leftSheet={leftSheet}
+                  onFigureClick={handleFigureClick}
+                  onFigureKeyDown={handleFigureKeyDown}
+                  onSelectArticle={handleOpenArticle}
+                  publication={publication}
+                  rightSheet={rightSheet}
+                />
+              </OpticalLoupe>
+            ) : null}
           </div>
         )}
       </main>
 
-      {/* ボトムナビゲーション（右開き：左ボタン＝次の面、右ボタン＝前の面） */}
+      {/* ボトムナビゲーション（記事フォーカス時は記事移動、全体/虫眼鏡時は右開き面送り） */}
       <footer className="baiten-reader-bottombar" dir="ltr">
-        <div className="baiten-bottom-pill">
-          <button
-            aria-label="次の面へ"
-            className="baiten-bottom-pill__arrow"
-            disabled={!canGoNext || Boolean(focusedBlock)}
-            onClick={() =>
-              setSpreadIndex((idx) => Math.min(totalSpreads - 1, idx + 1))
-            }
-            type="button"
-          >
-            <ChevronLeft aria-hidden="true" size={16} />
-          </button>
+        {focusedBlock ? (
+          <div className="baiten-bottom-pill baiten-bottom-pill--focus">
+            <button
+              className="baiten-bottom-pill__nav-text"
+              disabled={!nextArticleEntry}
+              onClick={() =>
+                nextArticleEntry &&
+                handleOpenArticle(nextArticleEntry.article.slug)
+              }
+              type="button"
+            >
+              <ChevronLeft aria-hidden="true" size={15} />
+              <span>次の記事へ</span>
+            </button>
+            <span className="baiten-bottom-pill__sep" aria-hidden="true">
+              |
+            </span>
+            <span className="baiten-bottom-pill__label">
+              <strong>{focusedBlock.article.title}</strong>
+              <span>
+                （{focusedPageNum === 1 ? "一面" : `${focusedPageNum}面`}）
+              </span>
+            </span>
+            <span className="baiten-bottom-pill__sep" aria-hidden="true">
+              |
+            </span>
+            <button
+              className="baiten-bottom-pill__nav-text"
+              disabled={!prevArticleEntry}
+              onClick={() =>
+                prevArticleEntry &&
+                handleOpenArticle(prevArticleEntry.article.slug)
+              }
+              type="button"
+            >
+              <span>前の記事へ</span>
+              <ChevronRight aria-hidden="true" size={15} />
+            </button>
+          </div>
+        ) : (
+          <div className="baiten-bottom-pill">
+            <button
+              aria-label="次の面へ"
+              className="baiten-bottom-pill__arrow"
+              disabled={!canGoNext}
+              onClick={() =>
+                setSpreadIndex((idx) => Math.min(totalSpreads - 1, idx + 1))
+              }
+              type="button"
+            >
+              <ChevronLeft aria-hidden="true" size={16} />
+            </button>
 
-          <span className="baiten-bottom-pill__label">
-            <strong>{publication.config.title}</strong>
-            <span>{pageRangeLabel}</span>
-            {canGoNext && !focusedBlock ? (
-              <span className="baiten-bottom-pill__hint">← 次の面へ</span>
-            ) : null}
-          </span>
+            <span className="baiten-bottom-pill__label">
+              <strong>{publication.config.title}</strong>
+              <span>{pageRangeLabel}</span>
+              {magnifierOn ? (
+                <span className="baiten-bottom-pill__hint">
+                  ・クリックで記事拡大
+                </span>
+              ) : canGoNext ? (
+                <span className="baiten-bottom-pill__hint">← 次の面へ</span>
+              ) : null}
+            </span>
 
-          <button
-            aria-label="前の面へ"
-            className="baiten-bottom-pill__arrow"
-            disabled={!canGoPrev || Boolean(focusedBlock)}
-            onClick={() => setSpreadIndex((idx) => Math.max(0, idx - 1))}
-            type="button"
-          >
-            <ChevronRight aria-hidden="true" size={16} />
-          </button>
-        </div>
+            <button
+              aria-label="前の面へ"
+              className="baiten-bottom-pill__arrow"
+              disabled={!canGoPrev}
+              onClick={() => setSpreadIndex((idx) => Math.max(0, idx - 1))}
+              type="button"
+            >
+              <ChevronRight aria-hidden="true" size={16} />
+            </button>
+          </div>
+        )}
       </footer>
 
       <FigureLightbox onClose={() => setLightbox(null)} payload={lightbox} />
     </section>
+  );
+}
+
+function BroadsheetSpreadContent({
+  publication,
+  activeEdition,
+  leftSheet,
+  rightSheet,
+  assetBase,
+  onSelectArticle,
+  onFigureClick,
+  onFigureKeyDown,
+}: {
+  readonly publication: ComposedPublication;
+  readonly activeEdition: ComposedEdition | null;
+  readonly leftSheet: ComposedSheet | null;
+  readonly rightSheet: ComposedSheet | null;
+  readonly assetBase: string;
+  readonly onSelectArticle: (slug: string) => void;
+  readonly onFigureClick: (
+    event: MouseEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+  readonly onFigureKeyDown: (
+    event: KeyboardEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+}): JSX.Element {
+  return (
+    <>
+      <img
+        alt=""
+        aria-hidden="true"
+        className="baiten-broadsheet__plate baiten-broadsheet__plate--desktop"
+        decoding="async"
+        src={spreadPlateUrl}
+      />
+      <img
+        alt=""
+        aria-hidden="true"
+        className="baiten-broadsheet__plate baiten-broadsheet__plate--mobile"
+        decoding="async"
+        src={mobileSheetPlateUrl}
+      />
+      <div className="baiten-spread" dir="ltr">
+        <div className="baiten-page baiten-page--left">
+          {leftSheet ? (
+            <SheetCanvas
+              assetBase={assetBase}
+              edition={activeEdition}
+              onFigureClick={onFigureClick}
+              onFigureKeyDown={onFigureKeyDown}
+              onSelectArticle={onSelectArticle}
+              publication={publication}
+              sheet={leftSheet}
+              side="left"
+            />
+          ) : (
+            <div className="baiten-page__continuation">
+              <p>
+                {publication.config.title} —
+                バックナンバーより過去号をご覧いただけます
+              </p>
+            </div>
+          )}
+        </div>
+        <div className="baiten-page baiten-page--right">
+          {rightSheet ? (
+            <SheetCanvas
+              assetBase={assetBase}
+              edition={activeEdition}
+              onFigureClick={onFigureClick}
+              onFigureKeyDown={onFigureKeyDown}
+              onSelectArticle={onSelectArticle}
+              publication={publication}
+              sheet={rightSheet}
+              side="right"
+            />
+          ) : null}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -551,7 +770,10 @@ function SheetCanvas({
             </div>
 
             {columnBox ? (
-              <article className="baiten-column-box">
+              <article
+                className="baiten-column-box"
+                data-article-slug={columnBox.article.slug}
+              >
                 <button
                   className="baiten-column-box__btn"
                   onClick={() => onSelectArticle(columnBox.article.slug)}
@@ -574,6 +796,7 @@ function SheetCanvas({
           {/* 中央〜左側：トップ大見出し＋写真／チャート＋高密度多段縦書き本文 */}
           <article
             className={`baiten-lead-story baiten-lead-story--${config.theme}`}
+            data-article-slug={leadBlock.article.slug}
             data-col-span={leadBlock.colSpan}
             data-role={leadBlock.role}
             data-row-span={leadBlock.rowSpan}
@@ -798,6 +1021,7 @@ function SheetCanvas({
           return (
             <article
               className={`baiten-inner-block${index === 0 ? " is-primary" : ""}`}
+              data-article-slug={block.article.slug}
               data-col-span={block.colSpan}
               data-role={block.role}
               data-row-span={block.rowSpan}
@@ -1013,12 +1237,4 @@ function formatJapaneseDate(iso: string): string {
   const parts = iso.split("-");
   if (parts.length !== 3) return iso;
   return `${parts[0]}年${Number(parts[1])}月${Number(parts[2])}日`;
-}
-
-function rewriteArticleImgs(html: string, basePrefix: string): string {
-  return html.replace(
-    /(<img\s+[^>]*src=")(?!https?:\/\/|data:|\/)([^"]+)(")/gi,
-    (_m, before: string, src: string, after: string) =>
-      `${before}${basePrefix}${src.replace(/^\.\//, "")}${after}`
-  );
 }

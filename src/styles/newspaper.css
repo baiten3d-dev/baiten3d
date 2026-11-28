@@ -1226,3 +1226,528 @@
     transition: none;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   Issue #6: 手前・大きめ光学虫眼鏡（ルーペ）＆ 記事フォーカス拡大（180%）
+   ══════════════════════════════════════════════════════════════════ */
+
+.baiten-broadsheet.is-magnifier-active {
+  cursor: zoom-in;
+}
+
+.baiten-loupe {
+  position: absolute;
+  z-index: 25;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.baiten-loupe__hit {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.baiten-loupe__lens {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #ebe6da;
+  box-shadow:
+    inset 0 0 28px rgba(18, 16, 12, 0.28),
+    inset 0 2px 6px rgba(255, 255, 255, 0.45),
+    0 20px 44px rgba(0, 0, 0, 0.42);
+}
+
+.baiten-loupe__magnified {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.baiten-loupe__glass-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 28% 22%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.04) 24%,
+      transparent 48%
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 76%,
+      rgba(16, 14, 10, 0.14) 94%,
+      rgba(16, 14, 10, 0.32) 100%
+    );
+}
+
+.baiten-loupe__frame {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  max-width: none;
+  filter: drop-shadow(12px 24px 22px rgba(0, 0, 0, 0.46));
+}
+
+/* ── 記事フォーカス拡大（180% 3Dカメラズーム構図） ── */
+.baiten-zoom-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(26, 28, 33, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f4f1ea;
+  font-family: var(--baiten-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.baiten-zoom-stepper__btn {
+  border: 0;
+  background: transparent;
+  color: #f4f1ea;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.baiten-zoom-stepper__btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.baiten-zoom-stepper__btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.baiten-zoom-stepper__value {
+  min-width: 44px;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+.baiten-focus-camera {
+  position: relative;
+  width: min(1760px, 95vw);
+  height: min(920px, calc(100vh - 114px));
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  perspective: 1400px;
+  transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms ease;
+}
+
+.baiten-focus-camera.is-entering {
+  transform: scale(0.955);
+  opacity: 0.92;
+}
+
+/* 紙面シート（右上に木目テーブル＋右端に重なり紙エッジが見えるリアルな構図） */
+.baiten-focus-paper {
+  position: relative;
+  width: 94%;
+  height: 98%;
+  margin: auto auto 0 0;
+  background-color: #ebe6da;
+  background-size: 420px 420px;
+  border: 1px solid rgba(27, 26, 24, 0.22);
+  border-radius: 1px;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  transform: rotate(0.9deg) translateY(6px);
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.baiten-focus-camera--economic .baiten-focus-paper {
+  filter: sepia(0.16) saturate(1.1);
+}
+
+/* 右端の薄い新聞紙の多層重なりエッジ */
+.baiten-focus-paper__edges {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(27, 26, 24, 0.03) 0px,
+    rgba(27, 26, 24, 0.03) 2px,
+    rgba(27, 26, 24, 0.14) 3px,
+    rgba(255, 255, 255, 0.25) 4px
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* 左端：隣接記事のぼかしプレビュー */
+.baiten-focus-neighbor {
+  width: 16%;
+  min-width: 165px;
+  flex-shrink: 0;
+  border-right: 1.5px solid rgba(27, 26, 24, 0.32);
+  padding: 26px 18px;
+  writing-mode: vertical-rl;
+  color: rgba(27, 26, 24, 0.62);
+  filter: blur(1.1px);
+  opacity: 0.66;
+  overflow: hidden;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.baiten-focus-neighbor__title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  border-left: 2px solid rgba(27, 26, 24, 0.5);
+  padding-left: 8px;
+}
+
+.baiten-focus-neighbor__body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.85;
+}
+
+/* 中央〜右：フォーカス記事の縦書きスクロール熟読エリア */
+.baiten-focus-paper .baiten-article-focus {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  writing-mode: vertical-rl;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 26px 38px 26px 28px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  color: #161513;
+  mix-blend-mode: multiply;
+}
+
+.baiten-focus-masthead-col {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  border-left: 1.5px solid rgba(27, 26, 24, 0.38);
+  padding-left: 16px;
+  flex-shrink: 0;
+}
+
+.baiten-focus-running-folio {
+  writing-mode: horizontal-tb;
+  font-family: var(--baiten-sans);
+  font-size: 16px;
+  font-weight: 800;
+  align-self: flex-start;
+}
+
+.baiten-focus-masthead {
+  min-height: 300px;
+  padding: 16px 12px;
+}
+
+.baiten-focus-masthead .baiten-masthead-box__title {
+  font-size: clamp(26px, 2.4vw, 38px);
+}
+
+.baiten-focus-date {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  color: #46423c;
+  display: flex;
+  gap: 12px;
+  letter-spacing: 0.08em;
+}
+
+.baiten-focus-headline-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.baiten-focus-title {
+  margin: 0;
+  background: #141311;
+  color: #f6f3eb;
+  font-family: var(--baiten-serif);
+  font-size: clamp(26px, 2.45vw, 38px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.18;
+  padding: 16px 12px;
+}
+
+.baiten-focus-camera--sports .baiten-focus-title {
+  background: #c71a22;
+  color: #ffffff;
+  font-family: var(--baiten-sans);
+}
+
+.baiten-focus-camera--culture .baiten-focus-title {
+  background: transparent;
+  color: #161513;
+  padding: 4px 0;
+}
+
+.baiten-focus-subtitle {
+  margin: 0;
+  font-size: clamp(17px, 1.45vw, 23px);
+  font-weight: 800;
+  color: #1b1a18;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+}
+
+.baiten-focus-hero {
+  max-width: 390px;
+  flex-shrink: 0;
+  margin: 0 12px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.baiten-focus-hero img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+  border: 1px solid rgba(27, 26, 24, 0.42);
+  filter: grayscale(100%) contrast(1.08);
+}
+
+.baiten-focus-camera--sports .baiten-focus-hero img {
+  filter: none;
+}
+
+.baiten-focus-hero figcaption {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  color: #3f3c37;
+  margin-top: 6px;
+  border-bottom: 1px solid rgba(27, 26, 24, 0.3);
+  padding-bottom: 5px;
+}
+
+.baiten-focus-paper .baiten-article-focus__body {
+  font-size: inherit;
+  line-height: 1.98;
+  letter-spacing: 0.04em;
+  text-align: justify;
+}
+
+/* 記事フォーカス時のボトム記事送りバー */
+.baiten-bottom-pill--focus {
+  gap: 8px;
+  padding: 7px 16px;
+}
+
+.baiten-bottom-pill__nav-text {
+  border: 0;
+  background: transparent;
+  color: #f4f1ea;
+  font-family: var(--baiten-sans);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.baiten-bottom-pill__nav-text:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.baiten-bottom-pill__nav-text:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.baiten-bottom-pill__sep {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+/* 目次ジャンプポップオーバー */
+.baiten-toc-popover {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 30;
+  width: min(300px, 84vw);
+  background-color: #efeae0;
+  background-size: 320px 320px;
+  color: #1b1a18;
+  border: 1.5px solid #1b1a18;
+  border-radius: 3px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+  padding: 14px 16px;
+  font-family: var(--baiten-sans);
+}
+
+.baiten-toc-popover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--baiten-serif);
+  font-weight: 800;
+  font-size: 15px;
+  border-bottom: 2px double #1b1a18;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+
+.baiten-toc-popover__close {
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+  color: #1b1a18;
+}
+
+.baiten-toc-popover__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.baiten-toc-popover__item button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  font-family: var(--baiten-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1b1a18;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.baiten-toc-popover__item.is-lv-3 button {
+  padding-left: 20px;
+  font-weight: 500;
+  font-size: 12.5px;
+}
+
+.baiten-toc-popover__item button:hover {
+  background: rgba(27, 26, 24, 0.08);
+}
+
+.baiten-toc-popover__empty {
+  margin: 4px 0;
+  font-size: 13px;
+  color: #555049;
+}
+
+/* モバイルでの記事フォーカス拡大最適化（虫眼鏡はスマホでは出さない） */
+@media (max-width: 767px) {
+  .baiten-loupe {
+    display: none;
+  }
+  .baiten-zoom-stepper {
+    display: none;
+  }
+  .baiten-focus-camera {
+    width: 96vw;
+    height: calc(100vh - 118px);
+  }
+  .baiten-focus-paper {
+    width: 100%;
+    height: 100%;
+    transform: none;
+    margin: 0;
+  }
+  .baiten-focus-neighbor,
+  .baiten-focus-masthead-col {
+    display: none;
+  }
+  .baiten-focus-paper .baiten-article-focus {
+    padding: 16px 18px;
+    gap: 16px;
+  }
+  .baiten-focus-title {
+    font-size: 20px;
+    padding: 10px 8px;
+  }
+  .baiten-focus-subtitle {
+    font-size: 14px;
+  }
+  .baiten-bottom-pill--focus {
+    max-width: 94vw;
+    padding: 6px 10px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .baiten-bottom-pill--focus .baiten-bottom-pill__nav-text {
+    font-size: 11.5px;
+    padding: 2px 3px;
+  }
+  .baiten-bottom-pill--focus .baiten-bottom-pill__label {
+    gap: 0;
+    padding: 0 2px;
+  }
+  .baiten-bottom-pill--focus .baiten-bottom-pill__label span {
+    display: none;
+  }
+  .baiten-bottom-pill--focus .baiten-bottom-pill__label strong {
+    max-width: 116px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .baiten-focus-camera,
+  .baiten-focus-camera.is-entering {
+    transition: none;
+    transform: none;
+    opacity: 1;
+  }
+  .baiten-focus-paper {
+    transform: none;
+  }
+}
