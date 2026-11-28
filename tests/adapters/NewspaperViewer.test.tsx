@@ -251,5 +251,31 @@ describe("NewspaperViewer", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "紙面へ戻る" }));
     expect(screen.queryByText("新聞切り抜き")).not.toBeInTheDocument();
+
+    // 記事本文ボタン上からのドラッグでも 2D パン（カメラ移動）が動作する
+    const rig = container.querySelector(".baiten-camera-rig") as HTMLElement;
+    const beforeTransform = rig.style.transform;
+    const bodyBtn = wideBlock?.querySelector(
+      ".baiten-inner-tiers"
+    ) as HTMLElement;
+    fireEvent.pointerDown(bodyBtn, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 200,
+      clientY: 200,
+    });
+    fireEvent.pointerMove(bodyBtn, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 120,
+      clientY: 110,
+    });
+    fireEvent.pointerUp(bodyBtn, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 120,
+      clientY: 110,
+    });
+    expect(rig.style.transform).not.toBe(beforeTransform);
   });
 });
