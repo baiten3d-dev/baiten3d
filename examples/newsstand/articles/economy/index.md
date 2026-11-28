@@ -24,4 +24,8 @@ sheets:
       - file: 03-static-platform.md
         role: feature
         span: [2, 1]
+      - file: 04-org-standardization.md
+        role: standard
+      - file: 05-design-asset-reuse.md
+        role: standard
 ---

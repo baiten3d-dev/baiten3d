@@ -1,10 +1,2 @@
 @import "./newsstand.css";
-
-.baiten-viewer {
-  font-family: var(--baiten-serif);
-}
-
-.baiten-viewer[data-writing-mode="vertical-rl"] .baiten-spread,
-.baiten-viewer[data-writing-mode="vertical-rl"] .baiten-article-focus {
-  writing-mode: vertical-rl;
-}
+@import "./newspaper.css";

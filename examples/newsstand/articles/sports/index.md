@@ -24,4 +24,8 @@ sheets:
       - file: 03-manager-talk.md
         role: feature
         span: [2, 1]
+      - file: 04-bullpen-relay.md
+        role: standard
+      - file: 05-home-crowd-roar.md
+        role: standard
 ---

@@ -12,7 +12,7 @@
 
 | 1920×1080（大型モニター） | 1280×720（ノートPC） | 390×844（スマートフォン・上部1行UI） |
 | --- | --- | --- |
-| [morning-table-spread-large.jpg](mockups/morning-table-spread-large.jpg) | [morning-table-spread-laptop.jpg](mockups/morning-table-spread-laptop.jpg) | [morning-table-spread-mobile.jpg](mockups/morning-table-spread-mobile.jpg) |
+| [画面案](mockups/morning-table-spread-large.jpg) / [実画面](comparisons/morning-table-spread-large-live.webp) | [画面案](mockups/morning-table-spread-laptop.jpg) / [実画面](comparisons/morning-table-spread-laptop-live.webp) | [画面案](mockups/morning-table-spread-mobile.jpg) / [実画面](comparisons/morning-table-spread-mobile-live.webp) |
 
 ## 3. 2 段ハイブリッド拡大読み ＆ 右開き 3D 紙面めくり
 
@@ -30,7 +30,7 @@
 
 | 読書背景シーン | 新聞社テーマ例 | 画像 |
 | --- | --- | --- |
-| `morning-table`（朝の食卓） | `it-broadsheet`（`IT情報新聞`） | [morning-table-spread-large.jpg](mockups/morning-table-spread-large.jpg) |
-| `cafe-table`（落ち着いた喫茶店） | `culture`（`夕刊くらし新報`） | [cafe-table-spread-large.jpg](mockups/cafe-table-spread-large.jpg) |
-| `night-desk`（静かな夜の書斎デスク） | `economic`（`日刊設計経済`） | [night-desk-spread-large.jpg](mockups/night-desk-spread-large.jpg) |
-| スポーツ紙テーマ参考 | `sports`（`グリモアスポーツ`）※上部トグルは単一読書モードへ統一 | [sports-paper-large.jpg](mockups/sports-paper-large.jpg) |
+| `morning-table`（朝の食卓） | `it-broadsheet`（`IT情報新聞`） | [画面案](mockups/morning-table-spread-large.jpg) / [実画面](comparisons/morning-table-spread-large-live.webp) |
+| `cafe-table`（落ち着いた喫茶店） | `culture`（`夕刊くらし新報`） | [画面案](mockups/cafe-table-spread-large.jpg) / [実画面](comparisons/cafe-table-spread-large-live.webp) |
+| `night-desk`（静かな夜の書斎デスク） | `economic`（`日刊設計経済`） | [画面案](mockups/night-desk-spread-large.jpg) / [実画面](comparisons/night-desk-spread-large-live.webp) |
+| スポーツ紙テーマ参考 | `sports`（`グリモアスポーツ`）※上部トグルは単一読書モードへ統一 | [画面案](mockups/sports-paper-large.jpg) / [実画面](comparisons/sports-paper-large-live.webp) |

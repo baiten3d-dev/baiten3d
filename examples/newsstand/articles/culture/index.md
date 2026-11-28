@@ -24,4 +24,8 @@ sheets:
       - file: 03-weekend-books.md
         role: feature
         span: [2, 1]
+      - file: 04-handwritten-notes.md
+        role: standard
+      - file: 05-bookshop-gatherings.md
+        role: standard
 ---

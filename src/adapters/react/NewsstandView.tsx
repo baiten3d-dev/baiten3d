@@ -1,8 +1,13 @@
 import { Newspaper, Search, X } from "lucide-react";
 import { type JSX, useMemo, useState } from "react";
 import type { ComposedPublication, ComposedSite } from "../../domain/types";
+import foldedPaperUrl from "../../site/art/folded-newsprint-blank.webp";
 import kioskBgUrl from "../../site/art/kiosk-bg.webp";
-import kioskWireUrl from "../../site/art/kiosk-wire-slot.webp";
+import kioskPlaqueUrl from "../../site/art/kiosk-plaque.webp";
+import kioskRackBodyUrl from "../../site/art/kiosk-rack-body.webp";
+import kioskRackWiresUrl from "../../site/art/kiosk-rack-wires.webp";
+import kioskWireSlotUrl from "../../site/art/kiosk-wire-slot.webp";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
 
 export interface NewsstandViewProps {
   readonly site: ComposedSite;
@@ -19,8 +24,9 @@ type StandDisplayMode = "stand" | "list";
 /**
  * 駅の売店（ニューススタンド）3D 陳列ラックビュー。
  *
- * カテゴリごとの新聞社が二つ折りで金属ワイヤーポケットに並び、
- * ホバー／フォーカスで引き出され、検索と「売店 / 一覧」切替にも対応する。
+ * Blender Cycles レンダリングのブラッシュド金属ラック・クローム保持ワイヤー・
+ * アルミリベット銘板と、実写古紙テクスチャの二つ折り新聞束をレイヤー合成し、
+ * 活字インクを multiply ブレンドで紙繊維へ馴染ませる。
  */
 export function NewsstandView({
   site,
@@ -95,6 +101,8 @@ export function NewsstandView({
     }
     window.location.href = `${assetBase}${publicationId}/${articleSlug}/`;
   };
+
+  const isFourSlotDesktop = matchingPublications.length === 4;
 
   return (
     <div
@@ -176,30 +184,60 @@ export function NewsstandView({
       {mode === "stand" ? (
         <main className="baiten-rack-stage" aria-label="駅売店の新聞ラック">
           {matchingPublications.length === 0 ? (
-            <div className="baiten-empty-card">
+            <div
+              className="baiten-empty-card"
+              style={{ backgroundImage: `url(${newsprintTileUrl})` }}
+            >
               <p>「{query}」に一致する新聞・記事は見つかりませんでした。</p>
             </div>
           ) : (
-            <div className="baiten-rack">
-              <div className="baiten-rack__frame">
-                <div className="baiten-rack__grid">
-                  {matchingPublications.map((pub, idx) => (
-                    <FoldedNewspaperSlot
-                      assetBase={assetBase}
-                      defaultHighlighted={idx === 0 && !normalizedQuery}
-                      key={pub.config.id}
-                      onOpen={() => handleOpenPublication(pub.config.id)}
-                      publication={pub}
-                    />
-                  ))}
-                </div>
+            <div
+              className={`baiten-rack${isFourSlotDesktop ? " baiten-rack--quad" : ""}`}
+            >
+              {/* 背面レイヤー：Blender物理レンダリングの金属ラック本体 */}
+              {isFourSlotDesktop ? (
+                <img
+                  alt=""
+                  aria-hidden="true"
+                  className="baiten-rack__body-art"
+                  decoding="async"
+                  src={kioskRackBodyUrl}
+                />
+              ) : null}
+
+              {/* 中間レイヤー：二つ折り新聞の束＋金属プレート */}
+              <div className="baiten-rack__grid">
+                {matchingPublications.map((pub, idx) => (
+                  <FoldedNewspaperSlot
+                    assetBase={assetBase}
+                    defaultHighlighted={idx === 0 && !normalizedQuery}
+                    key={pub.config.id}
+                    onOpen={() => handleOpenPublication(pub.config.id)}
+                    publication={pub}
+                    usePerSlotWire={!isFourSlotDesktop}
+                  />
+                ))}
               </div>
+
+              {/* 前面レイヤー：Blender物理レンダリングの連続クロームワイヤーケージ */}
+              {isFourSlotDesktop ? (
+                <img
+                  alt=""
+                  aria-hidden="true"
+                  className="baiten-rack__wires-art"
+                  decoding="async"
+                  src={kioskRackWiresUrl}
+                />
+              ) : null}
             </div>
           )}
         </main>
       ) : (
         <main className="baiten-list-stage" aria-label="全新聞社・記事一覧">
-          <div className="baiten-index-sheet">
+          <div
+            className="baiten-index-sheet"
+            style={{ backgroundImage: `url(${newsprintTileUrl})` }}
+          >
             <div className="baiten-index-sheet__head">
               <h2>全新聞社・記事一覧</h2>
               <span>全 {matchingArticles.length} 記事</span>
@@ -262,6 +300,7 @@ interface FoldedNewspaperSlotProps {
   readonly publication: ComposedPublication;
   readonly assetBase: string;
   readonly defaultHighlighted: boolean;
+  readonly usePerSlotWire: boolean;
   readonly onOpen: () => void;
 }
 
@@ -269,15 +308,22 @@ function FoldedNewspaperSlot({
   publication,
   assetBase,
   defaultHighlighted,
+  usePerSlotWire,
   onOpen,
 }: FoldedNewspaperSlotProps): JSX.Element {
   const { config, latestEdition } = publication;
   const lead = latestEdition?.leadArticle ?? publication.allArticles[0];
   const secondary = publication.allArticles[1];
+  const third = publication.allArticles[2];
   const heroSrc = lead?.heroImage
     ? `${assetBase}${config.id}/${lead.heroImage}`
     : undefined;
-  const hasExtra = publication.editions.some((e) => e.kind === "extra");
+  const denseBody = buildDenseNewsprintText(
+    lead?.summary,
+    lead?.body,
+    secondary?.summary,
+    third?.summary
+  );
 
   return (
     <div className="baiten-slot">
@@ -288,10 +334,19 @@ function FoldedNewspaperSlot({
           onClick={onOpen}
           type="button"
         >
-          <span className="baiten-folded__stack" aria-hidden="true" />
-          <div className="baiten-folded__sheet">
+          {/* 実写古紙テクスチャ＋3D多層シートの物理新聞紙プレート */}
+          <img
+            alt=""
+            aria-hidden="true"
+            className="baiten-folded__paper-plate"
+            decoding="async"
+            src={foldedPaperUrl}
+          />
+          {/* インク層（mix-blend-mode: multiply で古紙繊維へ印刷インクを馴染ませる） */}
+          <div className="baiten-folded__ink">
             {config.theme === "sports" ? (
               <SportsFoldedFront
+                denseBody={denseBody}
                 heroSrc={heroSrc}
                 leadTitle={lead?.title ?? config.title}
                 secondaryTitle={secondary?.title}
@@ -299,35 +354,36 @@ function FoldedNewspaperSlot({
               />
             ) : (
               <BroadsheetFoldedFront
+                columnTitle={secondary?.title}
+                denseBody={denseBody}
+                editionLabel={latestEdition?.label ?? "第142号"}
                 heroSrc={heroSrc}
-                leadSummary={lead?.summary ?? ""}
+                leadSubtitle={lead?.subtitle}
                 leadTitle={lead?.title ?? config.title}
-                secondaryTitle={secondary?.title}
                 showChart={config.theme === "economic"}
                 theme={config.theme}
                 title={config.title}
               />
             )}
-            {hasExtra ? (
-              <span className="baiten-folded__extra-tag">号外あり</span>
-            ) : null}
           </div>
         </button>
 
+        {/* モバイル2x2・絞り込み表示時の個別クロームワイヤー */}
         <img
           alt=""
           aria-hidden="true"
-          className="baiten-slot__wire"
+          className={`baiten-slot__wire${usePerSlotWire ? " is-always-visible" : ""}`}
           decoding="async"
-          src={kioskWireUrl}
+          src={kioskWireSlotUrl}
         />
       </div>
 
       <div className="baiten-slot__ledge">
-        <span className="baiten-plate">
-          <span className="baiten-plate__rivet" aria-hidden="true" />
+        <span
+          className="baiten-plate"
+          style={{ backgroundImage: `url(${kioskPlaqueUrl})` }}
+        >
           <span className="baiten-plate__label">{config.category}</span>
-          <span className="baiten-plate__rivet" aria-hidden="true" />
         </span>
       </div>
     </div>
@@ -337,17 +393,21 @@ function FoldedNewspaperSlot({
 function BroadsheetFoldedFront({
   title,
   theme,
+  editionLabel,
   leadTitle,
-  secondaryTitle,
-  leadSummary,
+  leadSubtitle,
+  columnTitle,
+  denseBody,
   heroSrc,
   showChart,
 }: {
   title: string;
   theme: string;
+  editionLabel: string;
   leadTitle: string;
-  secondaryTitle?: string;
-  leadSummary: string;
+  leadSubtitle?: string;
+  columnTitle?: string;
+  denseBody: string;
   heroSrc?: string;
   showChart: boolean;
 }): JSX.Element {
@@ -355,72 +415,107 @@ function BroadsheetFoldedFront({
     <div className="baiten-mini-paper">
       <div className="baiten-mini-paper__meta">
         <span>{title}</span>
-        <span>第142号</span>
+        <span>{editionLabel}</span>
       </div>
       <div className="baiten-mini-paper__top">
-        <div className={`baiten-mini-masthead baiten-mini-masthead--${theme}`}>
-          {title}
+        <div className="baiten-mini-rail">
+          <div
+            className={`baiten-mini-masthead baiten-mini-masthead--${theme}`}
+          >
+            {title}
+          </div>
+          {columnTitle ? (
+            <div className="baiten-mini-side-col">
+              <span className="baiten-mini-side-col__title">{columnTitle}</span>
+              <span className="baiten-mini-side-col__text">
+                {denseBody.slice(0, 72)}
+              </span>
+            </div>
+          ) : null}
         </div>
         <div className="baiten-mini-paper__main">
           <div className="baiten-mini-headline-h">{leadTitle}</div>
           <div className="baiten-mini-paper__body-grid">
-            {secondaryTitle ? (
-              <div className="baiten-mini-subhead-v">{secondaryTitle}</div>
+            {leadSubtitle ? (
+              <div className="baiten-mini-subhead-v">{leadSubtitle}</div>
             ) : null}
             <div className="baiten-mini-visual-col">
               {showChart ? (
                 <svg
                   aria-hidden="true"
                   className="baiten-mini-chart"
-                  viewBox="0 0 180 95"
+                  viewBox="0 0 180 108"
                 >
                   <line
-                    x1="12"
-                    y1="82"
+                    x1="20"
+                    y1="88"
                     x2="170"
-                    y2="82"
-                    stroke="#444"
+                    y2="88"
+                    stroke="#2c2b28"
                     strokeWidth="1"
                   />
                   <line
-                    x1="12"
+                    x1="20"
                     y1="12"
-                    x2="12"
-                    y2="82"
-                    stroke="#444"
+                    x2="20"
+                    y2="88"
+                    stroke="#2c2b28"
                     strokeWidth="1"
                   />
                   <line
-                    x1="12"
-                    y1="48"
+                    x1="20"
+                    y1="64"
                     x2="170"
-                    y2="48"
-                    stroke="#c8c0ae"
+                    y2="64"
+                    stroke="#999284"
                     strokeDasharray="2 2"
-                    strokeWidth="0.8"
+                    strokeWidth="0.7"
+                  />
+                  <line
+                    x1="20"
+                    y1="38"
+                    x2="170"
+                    y2="38"
+                    stroke="#999284"
+                    strokeDasharray="2 2"
+                    strokeWidth="0.7"
                   />
                   <polyline
                     fill="none"
-                    points="18,72 48,60 78,64 108,42 138,34 166,18"
-                    stroke="#2E5640"
-                    strokeWidth="2.2"
+                    points="26,76 52,66 78,69 104,48 130,36 162,18"
+                    stroke="#244734"
+                    strokeWidth="2.1"
                   />
                   <polyline
                     fill="none"
-                    points="18,78 48,70 78,69 108,58 138,50 166,38"
-                    stroke="#555"
+                    points="26,82 52,74 78,73 104,60 130,52 162,38"
+                    stroke="#484641"
                     strokeWidth="1.4"
                   />
+                  <text x="24" y="100" fontSize="8" fill="#46433e">
+                    1月
+                  </text>
+                  <text x="66" y="100" fontSize="8" fill="#46433e">
+                    4月
+                  </text>
+                  <text x="108" y="100" fontSize="8" fill="#46433e">
+                    8月
+                  </text>
+                  <text x="146" y="100" fontSize="8" fill="#46433e">
+                    11月
+                  </text>
                 </svg>
               ) : heroSrc ? (
                 <img
                   alt=""
-                  className="baiten-mini-photo"
+                  className={`baiten-mini-photo baiten-mini-photo--${theme}`}
                   decoding="async"
                   src={heroSrc}
                 />
               ) : null}
-              <p className="baiten-mini-copy">{leadSummary}</p>
+              <div className="baiten-mini-columns">
+                <p className="baiten-mini-copy">{denseBody}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -434,11 +529,13 @@ function SportsFoldedFront({
   leadTitle,
   secondaryTitle,
   heroSrc,
+  denseBody,
 }: {
   title: string;
   leadTitle: string;
   secondaryTitle?: string;
   heroSrc?: string;
+  denseBody: string;
 }): JSX.Element {
   const shortLead = leadTitle.split("！")[0] ?? leadTitle;
   const impactSub = leadTitle.includes("！") ? `${shortLead}！` : shortLead;
@@ -460,11 +557,31 @@ function SportsFoldedFront({
               src={heroSrc}
             />
           ) : null}
+          <div className="baiten-mini-sports__ticker">
+            <span className="baiten-mini-sports__score">
+              日本シリーズ第4戦 5–4
+            </span>
+            <p className="baiten-mini-sports__copy">
+              {denseBody.slice(0, 120)}
+            </p>
+          </div>
         </div>
         <div className="baiten-mini-sports__red-v">{verticalRight}</div>
       </div>
     </div>
   );
+}
+
+function buildDenseNewsprintText(
+  ...sources: readonly (string | undefined)[]
+): string {
+  return sources
+    .filter((s): s is string => Boolean(s))
+    .join(" ")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[#*_`[\]()|>]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function formatShortDate(isoDate: string): string {

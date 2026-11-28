@@ -1,12 +1,12 @@
-/* Baiten3D — 駅売店（ニューススタンド）＆共通UIスタイル */
+/* Baiten3D — 駅売店（ニューススタンド）＆物理マテリアルUIスタイル */
 
 :root {
-  --baiten-ink: #1c1b19;
-  --baiten-paper: #eae6dc;
-  --baiten-paper-warm: #efece4;
-  --baiten-paper-econ: #f0eadf;
-  --baiten-glass-bg: rgba(24, 26, 30, 0.72);
-  --baiten-glass-border: rgba(255, 255, 255, 0.16);
+  --baiten-ink: #1b1a18;
+  --baiten-paper: #eae5da;
+  --baiten-paper-warm: #eeeae0;
+  --baiten-paper-econ: #efe8d8;
+  --baiten-glass-bg: rgba(24, 26, 30, 0.7);
+  --baiten-glass-border: rgba(255, 255, 255, 0.22);
   --baiten-serif: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho",
     "Noto Serif JP", Georgia, serif;
   --baiten-sans: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP",
@@ -18,7 +18,7 @@
   min-height: 100vh;
   width: 100%;
   box-sizing: border-box;
-  background-color: #16181c;
+  background-color: #1c1d20;
   background-size: cover;
   background-position: center top;
   background-repeat: no-repeat;
@@ -29,15 +29,16 @@
   overflow-x: hidden;
 }
 
+/* 朝の駅ホームの自然光を殺さない軽やかなグラデーションスクリム */
 .baiten-kiosk__scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(16, 18, 22, 0.24) 0%,
-    rgba(16, 18, 22, 0.18) 38%,
-    rgba(14, 15, 18, 0.62) 72%,
-    rgba(12, 13, 16, 0.86) 100%
+    rgba(16, 18, 22, 0.18) 0%,
+    rgba(16, 18, 22, 0.08) 42%,
+    rgba(14, 15, 18, 0.36) 76%,
+    rgba(10, 11, 14, 0.68) 100%
   );
   pointer-events: none;
 }
@@ -59,13 +60,13 @@
   border-radius: 999px;
   background: var(--baiten-glass-bg);
   border: 1px solid var(--baiten-glass-border);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: #f4f1ea;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f6f3ec;
   font-size: 15px;
   font-weight: 500;
   letter-spacing: 0.04em;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
 }
 
 .baiten-kiosk__hero {
@@ -75,25 +76,25 @@
   flex-direction: column;
   align-items: center;
   margin-top: -18px;
-  padding: 0 20px 18px;
-  gap: 14px;
+  padding: 0 20px 14px;
+  gap: 13px;
 }
 
 .baiten-kiosk__title {
   margin: 0;
   font-family: var(--baiten-serif);
-  font-size: clamp(2.1rem, 3.4vw, 3.3rem);
+  font-size: clamp(2.2rem, 3.5vw, 3.45rem);
   font-weight: 700;
   letter-spacing: 0.12em;
   color: #fffdf8;
-  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.65), 0 1px 4px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.65), 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
 .baiten-kiosk__controls {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   width: 100%;
   max-width: 440px;
 }
@@ -104,16 +105,16 @@
   align-items: center;
   width: 100%;
   border-radius: 999px;
-  background: rgba(24, 26, 30, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  background: rgba(24, 26, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   padding: 0 14px;
 }
 
 .baiten-search__icon {
-  color: rgba(244, 241, 234, 0.72);
+  color: rgba(244, 241, 234, 0.78);
   flex-shrink: 0;
 }
 
@@ -129,12 +130,12 @@
 }
 
 .baiten-search__input::placeholder {
-  color: rgba(244, 241, 234, 0.68);
+  color: rgba(244, 241, 234, 0.74);
 }
 
 .baiten-search__clear {
   border: 0;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   color: #fff;
   width: 24px;
   height: 24px;
@@ -149,17 +150,17 @@
   display: inline-flex;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(24, 26, 30, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  background: rgba(24, 26, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26);
 }
 
 .baiten-segmented__btn {
   border: 0;
   background: transparent;
-  color: rgba(244, 241, 234, 0.86);
+  color: rgba(244, 241, 234, 0.88);
   font-family: var(--baiten-sans);
   font-size: 14px;
   font-weight: 600;
@@ -184,7 +185,7 @@
   border-radius: 999px;
 }
 
-/* 駅売店ラック */
+/* ══ 駅売店 物理3Dラックステージ ══ */
 .baiten-rack-stage {
   position: relative;
   z-index: 4;
@@ -192,28 +193,51 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 18px 28px 0;
+  padding: 10px 24px 0;
 }
 
 .baiten-rack {
-  width: min(1680px, 91vw);
+  position: relative;
+  width: min(1760px, 94vw);
   margin: 0 auto;
+  padding: 0 2.6% 0;
+  box-sizing: border-box;
 }
 
-.baiten-rack__frame {
-  position: relative;
-  background: linear-gradient(180deg, #3a2b20 0%, #241912 68%, #18110c 100%);
-  border: 2px solid #594534;
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  padding: 26px 24px 0;
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 240, 215, 0.14);
+/* Blender物理レンダリングのダークブロンズ金属ラック本体（背面レイヤー） */
+.baiten-rack__body-art {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 78%;
+  object-fit: fill;
+  z-index: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 -14px 32px rgba(0, 0, 0, 0.52));
+}
+
+/* Blender物理レンダリングの連続クロームワイヤーケージ（前面レイヤー） */
+.baiten-rack__wires-art {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 78%;
+  object-fit: fill;
+  z-index: 8;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 7px rgba(0, 0, 0, 0.52));
 }
 
 .baiten-rack__grid {
+  position: relative;
+  z-index: 4;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 22px;
+  gap: 2.2%;
   align-items: end;
 }
 
@@ -224,13 +248,15 @@
 
 .baiten-slot__pocket {
   position: relative;
-  padding: 30px 8px 0;
+  padding: 34px 4px 0;
   display: flex;
   justify-content: center;
   align-items: flex-end;
 }
 
+/* モバイル・絞り込み表示時の個別クロームワイヤー */
 .baiten-slot__wire {
+  display: none;
   position: absolute;
   left: -4px;
   right: -4px;
@@ -238,15 +264,19 @@
   width: calc(100% + 8px);
   height: auto;
   pointer-events: none;
-  z-index: 6;
-  filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.55));
+  z-index: 7;
+  filter: drop-shadow(0 7px 6px rgba(0, 0, 0, 0.55));
 }
 
-/* 二つ折り新聞 */
+.baiten-slot__wire.is-always-visible {
+  display: block;
+}
+
+/* ── 二つ折り新聞（物理紙プレート＋multiply印刷インク） ── */
 .baiten-folded {
   position: relative;
   width: 100%;
-  aspect-ratio: 1 / 1.24;
+  aspect-ratio: 760 / 940;
   padding: 0;
   border: 0;
   background: transparent;
@@ -255,74 +285,66 @@
   transform: translateY(0);
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
     filter 240ms ease;
-  z-index: 2;
+  z-index: 3;
 }
 
 .baiten-folded.is-featured {
-  transform: translateY(-22px);
-  filter: drop-shadow(0 0 18px rgba(255, 232, 185, 0.52))
-    drop-shadow(0 16px 24px rgba(0, 0, 0, 0.52));
+  transform: translateY(-28px);
+  filter: drop-shadow(0 0 18px rgba(255, 232, 182, 0.56))
+    drop-shadow(0 18px 26px rgba(0, 0, 0, 0.48));
 }
 
 .baiten-folded:hover,
 .baiten-folded:focus-visible {
-  transform: translateY(-28px) scale(1.015);
-  filter: drop-shadow(0 0 22px rgba(255, 236, 195, 0.65))
-    drop-shadow(0 18px 28px rgba(0, 0, 0, 0.58));
+  transform: translateY(-34px) scale(1.016);
+  filter: drop-shadow(0 0 24px rgba(255, 236, 192, 0.72))
+    drop-shadow(0 20px 30px rgba(0, 0, 0, 0.56));
   outline: none;
 }
 
-.baiten-folded__stack {
+.baiten-folded__paper-plate {
   position: absolute;
-  inset: -4px -5px 4px 5px;
-  background: linear-gradient(90deg, #dad4c7 0%, #eae5da 100%);
-  border-radius: 2px;
-  box-shadow: 4px -3px 0 #cfc8b8, 7px -5px 0 #beb6a6, 0 10px 24px rgba(0, 0, 0, 0.45);
-  z-index: 0;
-}
-
-.baiten-folded__sheet {
-  position: relative;
-  z-index: 1;
+  inset: 0;
   width: 100%;
   height: 100%;
-  background: var(--baiten-paper);
-  background-image: radial-gradient(
-      rgba(28, 27, 25, 0.03) 1px,
-      transparent 0
-    ),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, transparent 18%, rgba(0, 0, 0, 0.08) 100%);
-  background-size: 6px 6px, 100% 100%;
-  color: var(--baiten-ink);
-  border: 1px solid rgba(28, 27, 25, 0.18);
-  border-radius: 2px;
+  object-fit: fill;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 経済紙（日刊設計経済）のみ古紙を暖かみのあるクリーム新聞色へ調色 */
+.baiten-folded--economic .baiten-folded__paper-plate {
+  filter: sepia(0.26) saturate(1.18) brightness(1.02);
+}
+
+/* スポーツ紙は白度の高い艶消し更紙へ微調整 */
+.baiten-folded--sports .baiten-folded__paper-plate {
+  filter: brightness(1.06) contrast(1.02);
+}
+
+/* 印刷インク層：前面シートの内側ボックスに収め、multiplyで紙繊維へ溶け込ませる */
+.baiten-folded__ink {
+  position: absolute;
+  top: 5.5%;
+  left: 5.5%;
+  right: 7.2%;
+  bottom: 4.5%;
+  z-index: 2;
   overflow: hidden;
-  padding: 10px 10px 14px;
-  box-sizing: border-box;
+  mix-blend-mode: multiply;
+  color: var(--baiten-ink);
   display: flex;
   flex-direction: column;
 }
 
-.baiten-folded--economic .baiten-folded__sheet {
-  background-color: var(--baiten-paper-econ);
+/* スポーツ紙の鮮やかな赤・黄インキは発色を保ちつつ紙質をうっすら透過 */
+.baiten-folded--sports .baiten-folded__ink {
+  mix-blend-mode: normal;
+  opacity: 0.96;
 }
 
-.baiten-folded__extra-tag {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 3;
-  background: #b91c1c;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 2px;
-  letter-spacing: 0.08em;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-
-/* 一般・IT・経済・カルチャー ミニ紙面 */
+/* ── 一般・IT・経済・カルチャー ミニ紙面（本物の高密度新聞組版） ── */
 .baiten-mini-paper {
   display: flex;
   flex-direction: column;
@@ -334,51 +356,90 @@
   display: flex;
   justify-content: space-between;
   font-size: 9px;
-  color: #4b4741;
-  border-bottom: 1.5px solid #1c1b19;
-  padding-bottom: 3px;
-  margin-bottom: 6px;
+  font-weight: 600;
+  color: #36332e;
+  border-bottom: 1.5px solid #1b1a18;
+  padding-bottom: 2px;
+  margin-bottom: 5px;
+  flex-shrink: 0;
 }
 
 .baiten-mini-paper__top {
   display: flex;
   flex-direction: row-reverse;
-  gap: 8px;
+  gap: 6px;
   flex: 1;
   min-height: 0;
+}
+
+.baiten-mini-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  width: 19%;
+  min-width: 30px;
 }
 
 .baiten-mini-masthead {
   writing-mode: vertical-rl;
   text-orientation: upright;
   white-space: nowrap;
-  font-size: clamp(14px, 1.35vw, 22px);
+  font-size: clamp(13px, 1.32vw, 21px);
   font-weight: 800;
   letter-spacing: 0.1em;
-  padding: 7px 5px;
-  border: 1.5px solid #1c1b19;
+  padding: 6px 3px;
+  border: 1.5px solid #1b1a18;
   text-align: center;
-  line-height: 1.1;
-  flex-shrink: 0;
-  align-self: flex-start;
+  line-height: 1.08;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .baiten-mini-masthead--it-broadsheet {
-  background: linear-gradient(180deg, #5c7a99 0%, #4b6784 100%);
+  background: linear-gradient(180deg, #567391 0%, #445f7b 100%);
   color: #faf9f5;
-  border-color: #2c3e50;
+  border-color: #2b3e52;
 }
 
 .baiten-mini-masthead--economic {
-  background: #dfe5d8;
-  color: #1c3124;
-  border-color: #2e5640;
+  background: #3e644c;
+  color: #f4f1e6;
+  border-color: #25402f;
 }
 
 .baiten-mini-masthead--culture {
-  background: linear-gradient(180deg, #3c426b 0%, #2b3052 100%);
+  background: linear-gradient(180deg, #353b63 0%, #252a4a 100%);
   color: #f6f4ee;
-  border-color: #232744;
+  border-color: #1f2340;
+}
+
+.baiten-mini-side-col {
+  flex: 1;
+  min-height: 0;
+  writing-mode: vertical-rl;
+  border-top: 1px solid rgba(27, 26, 24, 0.45);
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.baiten-mini-side-col__title {
+  font-size: clamp(9.5px, 0.8vw, 12.5px);
+  font-weight: 800;
+  color: #181715;
+  border-left: 1px solid rgba(27, 26, 24, 0.32);
+  padding-left: 3px;
+}
+
+.baiten-mini-side-col__text {
+  font-size: 7.8px;
+  line-height: 1.45;
+  color: #2f2d29;
+  overflow: hidden;
 }
 
 .baiten-mini-paper__main {
@@ -386,40 +447,41 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .baiten-mini-headline-h {
-  font-size: clamp(13px, 1.25vw, 20px);
-  font-weight: 800;
-  line-height: 1.22;
-  color: #141311;
-  border-bottom: 1px solid rgba(28, 27, 25, 0.25);
-  padding-bottom: 4px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  font-size: clamp(11.5px, 1.08vw, 18.5px);
+  font-weight: 900;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: #121110;
+  border-bottom: 1px solid rgba(27, 26, 24, 0.35);
+  padding-bottom: 3px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .baiten-mini-paper__body-grid {
   display: flex;
   flex-direction: row-reverse;
-  gap: 6px;
+  gap: 5px;
   flex: 1;
   min-height: 0;
 }
 
 .baiten-mini-subhead-v {
   writing-mode: vertical-rl;
-  font-size: clamp(11px, 0.95vw, 15px);
-  font-weight: 700;
-  line-height: 1.25;
-  color: #1c1b19;
-  border-left: 1px solid rgba(28, 27, 25, 0.22);
-  padding-left: 4px;
+  font-size: clamp(10.5px, 0.92vw, 15px);
+  font-weight: 800;
+  line-height: 1.22;
+  color: #161513;
+  border-left: 1px solid rgba(27, 26, 24, 0.28);
+  padding-left: 3px;
   max-height: 100%;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .baiten-mini-visual-col {
@@ -427,7 +489,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   overflow: hidden;
 }
 
@@ -435,54 +497,70 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
-  filter: grayscale(100%) contrast(1.08);
-  border: 1px solid rgba(28, 27, 25, 0.25);
+  border: 1px solid rgba(27, 26, 24, 0.36);
   flex-shrink: 0;
+}
+
+.baiten-mini-photo--it-broadsheet {
+  filter: grayscale(100%) contrast(1.12);
+}
+
+.baiten-mini-photo--culture {
+  filter: sepia(0.18) contrast(1.06);
 }
 
 .baiten-mini-chart {
   width: 100%;
   height: auto;
-  background: rgba(255, 255, 255, 0.35);
-  border: 1px solid rgba(28, 27, 25, 0.2);
+  border: 1px solid rgba(27, 26, 24, 0.28);
   flex-shrink: 0;
+}
+
+.baiten-mini-columns {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid rgba(27, 26, 24, 0.32);
+  padding-top: 4px;
+  overflow: hidden;
 }
 
 .baiten-mini-copy {
   margin: 0;
   writing-mode: vertical-rl;
-  font-size: 9.5px;
-  line-height: 1.5;
-  color: #312f2b;
-  overflow: hidden;
-  flex: 1;
-  min-height: 0;
+  font-size: 8.5px;
+  line-height: 1.52;
+  letter-spacing: 0.02em;
+  color: #242320;
   width: 100%;
+  height: 100%;
+  overflow: hidden;
+  text-align: justify;
 }
 
-/* スポーツ紙 ミニ紙面 */
+/* ── スポーツ紙 ミニ紙面（赤白縁取り大見出し＋黒地黄文字＋下部スコア） ── */
 .baiten-mini-sports {
   display: flex;
   flex-direction: column;
   height: 100%;
-  gap: 6px;
+  gap: 4px;
 }
 
 .baiten-mini-sports__banner {
-  background: linear-gradient(90deg, #c71f25 0%, #e0282e 100%);
+  background: linear-gradient(90deg, #c71a22 0%, #e0222a 100%);
   color: #ffffff;
   font-family: var(--baiten-sans);
   font-weight: 900;
-  font-size: clamp(14px, 1.35vw, 22px);
+  font-size: clamp(14px, 1.38vw, 23px);
   text-align: center;
-  padding: 5px 6px;
+  padding: 4px 5px;
   letter-spacing: 0.04em;
   border-radius: 1px;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
 }
 
 .baiten-mini-sports__grid {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   flex: 1;
   min-height: 0;
 }
@@ -492,78 +570,108 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .baiten-mini-sports__yellow {
-  background: #171717;
-  color: #ffe246;
+  background: #141414;
+  color: #ffe638;
   font-family: var(--baiten-sans);
   font-weight: 900;
-  font-size: clamp(13px, 1.25vw, 20px);
-  line-height: 1.15;
-  padding: 5px 6px;
+  font-size: clamp(13px, 1.28vw, 21px);
+  line-height: 1.12;
+  padding: 4px 5px;
   text-align: center;
+  border: 1px solid #ffe638;
 }
 
 .baiten-mini-sports__photo {
   width: 100%;
-  flex: 1;
+  flex: 1.35;
   min-height: 0;
   object-fit: cover;
-  border: 1px solid rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.baiten-mini-sports__ticker {
+  flex: 0.65;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 2px solid #c71a22;
+  padding-top: 3px;
+  overflow: hidden;
+}
+
+.baiten-mini-sports__score {
+  font-family: var(--baiten-sans);
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff;
+  background: #1c355e;
+  padding: 1px 4px;
+  align-self: flex-start;
+}
+
+.baiten-mini-sports__copy {
+  margin: 0;
+  writing-mode: vertical-rl;
+  font-family: var(--baiten-serif);
+  font-size: 8px;
+  line-height: 1.4;
+  color: #201f1d;
+  width: 100%;
+  flex: 1;
+  overflow: hidden;
 }
 
 .baiten-mini-sports__red-v {
   writing-mode: vertical-rl;
   text-orientation: upright;
-  background: #c71f25;
-  color: #fff;
+  background: linear-gradient(180deg, #d11a22 0%, #b31219 100%);
+  color: #ffffff;
   font-family: var(--baiten-sans);
   font-weight: 900;
-  font-size: clamp(14px, 1.35vw, 22px);
-  letter-spacing: 0.06em;
+  font-size: clamp(14px, 1.38vw, 22px);
+  letter-spacing: 0.05em;
   padding: 6px 4px;
   line-height: 1.05;
   text-align: center;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  border: 1.5px solid #161616;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
   flex-shrink: 0;
 }
 
-/* ラック下部の金属リベットプレート */
+/* ── ラック下部の物理ブラッシュドアルミ銘板（Blenderレンダリング） ── */
 .baiten-slot__ledge {
-  background: linear-gradient(180deg, #32241a 0%, #1d140e 100%);
-  border-top: 2px solid #594433;
-  padding: 12px 8px 14px;
+  position: relative;
+  z-index: 9;
+  padding: 20px 6px 24px;
   display: flex;
   justify-content: center;
+  align-items: center;
 }
 
 .baiten-plate {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 14px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #cfd3d7 0%, #aeb4ba 50%, #99a0a6 100%);
-  border: 1px solid #6b7178;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 2px 6px rgba(0, 0, 0, 0.55);
-  color: #181a1d;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  justify-content: center;
+  min-width: 158px;
+  height: 38px;
+  padding: 0 30px;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position: center;
+  color: #16181b;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.52));
 }
 
-.baiten-plate__rivet {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #eef0f2, #5b6168);
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.45);
-}
-
-/* 一覧モード */
+/* ── 一覧モード（実写古紙テクスチャ索引シート） ── */
 .baiten-list-stage {
   position: relative;
   z-index: 4;
@@ -575,20 +683,24 @@
 
 .baiten-index-sheet {
   width: min(920px, 94vw);
-  background: var(--baiten-paper-warm);
+  background-color: var(--baiten-paper-warm);
+  background-size: 360px 360px;
   color: var(--baiten-ink);
-  border: 1px solid rgba(28, 27, 25, 0.22);
+  border: 1px solid rgba(27, 26, 24, 0.28);
   border-radius: 2px;
-  padding: 24px 28px;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+  padding: 26px 30px;
+  box-shadow:
+    -3px 3px 0 #d5cfc2,
+    4px 5px 0 #c9c2b3,
+    0 20px 50px rgba(0, 0, 0, 0.5);
 }
 
 .baiten-index-sheet__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  border-top: 2px solid #1c1b19;
-  border-bottom: 3px double #1c1b19;
+  border-top: 2px solid #1b1a18;
+  border-bottom: 3px double #1b1a18;
   padding: 10px 0;
   margin-bottom: 14px;
 }
@@ -606,7 +718,7 @@
 }
 
 .baiten-index-list__row {
-  border-bottom: 1px solid rgba(28, 27, 25, 0.18);
+  border-bottom: 1px solid rgba(27, 26, 24, 0.22);
 }
 
 .baiten-index-list__btn {
@@ -624,12 +736,12 @@
 }
 
 .baiten-index-list__btn:hover {
-  background: rgba(28, 27, 25, 0.05);
+  background: rgba(27, 26, 24, 0.06);
 }
 
 .baiten-index-list__date {
   font-size: 13px;
-  color: #57524b;
+  color: #524d46;
   min-width: 62px;
 }
 
@@ -641,7 +753,7 @@
 }
 
 .baiten-index-list__arrow {
-  color: #57524b;
+  color: #524d46;
 }
 
 .baiten-badge {
@@ -655,23 +767,23 @@
 }
 
 .baiten-badge--it-broadsheet {
-  background: #e2e8f0;
-  color: #1e3a5f;
+  background: #dce5ef;
+  color: #1c3654;
 }
 
 .baiten-badge--sports {
-  background: #fee2e2;
-  color: #991b1b;
+  background: #fad9d9;
+  color: #96161c;
 }
 
 .baiten-badge--economic {
-  background: #dcfce7;
-  color: #166534;
+  background: #d7ebd9;
+  color: #195932;
 }
 
 .baiten-badge--culture {
-  background: #e0e7ff;
-  color: #312e81;
+  background: #dde1f5;
+  color: #2b2c68;
 }
 
 .baiten-badge--extra {
@@ -685,11 +797,13 @@
 }
 
 .baiten-empty-card {
-  background: var(--baiten-paper-warm);
+  background-color: var(--baiten-paper-warm);
+  background-size: 360px 360px;
   color: var(--baiten-ink);
   padding: 28px 36px;
-  border-radius: 4px;
+  border-radius: 2px;
   margin-bottom: 48px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
 
 /* ノートPC (1280x720) 密度最適化 */
@@ -699,32 +813,35 @@
   }
   .baiten-kiosk__hero {
     margin-top: -12px;
-    gap: 10px;
-    padding-bottom: 10px;
+    gap: 9px;
+    padding-bottom: 8px;
   }
   .baiten-kiosk__title {
-    font-size: 2.25rem;
+    font-size: 2.2rem;
   }
   .baiten-rack {
-    width: 94vw;
+    width: 96vw;
   }
-  .baiten-rack__frame {
-    padding: 18px 16px 0;
+  .baiten-slot__ledge {
+    padding: 8px 4px 10px;
   }
-  .baiten-rack__grid {
-    gap: 14px;
+  .baiten-plate {
+    min-width: 122px;
+    height: 29px;
+    font-size: 12px;
+    padding: 0 22px;
   }
 }
 
-/* スマートフォン (390x844) 2列x2段縦型駅売店ラック */
+/* スマートフォン (390x844) 2列x2段 金属売店ラック */
 @media (max-width: 767px) {
   .baiten-kiosk__topbar {
     padding: 14px 16px 0;
   }
   .baiten-kiosk__hero {
-    margin-top: 6px;
-    gap: 10px;
-    padding: 0 16px 14px;
+    margin-top: 4px;
+    gap: 9px;
+    padding: 0 16px 12px;
   }
   .baiten-kiosk__title {
     font-size: 1.95rem;
@@ -733,60 +850,74 @@
     max-width: 100%;
   }
   .baiten-rack-stage {
-    padding: 8px 12px 0;
+    padding: 8px 10px 0;
     align-items: stretch;
   }
   .baiten-rack {
     width: 100%;
+    padding: 12px 10px 10px;
+    background: linear-gradient(
+      180deg,
+      rgba(68, 56, 48, 0.94) 0%,
+      rgba(40, 33, 28, 0.97) 52%,
+      rgba(26, 22, 19, 0.98) 100%
+    );
+    border: 2px solid #7d6d60;
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    box-shadow: inset 0 2px 0 rgba(255, 240, 220, 0.2),
+      0 -8px 28px rgba(0, 0, 0, 0.52);
   }
-  .baiten-rack__frame {
-    padding: 16px 10px 0;
-    min-height: 100%;
+  .baiten-rack__body-art,
+  .baiten-rack__wires-art {
+    display: none;
   }
   .baiten-rack__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px 10px;
+    gap: 12px 10px;
   }
   .baiten-slot__pocket {
-    padding: 10px 4px 0;
+    padding: 10px 2px 0;
+  }
+  .baiten-slot__wire {
+    display: block;
   }
   .baiten-folded.is-featured {
     transform: translateY(-6px);
   }
-  .baiten-folded__sheet {
-    padding: 6px 6px 8px;
-  }
   .baiten-mini-masthead {
-    font-size: 11px;
+    font-size: 10px;
     letter-spacing: 0.04em;
-    padding: 4px 3px;
+    padding: 3px 2px;
   }
   .baiten-mini-headline-h {
-    font-size: 11px;
-    -webkit-line-clamp: 1;
-  }
-  .baiten-mini-subhead-v {
-    display: none;
-  }
-  .baiten-mini-copy {
-    display: none;
-  }
-  .baiten-folded__extra-tag {
-    display: none;
-  }
-  .baiten-mini-sports__banner {
-    font-size: 12px;
-  }
-  .baiten-mini-sports__yellow {
-    font-size: 11px;
+    font-size: 9.5px;
   }
   .baiten-mini-sports__red-v {
-    font-size: 12px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    padding: 4px 2px;
+    letter-spacing: 0.02em;
+  }
+  .baiten-mini-sports__yellow {
+    font-size: 10.5px;
+  }
+  .baiten-mini-subhead-v,
+  .baiten-mini-side-col,
+  .baiten-mini-sports__ticker {
+    display: none;
+  }
+  .baiten-slot__ledge {
+    padding: 8px 2px 6px;
+    background: linear-gradient(180deg, #5c4e43 0%, #3d332c 100%);
+    border-top: 1px solid rgba(255, 245, 230, 0.22);
+    border-radius: 0 0 3px 3px;
   }
   .baiten-plate {
+    min-width: 112px;
+    height: 28px;
+    padding: 0 18px;
     font-size: 11px;
-    padding: 4px 10px;
-    gap: 6px;
   }
 }
 
