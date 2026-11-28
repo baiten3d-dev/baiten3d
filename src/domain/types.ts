@@ -1,5 +1,7 @@
 export type PublicationFormat = "newspaper" | "magazine";
 
+export type EditionKind = "regular" | "special" | "extra";
+
 export type WritingMode = "vertical-rl" | "horizontal-tb";
 
 export type ReadingDirection = "rtl" | "ltr";
@@ -76,6 +78,8 @@ export interface ArticleRoute {
   readonly publicationId: string;
   readonly articleSlug: string;
   readonly path: string;
+  readonly canonicalPath: string;
+  readonly editionKind: EditionKind;
   readonly page: number;
 }
 

@@ -83,6 +83,8 @@ describe("紙面ブロック組版とサイト編成", () => {
     ]);
     expect(singleSite.entryView).toBe("front-page");
     expect(singleSite.routes[0]?.path).toBe("/it-news/webgpu-era/");
+    expect(singleSite.routes[0]?.canonicalPath).toBe("/it-news/webgpu-era/");
+    expect(singleSite.routes[0]?.editionKind).toBe("regular");
 
     const multiSite = composeSite([
       { config: itConfig, articles: sampleArticles },

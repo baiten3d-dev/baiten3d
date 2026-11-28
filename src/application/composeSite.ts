@@ -49,10 +49,13 @@ function buildArticleRoutes(
   for (const publication of publications) {
     for (const sheet of publication.sheets) {
       for (const block of sheet.blocks) {
+        const canonicalPath = `/${publication.config.id}/${block.article.slug}/`;
         routes.push({
           publicationId: publication.config.id,
           articleSlug: block.article.slug,
-          path: `/${publication.config.id}/${block.article.slug}/`,
+          path: canonicalPath,
+          canonicalPath,
+          editionKind: "regular",
           page: sheet.page,
         });
       }

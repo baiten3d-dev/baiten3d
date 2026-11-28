@@ -18,6 +18,7 @@ export type {
   ComposedPublication,
   ComposedSheet,
   ComposedSite,
+  EditionKind,
   NewspaperTheme,
   PlacedBlock,
   PublicationConfig,

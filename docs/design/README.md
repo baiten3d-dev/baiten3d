@@ -21,6 +21,8 @@
 | 手前・大きめ虫眼鏡（ルーペ） | レンズを手前（画面高約 48%）に置き、8 行分の縦書き本文を一度に拡大して流し読み | [magnifier-closeup-large.jpg](mockups/magnifier-closeup-large.jpg) |
 | 記事フォーカス拡大（180%） | 記事クリック（または SEO 直流入）で 3D カメラが寄り、ブロック内縦書きスクロールで長文熟読 | [article-focus-zoom-large.jpg](mockups/article-focus-zoom-large.jpg) |
 | 右開き 3D 紙面めくり | 単一読書モードのまま、左面（二面）が左端から滑らかな C カーブを描いて右へめくれる | [morning-table-pageturn-large.jpg](mockups/morning-table-pageturn-large.jpg) |
+| バックナンバー・号切替（PC） | 新聞索引カード調の右ドロワーで `すべて / 通常号 / 特集号 / 号外` を即持ち替え | [backnumber-drawer-large.jpg](mockups/backnumber-drawer-large.jpg) |
+| バックナンバー・号切替（スマホ） | 親指で操作しやすい新聞紙ボトムシートから号外・特集号・過去号を切替 | [backnumber-sheet-mobile.jpg](mockups/backnumber-sheet-mobile.jpg) |
 
 ## 4. 全 4 新聞社テーマ × 全 3 読書背景シーン
 
