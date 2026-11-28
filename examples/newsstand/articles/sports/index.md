@@ -13,26 +13,29 @@ sheets:
     template: front-lead
     blocks:
       - file: 01-walkoff-win.md
-        role: lead
-        span: [2, 2]
-        imageSpan: 3
-        tiers: 2
       - file: 02-young-bats.md
         role: standard
+        boxStyle: tinted
   - page: 2
-    template: standard-grid
-    columns: 2
+    template: block-grid
+    columns: 6
+    rows: 6
     blocks:
       - file: 03-manager-talk.md
         role: feature
-        span: [2, 1]
+        colSpan: 6
+        rowSpan: 3
         imageSpan: 2
-        headlineOrientation: horizontal
+        headlineStyle: horizontal-banner
         tiers: 1
       - file: 04-bullpen-relay.md
         role: standard
-        span: [1, 1]
+        colSpan: 4
+        rowSpan: 3
+        headlineStyle: solid
       - file: 05-home-crowd-roar.md
         role: standard
-        span: [1, 1]
+        colSpan: 2
+        rowSpan: 3
+        boxStyle: double-frame
 ---

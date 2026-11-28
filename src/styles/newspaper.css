@@ -723,32 +723,93 @@
   text-indent: 1em;
 }
 
-/* ── 2面以降・カスタムグリッド面（index.md の columns / span / imageSpan / template 連動） ── */
+/* ── 2面以降・6列×6段ブロック割付グリッド面（はみ出しゼロ・重複罫線なし） ── */
 .baiten-inner-grid {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(var(--sheet-cols, 2), minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 10px 12px;
+  grid-template-rows: repeat(var(--sheet-rows, 2), minmax(0, 1fr));
+  gap: 8px 10px;
   direction: rtl;
 }
 
 .baiten-inner-block {
-  border-bottom: 1px solid rgba(27, 26, 24, 0.38);
-  border-left: 1px solid rgba(27, 26, 24, 0.3);
-  padding: 4px 2px 8px 10px;
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(27, 26, 24, 0.36);
+  border-left: 1px solid rgba(27, 26, 24, 0.28);
+  padding: 4px 4px 6px 8px;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: row;
-  gap: 9px;
+  gap: 8px;
 }
 
-.baiten-inner-block.is-horizontal-head {
+.baiten-inner-block.is-horizontal-head,
+.baiten-inner-block.is-photo-overlay {
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+}
+
+/* 囲み記事バリエーション（カコミ・二重罫タタミ・薄地紋） */
+.baiten-box--framed {
+  border: 1.5px solid #1b1a18 !important;
+  padding: 7px 8px !important;
+}
+
+.baiten-box--double-frame {
+  border: 2px solid #1b1a18 !important;
+  outline: 1px solid rgba(27, 26, 24, 0.65);
+  outline-offset: -4px;
+  padding: 9px 10px !important;
+}
+
+.baiten-box--tinted {
+  border: 1.5px solid rgba(27, 26, 24, 0.55) !important;
+  background: rgba(27, 26, 24, 0.055);
+  padding: 7px 8px !important;
+}
+
+/* 見出しスタイルバリエーション（白抜き・太罫線挟み・横帯） */
+.baiten-headstyle--solid .baiten-inner-block__title {
+  background: #141311;
+  color: #f6f3eb;
+  border-left: 0;
+  padding: 6px 5px;
+}
+
+.baiten-headstyle--ruled .baiten-inner-block__title {
+  border-left: 2px solid #1b1a18;
+  border-right: 2px solid #1b1a18;
+  padding: 2px 5px;
+}
+
+.baiten-headstyle--horizontal-banner .baiten-inner-block__head {
+  background: #181715;
+  color: #f6f3eb;
+  padding: 5px 8px;
+  border-bottom: 0;
+}
+
+.baiten-sheet--sports .baiten-headstyle--horizontal-banner .baiten-inner-block__head {
+  background: linear-gradient(90deg, #b8121a 0%, #d81b24 100%);
+  color: #ffffff;
+}
+
+.baiten-sheet--economic .baiten-headstyle--horizontal-banner .baiten-inner-block__head {
+  background: #1d3c2b;
+  color: #f6f3eb;
+}
+
+.baiten-headstyle--horizontal-banner .baiten-inner-block__kicker,
+.baiten-headstyle--horizontal-banner .baiten-inner-block__subtitle {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.baiten-headstyle--horizontal-banner .baiten-inner-block__title {
+  color: #ffffff !important;
 }
 
 .baiten-inner-block__head {
@@ -854,7 +915,7 @@
 }
 
 .baiten-inner-photo--span-2 img {
-  max-height: 158px;
+  max-height: 130px;
 }
 
 .baiten-inner-photo--span-3 img {
@@ -897,7 +958,7 @@
 
 .baiten-inner-tier {
   flex: 1;
-  min-height: 120px;
+  min-height: 84px;
   width: 100%;
   writing-mode: vertical-rl;
   text-orientation: upright;
@@ -2351,6 +2412,590 @@
     font-size: 15px;
   }
   .baiten-archive-row__arrow {
+    display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   Issue #18: スポーツ紙写真重ね縦書き袋文字帯 ＆ 新聞切り抜きモーダル
+   ══════════════════════════════════════════════════════════════════ */
+
+.baiten-photo-overlay-lead,
+.baiten-inner-overlay-wrap {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+}
+
+.baiten-photo-overlay-stage {
+  position: relative;
+  flex: 0 0 56%;
+  min-height: 220px;
+  width: 100%;
+  overflow: hidden;
+  border: 1.5px solid #141311;
+  background: #141311;
+}
+
+.baiten-photo-overlay-stage--compact {
+  flex: 0 0 50%;
+  min-height: 150px;
+}
+
+.baiten-photo-overlay__photo {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  height: 100%;
+  cursor: zoom-in;
+}
+
+.baiten-photo-overlay__photo img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+/* 写真上へ豪快に重ねる縦書き帯・袋文字見出し */
+.baiten-photo-overlay__ribbon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 4;
+  border: 0;
+  padding: 10px 10px 10px 14px;
+  background: linear-gradient(
+    270deg,
+    rgba(16, 12, 12, 0.72) 0%,
+    rgba(16, 12, 12, 0.42) 64%,
+    transparent 100%
+  );
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: pointer;
+  max-width: 58%;
+}
+
+.baiten-photo-overlay-stage--left .baiten-photo-overlay__ribbon {
+  right: auto;
+  left: 0;
+  padding: 10px 14px 10px 10px;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 12, 12, 0.74) 0%,
+    rgba(16, 12, 12, 0.44) 64%,
+    transparent 100%
+  );
+}
+
+.baiten-photo-overlay-stage--top-ribbon .baiten-photo-overlay__ribbon {
+  top: 0;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  max-width: none;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  padding: 8px 12px;
+  background: linear-gradient(
+    180deg,
+    rgba(16, 12, 12, 0.82) 0%,
+    rgba(16, 12, 12, 0.46) 72%,
+    transparent 100%
+  );
+}
+
+.baiten-photo-overlay__badge {
+  background: #d31820;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  font-family: var(--baiten-sans);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 5px 4px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.48);
+}
+
+.baiten-photo-overlay__headline {
+  margin: 0;
+  font-family: var(--baiten-sans);
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  -webkit-text-stroke: 1.4px #111111;
+  text-shadow:
+    0 0 2px #111111,
+    2px 2px 0 #b81118,
+    -2px -2px 0 #111111,
+    2px -2px 0 #111111,
+    -2px 2px 0 #111111,
+    0 5px 14px rgba(0, 0, 0, 0.72);
+}
+
+.baiten-photo-overlay-stage--compact .baiten-photo-overlay__headline {
+  font-size: 24px;
+}
+
+.baiten-photo-overlay-stage--sports-yellow .baiten-photo-overlay__headline {
+  color: #ffe638;
+  text-shadow:
+    2px 2px 0 #111111,
+    -2px -2px 0 #111111,
+    2px -2px 0 #111111,
+    -2px 2px 0 #111111,
+    0 5px 14px rgba(0, 0, 0, 0.8);
+}
+
+.baiten-photo-overlay-stage--ink .baiten-photo-overlay__headline {
+  font-family: var(--baiten-serif);
+  color: #f8f5ec;
+  -webkit-text-stroke: 0;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.85);
+}
+
+.baiten-photo-overlay-stage--paper .baiten-photo-overlay__ribbon {
+  background: rgba(243, 239, 229, 0.88);
+  border-left: 2px solid #1b1a18;
+}
+
+.baiten-photo-overlay-stage--paper .baiten-photo-overlay__headline {
+  font-family: var(--baiten-serif);
+  color: #141311;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
+.baiten-photo-overlay__subbar {
+  margin: 0;
+  background: #141414;
+  color: #ffe638;
+  border: 1.5px solid #ffe638;
+  font-family: var(--baiten-sans);
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  padding: 7px 5px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+}
+
+.baiten-photo-overlay-stage--compact .baiten-photo-overlay__subbar {
+  font-size: 11px;
+  padding: 5px 4px;
+}
+
+.baiten-photo-overlay__caption {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  z-index: 3;
+  background: rgba(16, 15, 13, 0.72);
+  color: #f6f3eb;
+  font-family: var(--baiten-sans);
+  font-size: 8.5px;
+  padding: 2px 6px;
+  pointer-events: none;
+}
+
+/* 紙面ブロック内の「続きを切り抜きで読む」リンク（はみ出し防止） */
+.baiten-clip-trigger-row {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(27, 26, 24, 0.34);
+  flex-shrink: 0;
+}
+
+.baiten-clip-trigger-row.is-compact {
+  padding-top: 2px;
+}
+
+.baiten-clip-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(27, 26, 24, 0.45);
+  background: rgba(255, 255, 255, 0.45);
+  color: #1b1a18;
+  font-family: var(--baiten-sans);
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 2px;
+  cursor: pointer;
+  letter-spacing: 0.03em;
+}
+
+.baiten-clip-trigger:hover {
+  background: #1b1a18;
+  color: #f6f3eb;
+}
+
+/* ── 新聞切り抜き（スクラップ）モーダル ── */
+.baiten-clipping-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  background: rgba(14, 12, 10, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  box-sizing: border-box;
+}
+
+.baiten-clipping-sheet {
+  position: relative;
+  width: min(860px, 94vw);
+  max-height: 90vh;
+  background-color: #efeae0;
+  background-size: 380px 380px;
+  color: #181715;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: rotate(-0.3deg);
+  filter: drop-shadow(0 28px 54px rgba(0, 0, 0, 0.62));
+  clip-path: polygon(
+    0% 10px, 2% 2px, 4% 10px, 6% 3px, 8% 10px, 10% 2px, 12% 10px, 14% 3px,
+    16% 10px, 18% 2px, 20% 10px, 22% 3px, 24% 10px, 26% 2px, 28% 10px, 30% 3px,
+    32% 10px, 34% 2px, 36% 10px, 38% 3px, 40% 10px, 42% 2px, 44% 10px, 46% 3px,
+    48% 10px, 50% 2px, 52% 10px, 54% 3px, 56% 10px, 58% 2px, 60% 10px, 62% 3px,
+    64% 10px, 66% 2px, 68% 10px, 70% 3px, 72% 10px, 74% 2px, 76% 10px, 78% 3px,
+    80% 10px, 82% 2px, 84% 10px, 86% 3px, 88% 10px, 90% 2px, 92% 10px, 94% 3px,
+    96% 10px, 98% 2px, 100% 10px,
+    100% calc(100% - 10px), 98% calc(100% - 2px), 96% calc(100% - 10px),
+    94% calc(100% - 3px), 92% calc(100% - 10px), 90% calc(100% - 2px),
+    88% calc(100% - 10px), 86% calc(100% - 3px), 84% calc(100% - 10px),
+    82% calc(100% - 2px), 80% calc(100% - 10px), 78% calc(100% - 3px),
+    76% calc(100% - 10px), 74% calc(100% - 2px), 72% calc(100% - 10px),
+    70% calc(100% - 3px), 68% calc(100% - 10px), 66% calc(100% - 2px),
+    64% calc(100% - 10px), 62% calc(100% - 3px), 60% calc(100% - 10px),
+    58% calc(100% - 2px), 56% calc(100% - 10px), 54% calc(100% - 3px),
+    52% calc(100% - 10px), 50% calc(100% - 2px), 48% calc(100% - 10px),
+    46% calc(100% - 3px), 44% calc(100% - 10px), 42% calc(100% - 2px),
+    40% calc(100% - 10px), 38% calc(100% - 3px), 36% calc(100% - 10px),
+    34% calc(100% - 2px), 32% calc(100% - 10px), 30% calc(100% - 3px),
+    28% calc(100% - 10px), 26% calc(100% - 2px), 24% calc(100% - 10px),
+    22% calc(100% - 3px), 20% calc(100% - 10px), 18% calc(100% - 2px),
+    16% calc(100% - 10px), 14% calc(100% - 3px), 12% calc(100% - 10px),
+    10% calc(100% - 2px), 8% calc(100% - 10px), 6% calc(100% - 3px),
+    4% calc(100% - 10px), 2% calc(100% - 2px), 0% calc(100% - 10px)
+  );
+  padding: 20px 28px 18px;
+  box-sizing: border-box;
+}
+
+.baiten-clipping-sheet--economic {
+  background-color: #f3ecd8;
+}
+
+.baiten-clipping-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 2px double #1b1a18;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.baiten-clipping-header__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.baiten-clipping-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #1b1a18;
+  color: #f6f3eb;
+  font-family: var(--baiten-sans);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  letter-spacing: 0.06em;
+}
+
+.baiten-clipping-sheet--sports .baiten-clipping-stamp {
+  background: #c71a22;
+}
+
+.baiten-clipping-pub {
+  font-family: var(--baiten-serif);
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.baiten-clipping-date {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  color: #4b4741;
+}
+
+.baiten-clipping-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.baiten-clipping-mode {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #1b1a18;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.baiten-clipping-mode__btn {
+  border: 0;
+  background: transparent;
+  color: #1b1a18;
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 11px;
+  cursor: pointer;
+}
+
+.baiten-clipping-mode__btn.is-active {
+  background: #1b1a18;
+  color: #f6f3eb;
+}
+
+.baiten-clipping-close {
+  border: 0;
+  background: rgba(27, 26, 24, 0.1);
+  color: #1b1a18;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.baiten-clipping-close:hover {
+  background: rgba(27, 26, 24, 0.2);
+}
+
+.baiten-clipping-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+
+.baiten-clipping-sheet.is-vertical .baiten-clipping-body {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.baiten-clipping-article {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: var(--baiten-serif);
+}
+
+.baiten-clipping-sheet.is-vertical .baiten-clipping-article {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  height: 54vh;
+  min-height: 360px;
+  max-height: 540px;
+  gap: 20px;
+}
+
+.baiten-clipping-title-group {
+  border-bottom: 1.5px solid #1b1a18;
+  padding-bottom: 10px;
+}
+
+.baiten-clipping-sheet.is-vertical .baiten-clipping-title-group {
+  border-bottom: 0;
+  border-left: 1.5px solid #1b1a18;
+  padding-bottom: 0;
+  padding-left: 14px;
+}
+
+.baiten-clipping-kicker {
+  display: inline-block;
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  font-weight: 800;
+  color: #3b5b78;
+  margin-bottom: 4px;
+}
+
+.baiten-clipping-sheet--sports .baiten-clipping-kicker {
+  color: #c71a22;
+}
+
+.baiten-clipping-title {
+  margin: 0;
+  font-size: clamp(22px, 2.2vw, 30px);
+  font-weight: 900;
+  line-height: 1.24;
+  letter-spacing: 0.04em;
+}
+
+.baiten-clipping-subtitle {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #36332e;
+}
+
+.baiten-clipping-hero {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  max-width: 100%;
+}
+
+.baiten-clipping-hero img {
+  width: 100%;
+  max-height: 340px;
+  object-fit: cover;
+  border: 1px solid rgba(27, 26, 24, 0.36);
+  display: block;
+}
+
+.baiten-clipping-hero figcaption {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  color: #46423c;
+  margin-top: 5px;
+}
+
+.baiten-clipping-prose {
+  font-size: 15.5px;
+  line-height: 1.92;
+  letter-spacing: 0.03em;
+  color: #1c1b18;
+}
+
+.baiten-clipping-prose h2 {
+  font-size: 18px;
+  font-weight: 900;
+  margin: 20px 0 8px;
+  border-left: 4px solid #1b1a18;
+  padding-left: 10px;
+}
+
+.baiten-clipping-sheet.is-vertical .baiten-clipping-prose h2 {
+  margin: 0 14px 0 8px;
+  border-left: 0;
+  border-right: 3px solid #1b1a18;
+  padding-left: 0;
+  padding-right: 8px;
+}
+
+.baiten-clipping-prose p {
+  margin: 0 0 12px;
+}
+
+.baiten-clipping-prose .baiten-figure {
+  margin: 14px 0;
+  padding: 12px 14px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.48);
+}
+
+.baiten-clipping-prose .baiten-figure pre {
+  font-size: 12.5px;
+  max-height: none;
+  background: #1b1e24;
+  color: #f4f1ea;
+  padding: 12px 14px;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.baiten-clipping-prose .baiten-figure table {
+  font-size: 13px;
+}
+
+.baiten-clipping-prose .baiten-figure th,
+.baiten-clipping-prose .baiten-figure td {
+  padding: 6px 10px;
+}
+
+.baiten-clipping-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid rgba(27, 26, 24, 0.35);
+  padding-top: 10px;
+  margin-top: 12px;
+  flex-shrink: 0;
+}
+
+.baiten-clipping-footer__hint {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  color: #555049;
+}
+
+.baiten-clipping-back {
+  border: 1.5px solid #1b1a18;
+  background: #1b1a18;
+  color: #f6f3eb;
+  font-family: var(--baiten-sans);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.baiten-clipping-back:hover {
+  background: #33312c;
+}
+
+@media (max-width: 767px) {
+  .baiten-clipping-backdrop {
+    padding: 10px;
+  }
+  .baiten-clipping-sheet {
+    transform: none;
+    padding: 18px 16px 16px;
+  }
+  .baiten-clipping-footer__hint {
     display: none;
   }
 }

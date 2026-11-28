@@ -10,7 +10,15 @@ import type {
   Article,
   ArticleFigure,
   ArticleHeading,
+  ArticleLayoutSpec,
+  BlockRole,
+  BoxStyle,
   EditionKind,
+  HeadlineOrientation,
+  HeadlineStyle,
+  ImagePlacement,
+  OverlayPosition,
+  OverlayTone,
 } from "../../domain/types";
 
 export interface FrontMatterResult {
@@ -144,6 +152,7 @@ export async function parseMarkdownArticle(
     editionKind: readEditionKind(data.editionKind),
     pinned: data.pinned === true || data.featured === true,
     tags: readStringArray(data.tags),
+    layout: readArticleLayout(data.layout),
   };
 }
 
@@ -303,4 +312,104 @@ function readStringArray(value: unknown): string[] | undefined {
     (entry): entry is string => typeof entry === "string" && entry.trim() !== ""
   );
   return strings.length > 0 ? strings : undefined;
+}
+
+const VALID_ROLES = new Set<BlockRole>([
+  "lead",
+  "feature",
+  "standard",
+  "column-box",
+]);
+const VALID_HEADLINE_STYLES = new Set<HeadlineStyle>([
+  "plain",
+  "solid",
+  "ruled",
+  "photo-overlay",
+  "horizontal-banner",
+]);
+const VALID_HEADLINE_ORIENTATIONS = new Set<HeadlineOrientation>([
+  "vertical",
+  "horizontal",
+]);
+const VALID_OVERLAY_POSITIONS = new Set<OverlayPosition>([
+  "right",
+  "left",
+  "top-ribbon",
+]);
+const VALID_OVERLAY_TONES = new Set<OverlayTone>([
+  "sports-impact",
+  "sports-yellow",
+  "ink",
+  "paper",
+]);
+const VALID_BOX_STYLES = new Set<BoxStyle>([
+  "none",
+  "framed",
+  "double-frame",
+  "tinted",
+]);
+const VALID_IMAGE_PLACEMENTS = new Set<ImagePlacement>([
+  "top",
+  "side",
+  "full-bleed",
+  "none",
+]);
+
+function readArticleLayout(raw: unknown): ArticleLayoutSpec | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const spanArr =
+    Array.isArray(obj.span) &&
+    obj.span.length === 2 &&
+    typeof obj.span[0] === "number" &&
+    typeof obj.span[1] === "number"
+      ? (obj.span as [number, number])
+      : undefined;
+
+  const colSpan =
+    typeof obj.colSpan === "number"
+      ? obj.colSpan
+      : spanArr
+        ? spanArr[0]
+        : undefined;
+  const rowSpan =
+    typeof obj.rowSpan === "number"
+      ? obj.rowSpan
+      : spanArr
+        ? spanArr[1]
+        : undefined;
+
+  const spec: ArticleLayoutSpec = {
+    role: readAllowed(obj.role, VALID_ROLES),
+    colSpan,
+    rowSpan,
+    col: typeof obj.col === "number" ? obj.col : undefined,
+    row: typeof obj.row === "number" ? obj.row : undefined,
+    imageSpan: typeof obj.imageSpan === "number" ? obj.imageSpan : undefined,
+    imagePlacement: readAllowed(obj.imagePlacement, VALID_IMAGE_PLACEMENTS),
+    headlineStyle: readAllowed(obj.headlineStyle, VALID_HEADLINE_STYLES),
+    headlineOrientation: readAllowed(
+      obj.headlineOrientation,
+      VALID_HEADLINE_ORIENTATIONS
+    ),
+    overlayPosition: readAllowed(obj.overlayPosition, VALID_OVERLAY_POSITIONS),
+    overlayTone: readAllowed(obj.overlayTone, VALID_OVERLAY_TONES),
+    overlayBadge: readOptionalString(obj.overlayBadge),
+    boxStyle: readAllowed(obj.boxStyle, VALID_BOX_STYLES),
+    tiers:
+      typeof obj.tiers === "number" && obj.tiers >= 1 && obj.tiers <= 4
+        ? Math.round(obj.tiers)
+        : undefined,
+  };
+
+  return Object.values(spec).some((v) => v !== undefined) ? spec : undefined;
+}
+
+function readAllowed<T extends string>(
+  raw: unknown,
+  allowed: ReadonlySet<T>
+): T | undefined {
+  return typeof raw === "string" && allowed.has(raw as T)
+    ? (raw as T)
+    : undefined;
 }

@@ -7,6 +7,17 @@ publishedAt: "2026-11-28"
 heroImage: images/pitcher-action.webp
 heroCaption: 九回二死から渾身の直球を投げ込む新世代エース
 tags: [プロ野球, 速報]
+layout:
+  role: lead
+  colSpan: 5
+  rowSpan: 4
+  imageSpan: 3
+  imagePlacement: full-bleed
+  headlineStyle: photo-overlay
+  overlayPosition: right
+  overlayTone: sports-impact
+  overlayBadge: 日本シリーズ第4戦
+  tiers: 2
 ---
 
 # 劇的サヨナラ弾！新世代エース完封劇

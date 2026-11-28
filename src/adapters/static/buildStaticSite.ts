@@ -89,6 +89,12 @@ export async function buildStaticSite(
     entryViewOverride: config.entryView,
   });
 
+  for (const pub of site.publications) {
+    for (const warning of pub.layoutWarnings ?? []) {
+      console.warn(`[baiten3d layout warning] ${warning.message}`);
+    }
+  }
+
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
 
