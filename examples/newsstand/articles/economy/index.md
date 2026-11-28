@@ -16,24 +16,32 @@ sheets:
         role: lead
         span: [2, 2]
         imageSpan: 2
+        headlineStyle: solid
         tiers: 3
       - file: 02-column-sekkei.md
         role: column-box
   - page: 2
-    template: multi-column
-    columns: 3
+    template: block-grid
+    columns: 6
+    rows: 6
     blocks:
       - file: 03-static-platform.md
         role: feature
-        span: [1, 2]
+        colSpan: 2
+        rowSpan: 6
+        headlineStyle: ruled
+        boxStyle: tinted
         tiers: 2
       - file: 04-org-standardization.md
         role: feature
-        span: [2, 1]
-        headlineOrientation: horizontal
+        colSpan: 4
+        rowSpan: 3
+        headlineStyle: horizontal-banner
         tiers: 1
       - file: 05-design-asset-reuse.md
         role: standard
-        span: [2, 1]
+        colSpan: 4
+        rowSpan: 3
+        boxStyle: framed
         tiers: 1
 ---

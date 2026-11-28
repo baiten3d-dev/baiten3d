@@ -313,8 +313,12 @@ function parseSheetSpecs(
       page,
       template: typeof obj.template === "string" ? obj.template : undefined,
       columns:
-        typeof obj.columns === "number" && obj.columns >= 1 && obj.columns <= 4
+        typeof obj.columns === "number" && obj.columns >= 1 && obj.columns <= 12
           ? Math.round(obj.columns)
+          : undefined,
+      rows:
+        typeof obj.rows === "number" && obj.rows >= 1 && obj.rows <= 12
+          ? Math.round(obj.rows)
           : undefined,
       blocks,
     };
@@ -333,13 +337,10 @@ function parseBlockSpec(
   if (typeof obj.file !== "string" || !obj.file.trim()) {
     throw new MarkdownParseError(filePath, `${label}.file は必須です`);
   }
-  const role = parseEnum(
-    obj.role,
-    VALID_ROLES,
-    "standard",
-    filePath,
-    `${label}.role`
-  );
+  const role =
+    obj.role === undefined || obj.role === null
+      ? undefined
+      : parseEnum(obj.role, VALID_ROLES, "standard", filePath, `${label}.role`);
   let span: readonly [number, number] | undefined;
   if (Array.isArray(obj.span) && obj.span.length === 2) {
     const [cols, rows] = obj.span;
@@ -352,12 +353,60 @@ function parseBlockSpec(
     obj.headlineOrientation === "vertical"
       ? obj.headlineOrientation
       : undefined;
+  const headlineStyle =
+    obj.headlineStyle === "plain" ||
+    obj.headlineStyle === "solid" ||
+    obj.headlineStyle === "ruled" ||
+    obj.headlineStyle === "photo-overlay" ||
+    obj.headlineStyle === "horizontal-banner"
+      ? obj.headlineStyle
+      : undefined;
+  const overlayPosition =
+    obj.overlayPosition === "right" ||
+    obj.overlayPosition === "left" ||
+    obj.overlayPosition === "top-ribbon"
+      ? obj.overlayPosition
+      : undefined;
+  const overlayTone =
+    obj.overlayTone === "sports-impact" ||
+    obj.overlayTone === "sports-yellow" ||
+    obj.overlayTone === "ink" ||
+    obj.overlayTone === "paper"
+      ? obj.overlayTone
+      : undefined;
+  const boxStyle =
+    obj.boxStyle === "none" ||
+    obj.boxStyle === "framed" ||
+    obj.boxStyle === "double-frame" ||
+    obj.boxStyle === "tinted"
+      ? obj.boxStyle
+      : undefined;
+  const imagePlacement =
+    obj.imagePlacement === "top" ||
+    obj.imagePlacement === "side" ||
+    obj.imagePlacement === "full-bleed" ||
+    obj.imagePlacement === "none"
+      ? obj.imagePlacement
+      : undefined;
   return {
     file: obj.file.trim(),
     role,
     span,
+    colSpan: typeof obj.colSpan === "number" ? obj.colSpan : undefined,
+    rowSpan: typeof obj.rowSpan === "number" ? obj.rowSpan : undefined,
+    col: typeof obj.col === "number" ? obj.col : undefined,
+    row: typeof obj.row === "number" ? obj.row : undefined,
     imageSpan: typeof obj.imageSpan === "number" ? obj.imageSpan : undefined,
+    imagePlacement,
+    headlineStyle,
     headlineOrientation,
+    overlayPosition,
+    overlayTone,
+    overlayBadge:
+      typeof obj.overlayBadge === "string" && obj.overlayBadge.trim()
+        ? obj.overlayBadge.trim()
+        : undefined,
+    boxStyle,
     tiers:
       typeof obj.tiers === "number" && obj.tiers >= 1 && obj.tiers <= 4
         ? Math.round(obj.tiers)

@@ -18,6 +18,21 @@ export type BlockRole = "lead" | "feature" | "standard" | "column-box";
 
 export type HeadlineOrientation = "vertical" | "horizontal";
 
+export type HeadlineStyle =
+  | "plain"
+  | "solid"
+  | "ruled"
+  | "photo-overlay"
+  | "horizontal-banner";
+
+export type OverlayPosition = "right" | "left" | "top-ribbon";
+
+export type OverlayTone = "sports-impact" | "sports-yellow" | "ink" | "paper";
+
+export type BoxStyle = "none" | "framed" | "double-frame" | "tinted";
+
+export type ImagePlacement = "top" | "side" | "full-bleed" | "none";
+
 export type FigureKind = "image" | "code" | "table" | "mermaid";
 
 export interface ArticleHeading {
@@ -36,19 +51,37 @@ export interface ArticleFigure {
   readonly html: string;
 }
 
-export interface BlockSpec {
-  readonly file: string;
+/**
+ * 記事 Markdown の frontmatter (`layout:`) または `index.md` の `sheets[].blocks[]` で
+ * 1ブロックのグリッド占有（列×段）と見出し・写真・囲み表現を宣言する仕様。
+ */
+export interface ArticleLayoutSpec {
   readonly role?: BlockRole;
-  readonly span?: readonly [columns: number, rows: number];
+  readonly colSpan?: number;
+  readonly rowSpan?: number;
+  readonly col?: number;
+  readonly row?: number;
   readonly imageSpan?: number;
+  readonly imagePlacement?: ImagePlacement;
+  readonly headlineStyle?: HeadlineStyle;
   readonly headlineOrientation?: HeadlineOrientation;
+  readonly overlayPosition?: OverlayPosition;
+  readonly overlayTone?: OverlayTone;
+  readonly overlayBadge?: string;
+  readonly boxStyle?: BoxStyle;
   readonly tiers?: number;
+}
+
+export interface BlockSpec extends ArticleLayoutSpec {
+  readonly file: string;
+  readonly span?: readonly [columns: number, rows: number];
 }
 
 export interface SheetSpec {
   readonly page: number;
   readonly template?: string;
   readonly columns?: number;
+  readonly rows?: number;
   readonly blocks: readonly BlockSpec[];
 }
 
@@ -82,6 +115,7 @@ export interface Article {
   readonly editionKind?: EditionKind;
   readonly pinned?: boolean;
   readonly tags?: readonly string[];
+  readonly layout?: ArticleLayoutSpec;
 }
 
 export interface PublicationConfig {
@@ -106,8 +140,16 @@ export interface PlacedBlock {
   readonly role: BlockRole;
   readonly colSpan: number;
   readonly rowSpan: number;
+  readonly colStart?: number;
+  readonly rowStart?: number;
   readonly imageSpan: number;
+  readonly imagePlacement?: ImagePlacement;
+  readonly headlineStyle?: HeadlineStyle;
   readonly headlineOrientation?: HeadlineOrientation;
+  readonly overlayPosition?: OverlayPosition;
+  readonly overlayTone?: OverlayTone;
+  readonly overlayBadge?: string;
+  readonly boxStyle?: BoxStyle;
   readonly tiers?: number;
 }
 
@@ -115,7 +157,22 @@ export interface ComposedSheet {
   readonly page: number;
   readonly template: string;
   readonly columns?: number;
+  readonly rows?: number;
   readonly blocks: readonly PlacedBlock[];
+}
+
+export type LayoutWarningCode =
+  | "COL_SPAN_CLAMPED"
+  | "ROW_SPAN_CLAMPED"
+  | "CELL_COLLISION"
+  | "SHEET_OVERFLOW";
+
+export interface LayoutWarning {
+  readonly code: LayoutWarningCode;
+  readonly publicationId: string;
+  readonly page: number;
+  readonly file: string;
+  readonly message: string;
 }
 
 export interface ComposedEdition {
@@ -138,6 +195,7 @@ export interface ComposedPublication {
   readonly latestEdition: ComposedEdition | null;
   readonly allArticles: readonly Article[];
   readonly sheets: readonly ComposedSheet[];
+  readonly layoutWarnings?: readonly LayoutWarning[];
 }
 
 export type SiteEntryView = "stand" | "front-page";

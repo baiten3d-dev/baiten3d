@@ -7,6 +7,7 @@ import type {
   ComposedSheet,
   EditionKind,
   EditionSpec,
+  LayoutWarning,
   PlacedBlock,
   PublicationConfig,
   ReadingDirection,
@@ -16,10 +17,12 @@ import type {
 
 const DEFAULT_BLOCKS_PER_SHEET = 4;
 const DEFAULT_ARTICLES_PER_EDITION = 8;
+const DEFAULT_BLOCK_GRID_COLS = 6;
+const DEFAULT_BLOCK_GRID_ROWS = 6;
 
 /**
  * 媒体設定と記事一覧から、複数号（通常号の自動押し出し＋特集号・号外）と
- * 各号の紙面（面・ブロック配置）を編成する。
+ * 各号の紙面（面・ブロック配置・論理整合性検証結果）を編成する。
  */
 export function composePublication(
   config: PublicationConfig,
@@ -30,20 +33,29 @@ export function composePublication(
     sortedAll.map((article) => [article.file, article])
   );
   const assignedToSpecial = new Set<string>();
+  const layoutWarnings: LayoutWarning[] = [];
 
   const explicitEditions = composeExplicitEditions(
+    config,
     config.editions ?? [],
     articlesByFile,
-    assignedToSpecial
+    assignedToSpecial,
+    layoutWarnings
   );
   const frontMatterEditions = composeFrontMatterSpecialEditions(
+    config,
     sortedAll,
-    assignedToSpecial
+    assignedToSpecial,
+    layoutWarnings
   );
   const regularArticles = sortedAll.filter(
     (article) => !assignedToSpecial.has(article.file)
   );
-  const regularEditions = composeRegularEditions(config, regularArticles);
+  const regularEditions = composeRegularEditions(
+    config,
+    regularArticles,
+    layoutWarnings
+  );
 
   const editions = [
     ...regularEditions,
@@ -61,13 +73,189 @@ export function composePublication(
     latestEdition,
     allArticles: sortedAll,
     sheets: latestEdition?.sheets ?? [],
+    layoutWarnings,
   };
 }
 
+/**
+ * 1紙面のブロック群を 2D グリッド（列×段）へ決定論的に割り付け、
+ * 列幅・段数超過や明示座標の衝突、ページ容量超過を検出・安全補正する。
+ */
+export function validateAndPackSheetBlocks(
+  publicationId: string,
+  page: number,
+  columns: number,
+  rows: number,
+  blocks: readonly PlacedBlock[]
+): {
+  readonly placed: PlacedBlock[];
+  readonly overflow: PlacedBlock[];
+  readonly warnings: LayoutWarning[];
+} {
+  const safeCols = Math.max(1, Math.min(12, Math.round(columns)));
+  const safeRows = Math.max(1, Math.min(12, Math.round(rows)));
+  const occupied: boolean[][] = Array.from({ length: safeRows }, () =>
+    Array.from({ length: safeCols }, () => false)
+  );
+  const placed: PlacedBlock[] = [];
+  const overflow: PlacedBlock[] = [];
+  const warnings: LayoutWarning[] = [];
+
+  for (const block of blocks) {
+    let colSpan = Math.max(1, Math.round(block.colSpan));
+    let rowSpan = Math.max(1, Math.round(block.rowSpan));
+
+    if (colSpan > safeCols) {
+      warnings.push({
+        code: "COL_SPAN_CLAMPED",
+        publicationId,
+        page,
+        file: block.article.file,
+        message: `${block.article.file}（${page}面）の横幅 ${colSpan}列 が紙面グリッド上限 ${safeCols}列 を超えたため ${safeCols}列 へ補正しました`,
+      });
+      colSpan = safeCols;
+    }
+
+    if (rowSpan > safeRows) {
+      warnings.push({
+        code: "ROW_SPAN_CLAMPED",
+        publicationId,
+        page,
+        file: block.article.file,
+        message: `${block.article.file}（${page}面）の縦段 ${rowSpan}段 が紙面グリッド上限 ${safeRows}段 を超えたため ${safeRows}段 へ補正しました`,
+      });
+      rowSpan = safeRows;
+    }
+
+    // 明示座標 (colStart, rowStart) がある場合は衝突・範囲チェック
+    let chosenCol: number | null = null;
+    let chosenRow: number | null = null;
+
+    if (block.colStart !== undefined && block.rowStart !== undefined) {
+      const c0 = Math.round(block.colStart) - 1;
+      const r0 = Math.round(block.rowStart) - 1;
+      if (
+        canPlaceRect(occupied, safeCols, safeRows, c0, r0, colSpan, rowSpan)
+      ) {
+        chosenCol = c0;
+        chosenRow = r0;
+      } else {
+        warnings.push({
+          code: "CELL_COLLISION",
+          publicationId,
+          page,
+          file: block.article.file,
+          message: `${block.article.file}（${page}面）の座標指定 (${block.colStart}列, ${block.rowStart}段 / ${colSpan}×${rowSpan}) が他ブロックと重複または範囲外のため、空き区画へ自動配置しました`,
+        });
+      }
+    }
+
+    // 自動ファーストフィット配置（上から下、右から左＝0始まり）
+    if (chosenCol === null || chosenRow === null) {
+      const slot = findFirstFitRect(
+        occupied,
+        safeCols,
+        safeRows,
+        colSpan,
+        rowSpan
+      );
+      if (slot) {
+        chosenCol = slot.col;
+        chosenRow = slot.row;
+      }
+    }
+
+    if (chosenCol !== null && chosenRow !== null) {
+      markRect(occupied, chosenCol, chosenRow, colSpan, rowSpan);
+      placed.push({
+        ...block,
+        colSpan,
+        rowSpan,
+        colStart: chosenCol + 1,
+        rowStart: chosenRow + 1,
+      });
+    } else {
+      warnings.push({
+        code: "SHEET_OVERFLOW",
+        publicationId,
+        page,
+        file: block.article.file,
+        message: `${block.article.file}（${page}面）が ${safeCols}×${safeRows} グリッドへ収まりきらないため次面へ自動押し出ししました`,
+      });
+      overflow.push({
+        ...block,
+        colSpan,
+        rowSpan,
+        colStart: undefined,
+        rowStart: undefined,
+      });
+    }
+  }
+
+  return { placed, overflow, warnings };
+}
+
+function canPlaceRect(
+  occupied: readonly (readonly boolean[])[],
+  cols: number,
+  rows: number,
+  c0: number,
+  r0: number,
+  colSpan: number,
+  rowSpan: number
+): boolean {
+  if (c0 < 0 || r0 < 0 || c0 + colSpan > cols || r0 + rowSpan > rows) {
+    return false;
+  }
+  for (let r = r0; r < r0 + rowSpan; r++) {
+    const rowArr = occupied[r];
+    if (!rowArr) return false;
+    for (let c = c0; c < c0 + colSpan; c++) {
+      if (rowArr[c]) return false;
+    }
+  }
+  return true;
+}
+
+function findFirstFitRect(
+  occupied: readonly (readonly boolean[])[],
+  cols: number,
+  rows: number,
+  colSpan: number,
+  rowSpan: number
+): { col: number; row: number } | null {
+  for (let r = 0; r <= rows - rowSpan; r++) {
+    for (let c = 0; c <= cols - colSpan; c++) {
+      if (canPlaceRect(occupied, cols, rows, c, r, colSpan, rowSpan)) {
+        return { col: c, row: r };
+      }
+    }
+  }
+  return null;
+}
+
+function markRect(
+  occupied: boolean[][],
+  c0: number,
+  r0: number,
+  colSpan: number,
+  rowSpan: number
+): void {
+  for (let r = r0; r < r0 + rowSpan; r++) {
+    const rowArr = occupied[r];
+    if (!rowArr) continue;
+    for (let c = c0; c < c0 + colSpan; c++) {
+      rowArr[c] = true;
+    }
+  }
+}
+
 function composeExplicitEditions(
+  config: PublicationConfig,
   editionSpecs: readonly EditionSpec[],
   articlesByFile: ReadonlyMap<string, Article>,
-  assignedToSpecial: Set<string>
+  assignedToSpecial: Set<string>,
+  warnings: LayoutWarning[]
 ): ComposedEdition[] {
   const editions: ComposedEdition[] = [];
 
@@ -77,7 +265,12 @@ function composeExplicitEditions(
       articlesByFile,
       assignedToSpecial
     );
-    const sheets = composeSheets(spec.sheets ?? [], editionArticles);
+    const sheets = composeSheets(
+      config.id,
+      spec.sheets ?? [],
+      editionArticles,
+      warnings
+    );
     if (sheets.length === 0) continue;
 
     editions.push(buildEditionRecord(spec, sheets));
@@ -115,8 +308,10 @@ function collectEditionArticles(
 }
 
 function composeFrontMatterSpecialEditions(
+  config: PublicationConfig,
   articles: readonly Article[],
-  assignedToSpecial: Set<string>
+  assignedToSpecial: Set<string>,
+  warnings: LayoutWarning[]
 ): ComposedEdition[] {
   const grouped = new Map<string, Article[]>();
 
@@ -139,7 +334,7 @@ function composeFrontMatterSpecialEditions(
     const lead = groupArticles[0];
     if (!lead) continue;
     const kind: EditionKind = lead.editionKind ?? "special";
-    const sheets = composeSheets([], groupArticles);
+    const sheets = composeSheets(config.id, [], groupArticles, warnings);
     editions.push({
       id: editionId,
       kind,
@@ -157,7 +352,8 @@ function composeFrontMatterSpecialEditions(
 
 function composeRegularEditions(
   config: PublicationConfig,
-  regularArticles: readonly Article[]
+  regularArticles: readonly Article[],
+  warnings: LayoutWarning[]
 ): ComposedEdition[] {
   if (regularArticles.length === 0) return [];
 
@@ -189,7 +385,7 @@ function composeRegularEditions(
   return chunks.map((chunk, index) => {
     const issueNumber = Math.max(1, topIssueNumber - index);
     const explicitSheets = index === 0 ? (config.sheets ?? []) : [];
-    const sheets = composeSheets(explicitSheets, chunk);
+    const sheets = composeSheets(config.id, explicitSheets, chunk, warnings);
     const lead = sheets[0]?.blocks[0]?.article ?? chunk[0] ?? null;
     const publishedAt =
       chunk[0]?.publishedAt ?? lead?.publishedAt ?? "1970-01-01";
@@ -239,37 +435,99 @@ function selectLatestRegularBatch(
 }
 
 function composeSheets(
+  publicationId: string,
   explicitSheets: readonly SheetSpec[],
-  articles: readonly Article[]
+  articles: readonly Article[],
+  warnings: LayoutWarning[]
 ): ComposedSheet[] {
   const articlesByFile = new Map(
     articles.map((article) => [article.file, article])
   );
   const placedFiles = new Set<string>();
   const sheets: ComposedSheet[] = [];
+  const overflowArticles: Article[] = [];
 
   for (const sheetSpec of explicitSheets) {
-    const blocks = resolveExplicitBlocks(
+    const rawBlocks = resolveExplicitBlocks(
       sheetSpec.blocks,
       articlesByFile,
       placedFiles
     );
-    if (blocks.length > 0) {
+    if (rawBlocks.length === 0) continue;
+
+    const template = sheetSpec.template ?? "front-lead";
+    const isGridValidated =
+      template !== "front-lead" ||
+      sheetSpec.columns !== undefined ||
+      sheetSpec.rows !== undefined;
+
+    if (isGridValidated) {
+      const cols = resolveSheetColumns(sheetSpec, template);
+      const rows = resolveSheetRows(sheetSpec, template, cols, rawBlocks);
+      const packed = validateAndPackSheetBlocks(
+        publicationId,
+        sheetSpec.page,
+        cols,
+        rows,
+        rawBlocks
+      );
+      warnings.push(...packed.warnings);
       sheets.push({
         page: sheetSpec.page,
-        template: sheetSpec.template ?? "front-lead",
+        template,
+        columns: cols,
+        rows,
+        blocks: packed.placed,
+      });
+      for (const extra of packed.overflow) {
+        overflowArticles.push(extra.article);
+      }
+    } else {
+      sheets.push({
+        page: sheetSpec.page,
+        template,
         columns: sheetSpec.columns,
-        blocks,
+        rows: sheetSpec.rows,
+        blocks: rawBlocks,
       });
     }
   }
 
-  const remaining = sortArticlesNewestFirst(
-    articles.filter((article) => !placedFiles.has(article.file))
-  );
+  const remaining = [
+    ...overflowArticles,
+    ...sortArticlesNewestFirst(
+      articles.filter((article) => !placedFiles.has(article.file))
+    ),
+  ];
   const autoSheets = composeRemainingSheets(remaining, nextPageNumber(sheets));
 
   return [...sheets, ...autoSheets].sort((a, b) => a.page - b.page);
+}
+
+function resolveSheetColumns(sheetSpec: SheetSpec, template: string): number {
+  if (sheetSpec.columns !== undefined) return sheetSpec.columns;
+  if (template === "block-grid") return DEFAULT_BLOCK_GRID_COLS;
+  if (template === "multi-column") return 3;
+  return 2;
+}
+
+function resolveSheetRows(
+  sheetSpec: SheetSpec,
+  template: string,
+  cols: number,
+  blocks: readonly PlacedBlock[]
+): number {
+  if (sheetSpec.rows !== undefined) return sheetSpec.rows;
+  if (template === "block-grid") return DEFAULT_BLOCK_GRID_ROWS;
+  const maxRowSpec = blocks.reduce(
+    (max, b) => Math.max(max, (b.rowStart ? b.rowStart - 1 : 0) + b.rowSpan),
+    2
+  );
+  const totalArea = blocks.reduce(
+    (sum, b) => sum + Math.min(cols, b.colSpan) * b.rowSpan,
+    0
+  );
+  return Math.max(maxRowSpec, Math.ceil(totalArea / Math.max(1, cols)));
 }
 
 function resolveExplicitBlocks(
@@ -289,16 +547,33 @@ function resolveExplicitBlocks(
 }
 
 function createPlacedBlock(article: Article, spec?: BlockSpec): PlacedBlock {
-  const role: BlockRole = spec?.role ?? "standard";
-  const [colSpan, rowSpan] = spec?.span ?? defaultSpanForRole(role);
+  const fm = article.layout;
+  const role: BlockRole = spec?.role ?? fm?.role ?? "standard";
+  const [defaultCol, defaultRow] = defaultSpanForRole(role);
+  const colSpan = spec?.span?.[0] ?? spec?.colSpan ?? fm?.colSpan ?? defaultCol;
+  const rowSpan = spec?.span?.[1] ?? spec?.rowSpan ?? fm?.rowSpan ?? defaultRow;
+  const headlineStyle = spec?.headlineStyle ?? fm?.headlineStyle;
+  const headlineOrientation =
+    spec?.headlineOrientation ??
+    fm?.headlineOrientation ??
+    (headlineStyle === "horizontal-banner" ? "horizontal" : undefined);
+
   return {
     article,
     role,
     colSpan,
     rowSpan,
-    imageSpan: spec?.imageSpan ?? (article.heroImage ? 1 : 0),
-    headlineOrientation: spec?.headlineOrientation,
-    tiers: spec?.tiers,
+    colStart: spec?.col ?? fm?.col,
+    rowStart: spec?.row ?? fm?.row,
+    imageSpan: spec?.imageSpan ?? fm?.imageSpan ?? (article.heroImage ? 1 : 0),
+    imagePlacement: spec?.imagePlacement ?? fm?.imagePlacement,
+    headlineStyle,
+    headlineOrientation,
+    overlayPosition: spec?.overlayPosition ?? fm?.overlayPosition,
+    overlayTone: spec?.overlayTone ?? fm?.overlayTone,
+    overlayBadge: spec?.overlayBadge ?? fm?.overlayBadge,
+    boxStyle: spec?.boxStyle ?? fm?.boxStyle,
+    tiers: spec?.tiers ?? fm?.tiers,
   };
 }
 

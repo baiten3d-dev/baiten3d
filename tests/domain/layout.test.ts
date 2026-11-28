@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { composeSite } from "../../src/application/composeSite";
-import { composePublication } from "../../src/domain/layout";
+import {
+  composePublication,
+  validateAndPackSheetBlocks,
+} from "../../src/domain/layout";
 import type { Article, PublicationConfig } from "../../src/domain/types";
 
 const sampleArticles: Article[] = [
@@ -101,5 +104,99 @@ describe("紙面ブロック組版とサイト編成", () => {
       },
     ]);
     expect(multiSite.entryView).toBe("stand");
+  });
+
+  it("6列×6段ブロック割付で列幅超過・座標衝突・容量超過を検出して安全にパッキングする", () => {
+    const baseArticle = sampleArticles[0];
+    if (!baseArticle) throw new Error("sampleArticles[0] missing");
+
+    const a1 = { ...baseArticle, slug: "a1", file: "a1.md" };
+    const a2 = { ...baseArticle, slug: "a2", file: "a2.md" };
+    const a3 = { ...baseArticle, slug: "a3", file: "a3.md" };
+
+    const result = validateAndPackSheetBlocks("test-pub", 2, 6, 6, [
+      {
+        article: a1,
+        role: "feature",
+        colSpan: 8, // 6列超過 -> クランプ警告
+        rowSpan: 4,
+        colStart: 1,
+        rowStart: 1,
+        imageSpan: 1,
+      },
+      {
+        article: a2,
+        role: "standard",
+        colSpan: 6,
+        rowSpan: 2,
+        colStart: 1, // a1 と (1,1) で衝突 -> 空き (1,5) へ自動配置
+        rowStart: 1,
+        imageSpan: 0,
+      },
+      {
+        article: a3,
+        role: "standard",
+        colSpan: 2,
+        rowSpan: 2, // 残り0段 -> 次面へ押し出し
+        imageSpan: 0,
+      },
+    ]);
+
+    expect(result.placed).toHaveLength(2);
+    expect(result.placed[0]?.colSpan).toBe(6);
+    expect(result.placed[1]?.rowStart).toBe(5);
+    expect(result.overflow).toHaveLength(1);
+    expect(result.overflow[0]?.article.slug).toBe("a3");
+    expect(result.warnings.map((w) => w.code)).toEqual([
+      "COL_SPAN_CLAMPED",
+      "CELL_COLLISION",
+      "SHEET_OVERFLOW",
+    ]);
+  });
+
+  it("記事Markdownのlayout frontmatter（photo-overlay等）を紙面ブロックへ自動継承する", () => {
+    const sportsArticle: Article = {
+      slug: "walkoff",
+      file: "walkoff.md",
+      title: "劇的サヨナラ弾！",
+      publishedAt: "2026-11-28",
+      summary: "概要",
+      body: "本文",
+      heroImage: "images/pitcher.webp",
+      layout: {
+        role: "lead",
+        colSpan: 5,
+        rowSpan: 4,
+        headlineStyle: "photo-overlay",
+        overlayPosition: "right",
+        overlayTone: "sports-impact",
+        overlayBadge: "日本シリーズ第4戦",
+      },
+    };
+
+    const composed = composePublication(
+      {
+        id: "sports",
+        title: "グリモアスポーツ",
+        category: "スポーツ",
+        format: "newspaper",
+        theme: "sports",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "front-lead",
+            blocks: [{ file: "walkoff.md" }],
+          },
+        ],
+      },
+      [sportsArticle]
+    );
+
+    const block = composed.sheets[0]?.blocks[0];
+    expect(block?.headlineStyle).toBe("photo-overlay");
+    expect(block?.overlayTone).toBe("sports-impact");
+    expect(block?.overlayBadge).toBe("日本シリーズ第4戦");
+    expect(block?.colSpan).toBe(5);
   });
 });

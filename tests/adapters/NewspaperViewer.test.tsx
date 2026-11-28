@@ -84,11 +84,11 @@ describe("NewspaperViewer", () => {
     expect(loupe).toBeInTheDocument();
 
     fireEvent.click(loupe);
-    expect(screen.getByText("180%")).toBeInTheDocument();
+    expect(screen.getByText("130%")).toBeInTheDocument();
 
     // 倍率調整＋目次開閉
     fireEvent.click(screen.getByRole("button", { name: "文字を拡大" }));
-    expect(screen.getByText("210%")).toBeInTheDocument();
+    expect(screen.getByText("150%")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "目次" }));
     expect(screen.getByText("この記事の目次")).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe("NewspaperViewer", () => {
     expect(screen.queryByText("この記事の目次")).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByText("210%")).not.toBeInTheDocument();
+    expect(screen.queryByText("150%")).not.toBeInTheDocument();
   });
 
   it("記事フォーカス拡大で次の記事へ移動できる", () => {
@@ -240,5 +240,16 @@ describe("NewspaperViewer", () => {
     expect(broadsheetAfter).toBe(broadsheetBefore);
     expect(wideBlock).toHaveClass("is-focused-block");
     expect(tallBlock).toHaveClass("is-dimmed-block");
+
+    // 記事拡大バーの「切り抜きで全文」から新聞切り抜きモーダルを開閉でき、縦書き切替も動く
+    fireEvent.click(screen.getByRole("button", { name: "切り抜きで全文" }));
+    expect(screen.getByText("新聞切り抜き")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "縦書き" }));
+    expect(screen.getByRole("button", { name: "縦書き" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "紙面へ戻る" }));
+    expect(screen.queryByText("新聞切り抜き")).not.toBeInTheDocument();
   });
 });

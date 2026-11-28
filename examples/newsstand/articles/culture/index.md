@@ -20,18 +20,27 @@ sheets:
       - file: 02-column-yuhi.md
         role: column-box
   - page: 2
-    template: photo-feature
-    columns: 2
+    template: block-grid
+    columns: 6
+    rows: 6
     blocks:
       - file: 03-weekend-books.md
         role: feature
-        span: [2, 1]
+        colSpan: 6
+        rowSpan: 3
         imageSpan: 2
+        headlineStyle: photo-overlay
+        overlayPosition: right
+        overlayTone: paper
         tiers: 1
       - file: 04-handwritten-notes.md
         role: standard
-        span: [1, 1]
+        colSpan: 3
+        rowSpan: 3
+        boxStyle: double-frame
       - file: 05-bookshop-gatherings.md
         role: standard
-        span: [1, 1]
+        colSpan: 3
+        rowSpan: 3
+        headlineStyle: plain
 ---
