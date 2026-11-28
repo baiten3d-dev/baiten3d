@@ -1,26 +1,32 @@
-# Baiten3D 画面案と採用記録
+# Baiten3D 画面案と採用記録（最終ベースライン）
 
-初回コンセプト検討および `/grill-me` で合意した画面案（大型モニター基準）をここに記録します。
+「眺める」モードを廃した**単一読書モード**、**手前・大きめ虫眼鏡＋記事フォーカス拡大の 2 段ハイブリッド**、および **4 新聞社 × 3 読書背景シーン × 3 サイズ**の採用画面案一式です。実装時は実ブラウザのキャプチャとこれら画面案を見比べて、見分けがつかない品質を基準にします。
 
-## 採用ベースライン（v3：駅キオスク × 朝の食卓 × 完全縦書き右開き × 2段拡大読み）
+## 1. 駅売店（ニューススタンド）— 3 サイズ
 
-| 画面 | 用途・状態 | 画像 |
+| 1920×1080（大型モニター） | 1280×720（ノートPC） | 390×844（スマートフォン） |
 | --- | --- | --- |
-| 駅売店（キオスク） | カテゴリ＝新聞社（4 紙）が並ぶ入口 | [station-kiosk-large.jpg](mockups/station-kiosk-large.jpg) |
-| 朝の食卓・一面見開き | `IT情報新聞` の完全縦書き・右開き俯瞰 | [morning-table-spread-large.jpg](mockups/morning-table-spread-large.jpg) |
-| 虫眼鏡（ルーペ）モード | 紙面全体を保ったまま光学拡大で流し読み（※実装時はレンズをさらに手前・大きめにして視野を広げる） | [magnifier-large.jpg](mockups/magnifier-large.jpg) |
-| 記事フォーカス拡大 | 記事クリックで 3D カメラが寄り、ブロック内縦書きスクロールで長文熟読 | [article-focus-zoom-large.jpg](mockups/article-focus-zoom-large.jpg) |
-| 右開き 3D 紙面めくり | 食卓上で左面（二面）が右へめくれて四面が現れるキーフレーム | [morning-table-pageturn-large.jpg](mockups/morning-table-pageturn-large.jpg) |
+| [station-kiosk-large.jpg](mockups/station-kiosk-large.jpg) | [station-kiosk-laptop.jpg](mockups/station-kiosk-laptop.jpg) | [station-kiosk-mobile.jpg](mockups/station-kiosk-mobile.jpg) |
 
-## 参考（他テーマ・モバイル構成）
+## 2. 朝の食卓・一面見開き（`IT情報新聞`・単一読書モード）— 3 サイズ
 
-| 画面 | 補足 | 画像 |
+| 1920×1080（大型モニター） | 1280×720（ノートPC） | 390×844（スマートフォン・上部1行UI） |
 | --- | --- | --- |
-| スポーツ紙テーマ（`グリモアスポーツ`） | 同一フレームワーク上でのスポーツ紙表現例 | [sports-paper-large.jpg](mockups/sports-paper-large.jpg) |
-| スマートフォン四つ折り単面 | 390×844 縦長・単面俯瞰（タップで記事拡大、横スワイプで面送り） | [mobile-folded-sheet.jpg](mockups/mobile-folded-sheet.jpg) |
+| [morning-table-spread-large.jpg](mockups/morning-table-spread-large.jpg) | [morning-table-spread-laptop.jpg](mockups/morning-table-spread-laptop.jpg) | [morning-table-spread-mobile.jpg](mockups/morning-table-spread-mobile.jpg) |
 
-## 次の画面案タスク
+## 3. 2 段ハイブリッド拡大読み ＆ 右開き 3D 紙面めくり
 
-- 虫眼鏡を手前・大きめにした更新案の作成
-- 駅売店・食卓見開き・記事拡大のノートPC（1280×720）とスマートフォン（390×844）の 3 サイズ揃え
-- 喫茶店（`cafe-table`）・夜のデスク（`night-desk`）背景シーンの画面案
+| 画面・状態 | 設計ポイント | 画像 |
+| --- | --- | --- |
+| 手前・大きめ虫眼鏡（ルーペ） | レンズを手前（画面高約 48%）に置き、8 行分の縦書き本文を一度に拡大して流し読み | [magnifier-closeup-large.jpg](mockups/magnifier-closeup-large.jpg) |
+| 記事フォーカス拡大（180%） | 記事クリック（または SEO 直流入）で 3D カメラが寄り、ブロック内縦書きスクロールで長文熟読 | [article-focus-zoom-large.jpg](mockups/article-focus-zoom-large.jpg) |
+| 右開き 3D 紙面めくり | 単一読書モードのまま、左面（二面）が左端から滑らかな C カーブを描いて右へめくれる | [morning-table-pageturn-large.jpg](mockups/morning-table-pageturn-large.jpg) |
+
+## 4. 全 4 新聞社テーマ × 全 3 読書背景シーン
+
+| 読書背景シーン | 新聞社テーマ例 | 画像 |
+| --- | --- | --- |
+| `morning-table`（朝の食卓） | `it-broadsheet`（`IT情報新聞`） | [morning-table-spread-large.jpg](mockups/morning-table-spread-large.jpg) |
+| `cafe-table`（落ち着いた喫茶店） | `culture`（`夕刊くらし新報`） | [cafe-table-spread-large.jpg](mockups/cafe-table-spread-large.jpg) |
+| `night-desk`（静かな夜の書斎デスク） | `economic`（`日刊設計経済`） | [night-desk-spread-large.jpg](mockups/night-desk-spread-large.jpg) |
+| スポーツ紙テーマ参考 | `sports`（`グリモアスポーツ`）※上部トグルは単一読書モードへ統一 | [sports-paper-large.jpg](mockups/sports-paper-large.jpg) |
