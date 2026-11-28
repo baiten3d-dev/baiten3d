@@ -20,11 +20,11 @@
 | --- | --- | --- |
 | 手前・大きめ虫眼鏡（ルーペ） | レンズを手前（画面高約 48%）に置き、8 行分の縦書き本文を一度に拡大して流し読み | [画面案](mockups/magnifier-closeup-large.jpg) / [実画面](comparisons/magnifier-closeup-large-live.webp) |
 | 記事フォーカス拡大（180%） | 記事クリック（または SEO 直流入）で 3D カメラが寄り、ブロック内縦書きスクロールで長文熟読 | [画面案](mockups/article-focus-zoom-large.jpg) / [実画面](comparisons/article-focus-zoom-large-live.webp) / [スマホ実画面](comparisons/article-focus-zoom-mobile-live.webp) |
-| 右開き 3D 紙面めくり | 単一読書モードのまま、左面（二面）が左端から滑らかな C カーブを描いて右へめくれる | [morning-table-pageturn-large.jpg](mockups/morning-table-pageturn-large.jpg) |
-| バックナンバー・号切替（PC） | 新聞索引カード調の右ドロワーで `すべて / 通常号 / 特集号 / 号外` を即持ち替え | [backnumber-drawer-large.jpg](mockups/backnumber-drawer-large.jpg) |
-| バックナンバー・号切替（スマホ） | 親指で操作しやすい新聞紙ボトムシートから号外・特集号・過去号を切替 | [backnumber-sheet-mobile.jpg](mockups/backnumber-sheet-mobile.jpg) |
-| 全記事アーカイブ・記事索引（PC） | `/archive/` で 500 記事規模でも高速に検索・期間/号種別フィルタできる縮刷版索引シート | [archive-index-desktop.jpg](mockups/archive-index-desktop.jpg) |
-| 全記事アーカイブ・記事索引（スマホ） | 親指操作しやすい 1 カラム記事索引シート＋ページネーション | [archive-index-mobile.jpg](mockups/archive-index-mobile.jpg) |
+| 右開き 3D 紙面めくり | 単一読書モードのまま、左面（二面）が左端から滑らかな C カーブを描いて右へめくれる | [画面案](mockups/morning-table-pageturn-large.jpg) / [実画面](comparisons/morning-table-pageturn-large-live.webp) |
+| バックナンバー・号切替（PC） | 新聞索引カード調の右ドロワーで `すべて / 通常号 / 特集号 / 号外` を即持ち替え | [画面案](mockups/backnumber-drawer-large.jpg) / [実画面](comparisons/backnumber-drawer-large-live.webp) |
+| バックナンバー・号切替（スマホ） | 親指で操作しやすい新聞紙ボトムシートから号外・特集号・過去号を切替 | [画面案](mockups/backnumber-sheet-mobile.jpg) / [実画面](comparisons/backnumber-sheet-mobile-live.webp) |
+| 全記事アーカイブ・記事索引（PC） | `/archive/` で 500 記事規模でも高速に検索・期間/号種別フィルタできる縮刷版索引シート | [画面案](mockups/archive-index-desktop.jpg) / [実画面](comparisons/archive-index-desktop-live.webp) |
+| 全記事アーカイブ・記事索引（スマホ） | 親指操作しやすい 1 カラム記事索引シート＋ページネーション | [画面案](mockups/archive-index-mobile.jpg) / [実画面](comparisons/archive-index-mobile-live.webp) |
 
 ## 4. 全 4 新聞社テーマ × 全 3 読書背景シーン
 
