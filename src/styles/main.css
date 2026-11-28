@@ -1,0 +1,8 @@
+.baiten-viewer {
+  font-family: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+}
+
+.baiten-viewer[data-writing-mode="vertical-rl"] .baiten-spread,
+.baiten-viewer[data-writing-mode="vertical-rl"] .baiten-article-focus {
+  writing-mode: vertical-rl;
+}

@@ -1,0 +1,36 @@
+# Baiten3D 画面案と採用記録（最終ベースライン）
+
+「眺める」モードを廃した**単一読書モード**、**手前・大きめ虫眼鏡＋記事フォーカス拡大の 2 段ハイブリッド**、および **4 新聞社 × 3 読書背景シーン × 3 サイズ**の採用画面案一式です。実装時は実ブラウザのキャプチャとこれら画面案を見比べて、見分けがつかない品質を基準にします。
+
+## 1. 駅売店（ニューススタンド）— 3 サイズ
+
+| 1920×1080（大型モニター） | 1280×720（ノートPC） | 390×844（スマートフォン） |
+| --- | --- | --- |
+| [station-kiosk-large.jpg](mockups/station-kiosk-large.jpg) | [station-kiosk-laptop.jpg](mockups/station-kiosk-laptop.jpg) | [station-kiosk-mobile.jpg](mockups/station-kiosk-mobile.jpg) |
+
+## 2. 朝の食卓・一面見開き（`IT情報新聞`・単一読書モード）— 3 サイズ
+
+| 1920×1080（大型モニター） | 1280×720（ノートPC） | 390×844（スマートフォン・上部1行UI） |
+| --- | --- | --- |
+| [morning-table-spread-large.jpg](mockups/morning-table-spread-large.jpg) | [morning-table-spread-laptop.jpg](mockups/morning-table-spread-laptop.jpg) | [morning-table-spread-mobile.jpg](mockups/morning-table-spread-mobile.jpg) |
+
+## 3. 2 段ハイブリッド拡大読み ＆ 右開き 3D 紙面めくり
+
+| 画面・状態 | 設計ポイント | 画像 |
+| --- | --- | --- |
+| 手前・大きめ虫眼鏡（ルーペ） | レンズを手前（画面高約 48%）に置き、8 行分の縦書き本文を一度に拡大して流し読み | [magnifier-closeup-large.jpg](mockups/magnifier-closeup-large.jpg) |
+| 記事フォーカス拡大（180%） | 記事クリック（または SEO 直流入）で 3D カメラが寄り、ブロック内縦書きスクロールで長文熟読 | [article-focus-zoom-large.jpg](mockups/article-focus-zoom-large.jpg) |
+| 右開き 3D 紙面めくり | 単一読書モードのまま、左面（二面）が左端から滑らかな C カーブを描いて右へめくれる | [morning-table-pageturn-large.jpg](mockups/morning-table-pageturn-large.jpg) |
+| バックナンバー・号切替（PC） | 新聞索引カード調の右ドロワーで `すべて / 通常号 / 特集号 / 号外` を即持ち替え | [backnumber-drawer-large.jpg](mockups/backnumber-drawer-large.jpg) |
+| バックナンバー・号切替（スマホ） | 親指で操作しやすい新聞紙ボトムシートから号外・特集号・過去号を切替 | [backnumber-sheet-mobile.jpg](mockups/backnumber-sheet-mobile.jpg) |
+| 全記事アーカイブ・記事索引（PC） | `/archive/` で 500 記事規模でも高速に検索・期間/号種別フィルタできる縮刷版索引シート | [archive-index-desktop.jpg](mockups/archive-index-desktop.jpg) |
+| 全記事アーカイブ・記事索引（スマホ） | 親指操作しやすい 1 カラム記事索引シート＋ページネーション | [archive-index-mobile.jpg](mockups/archive-index-mobile.jpg) |
+
+## 4. 全 4 新聞社テーマ × 全 3 読書背景シーン
+
+| 読書背景シーン | 新聞社テーマ例 | 画像 |
+| --- | --- | --- |
+| `morning-table`（朝の食卓） | `it-broadsheet`（`IT情報新聞`） | [morning-table-spread-large.jpg](mockups/morning-table-spread-large.jpg) |
+| `cafe-table`（落ち着いた喫茶店） | `culture`（`夕刊くらし新報`） | [cafe-table-spread-large.jpg](mockups/cafe-table-spread-large.jpg) |
+| `night-desk`（静かな夜の書斎デスク） | `economic`（`日刊設計経済`） | [night-desk-spread-large.jpg](mockups/night-desk-spread-large.jpg) |
+| スポーツ紙テーマ参考 | `sports`（`グリモアスポーツ`）※上部トグルは単一読書モードへ統一 | [sports-paper-large.jpg](mockups/sports-paper-large.jpg) |
