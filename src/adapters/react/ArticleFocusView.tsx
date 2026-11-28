@@ -218,7 +218,11 @@ export function ArticleFocusView({
             >
               <img
                 alt={article.heroCaption ?? article.title}
+                decoding="async"
+                fetchPriority="high"
+                height={600}
                 src={`${assetBase}${publication.config.id}/${article.heroImage}`}
+                width={800}
               />
               {article.heroCaption ? (
                 <figcaption>{article.heroCaption}</figcaption>

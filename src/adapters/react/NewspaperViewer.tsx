@@ -843,19 +843,15 @@ function BroadsheetSpreadContent({
 }): JSX.Element {
   return (
     <>
-      <img
-        alt=""
+      <div
         aria-hidden="true"
         className="baiten-broadsheet__plate baiten-broadsheet__plate--desktop"
-        decoding="async"
-        src={spreadPlateUrl}
+        style={{ backgroundImage: `url(${spreadPlateUrl})` }}
       />
-      <img
-        alt=""
+      <div
         aria-hidden="true"
         className="baiten-broadsheet__plate baiten-broadsheet__plate--mobile"
-        decoding="async"
-        src={mobileSheetPlateUrl}
+        style={{ backgroundImage: `url(${mobileSheetPlateUrl})` }}
       />
       <div className="baiten-spread" dir="ltr">
         <div className="baiten-page baiten-page--left">
@@ -1158,7 +1154,11 @@ function SheetCanvas({
                     alt={
                       leadBlock.article.heroCaption ?? leadBlock.article.title
                     }
+                    decoding="async"
+                    fetchPriority="high"
+                    height={500}
                     src={`${assetBase}${config.id}/${leadBlock.article.heroImage}`}
+                    width={800}
                   />
                   {leadBlock.article.heroCaption ? (
                     <figcaption>{leadBlock.article.heroCaption}</figcaption>
@@ -1167,9 +1167,9 @@ function SheetCanvas({
               ) : null}
 
               <button
-                aria-label={`${leadBlock.article.title}の全文を拡大して読む`}
                 className="baiten-lead-tiers"
                 onClick={() => onSelectArticle(leadBlock.article.slug)}
+                title={`${leadBlock.article.title}の全文を拡大して読む`}
                 type="button"
               >
                 <div className="baiten-vertical-tier">

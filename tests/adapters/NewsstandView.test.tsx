@@ -60,9 +60,7 @@ describe("NewsstandView", () => {
     expect(screen.getByText("IT・技術")).toBeInTheDocument();
     expect(screen.getByText("スポーツ・速報")).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "IT情報新聞（IT・技術）を開く" })
-    );
+    fireEvent.click(screen.getByTitle("IT情報新聞（IT・技術）を開く"));
     expect(onSelectPublication).toHaveBeenCalledWith("it-news");
   });
 
