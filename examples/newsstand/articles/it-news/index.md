@@ -17,7 +17,7 @@ sheets:
         span: [2, 2]
         imageSpan: 2
         headlineStyle: solid
-        tiers: 3
+        tiers: 2
       - file: 02-column-denno.md
         role: column-box
       - file: 06-vertical-css-notes.md

@@ -329,9 +329,16 @@ export function NewspaperViewer({
     const rect = measureLogicalOffsetRect(target, root);
     if (rect.width > 0 && rect.height > 0) {
       setFocusRect(rect);
+    } else {
+      setFocusRect({
+        x: isMobile ? 36 : logicalW * 0.45,
+        y: 40,
+        width: isMobile ? logicalW - 72 : logicalW * 0.5,
+        height: logicalH * 0.85,
+      });
     }
     setPanOffset({ dx: 0, dy: 0 });
-  }, [focusedSlug, safeSpreadIndex, logicalW, logicalH]);
+  }, [focusedSlug, safeSpreadIndex, logicalW, logicalH, isMobile]);
 
   const sceneKey = sceneOverride ?? publication.config.scene;
   const scenePreset = READING_SCENES[sceneKey];
@@ -574,10 +581,17 @@ export function NewspaperViewer({
     if (drag && drag.pointerId === event.pointerId && focusedSlug) {
       const dx = event.clientX - drag.startX;
       const dy = event.clientY - drag.startY;
-      if (Math.hypot(dx, dy) > 6) {
+      if (!drag.moved && Math.hypot(dx, dy) > 6) {
         drag.moved = true;
+        setIsDragging(true);
+        try {
+          stageRef.current?.setPointerCapture(event.pointerId);
+        } catch {
+          // テスト環境・未サポートブラウザでは無視
+        }
       }
       if (drag.moved) {
+        event.preventDefault();
         setPanOffset({
           dx: drag.baseDx + dx,
           dy: drag.baseDy + dy,
@@ -587,9 +601,10 @@ export function NewspaperViewer({
   };
 
   const handleStagePointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (!focusedSlug || clippingArticle || event.button !== 0) return;
+    if (!focusedSlug || clippingArticle) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest("button, a, .baiten-toc-popover")) return;
+    if (target?.closest(".baiten-toc-popover, .baiten-clip-trigger, a")) return;
     dragStateRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -598,7 +613,6 @@ export function NewspaperViewer({
       baseDy: panOffset.dy,
       moved: false,
     };
-    setIsDragging(true);
   };
 
   const handleStagePointerUp = (event: PointerEvent<HTMLElement>) => {
@@ -608,7 +622,14 @@ export function NewspaperViewer({
       suppressNextClickRef.current = true;
       window.setTimeout(() => {
         suppressNextClickRef.current = false;
-      }, 60);
+      }, 120);
+      try {
+        if (stageRef.current?.hasPointerCapture(event.pointerId)) {
+          stageRef.current.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // 無視
+      }
     }
     dragStateRef.current = null;
     setIsDragging(false);
@@ -858,7 +879,9 @@ export function NewspaperViewer({
                 type="button"
               >
                 <Scissors aria-hidden="true" size={14} />
-                <span>切り抜きで全文</span>
+                <span className="baiten-glass-btn__clip-label">
+                  切り抜きで全文
+                </span>
               </button>
               <fieldset
                 aria-label="拡大倍率調整"
@@ -892,12 +915,13 @@ export function NewspaperViewer({
               </fieldset>
               <button
                 aria-expanded={tocOpen}
+                aria-label="目次"
                 className="baiten-glass-btn"
                 onClick={() => setTocOpen((open) => !open)}
                 type="button"
               >
                 <List aria-hidden="true" size={15} />
-                <span>目次</span>
+                <span className="baiten-glass-btn__label">目次</span>
               </button>
             </>
           ) : (
@@ -1374,16 +1398,26 @@ function SheetCanvas({
       allUnits.length >= 2;
     const inlineFigures = selectSheetFigures(leadBlock.article, 1);
     const charBudget = isPhotoOverlay
-      ? 480
-      : inlineFigures.length > 0
-        ? 560
-        : 680;
+      ? 420
+      : inlineFigures.length > 0 && otherBlocks.length > 0
+        ? 440
+        : inlineFigures.length > 0
+          ? 520
+          : 620;
     const { trimmedUnits, truncated } = trimUnitsToBudget(allUnits, charBudget);
     const hasExtraFigures =
       (leadBlock.article.figures?.length ?? 0) > inlineFigures.length;
     const showClippingLink = truncated || hasExtraFigures;
 
-    const tierCount = leadBlock.tiers ?? (hasTopIntro ? 3 : 2);
+    // 導入段＋写真＋図版＋下部関連記事が揃う面は下段を1段へ集約してはみ出しを防ぐ
+    const maxSafeTiers =
+      hasTopIntro && (inlineFigures.length > 0 || otherBlocks.length > 0)
+        ? 2
+        : 3;
+    const tierCount = Math.min(
+      maxSafeTiers,
+      leadBlock.tiers ?? (hasTopIntro ? 2 : 2)
+    );
     const splitTiers = splitUnitsIntoTiers(
       trimmedUnits,
       tierCount,
