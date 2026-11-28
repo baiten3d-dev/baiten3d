@@ -1,0 +1,26 @@
+---
+title: 夕刊くらし新報
+category: カルチャー
+format: newspaper
+theme: culture
+scene: cafe-table
+description: 喫茶店・本・手仕事・週末の過ごし方を静かな夕刊紙面で味わうカルチャー紙
+startingIssueNumber: 142
+articlesPerEdition: 6
+sheets:
+  - page: 1
+    template: front-lead
+    blocks:
+      - file: 01-cafe-and-paper.md
+        role: lead
+        span: [2, 2]
+        imageSpan: 2
+      - file: 02-column-yuhi.md
+        role: column-box
+  - page: 2
+    template: standard-grid
+    blocks:
+      - file: 03-weekend-books.md
+        role: feature
+        span: [2, 1]
+---

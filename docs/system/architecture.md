@@ -9,9 +9,13 @@ flowchart LR
   APP --> DOM["domain/\n新聞社・面・ブロック組版規則"]
 ```
 
-- **`src/domain/`**：フレームワーク非依存の純粋な型と組版ロジック。将来の `magazine` 拡張を見据え、`Publication`（定期刊行物）を基底概念とし、MVP では `format: "newspaper"` の縦書き右開きブロック割りを実装する。
-- **`src/application/`**：複数の `Publication` からサイト全体（入口判定：売店 vs 一面直開き、個別記事 URL ルーティング、紙面割り当て）を組み立てるユースケース層。
-- **`src/adapters/`**：React コンポーネント（`NewspaperViewer`）、WebGL/Three.js 3D 紙面・虫眼鏡レンダラ、CLI 静的 HTML 生成器。
+- **`src/domain/`**：フレームワーク非依存の純粋な型と組版ロジック。将来の `magazine` 拡張を見据え、`Publication`（定期刊行物）を基底概念とし、MVP では `format: "newspaper"` の縦書き右開きブロック割りと複数号（通常号の自動押し出し・特集号・号外）の編成を実装する。
+- **`src/application/`**：複数の `Publication` からサイト全体（入口判定：売店 vs 一面直開き、個別記事の永久不変 URL・号ルート生成）を組み立てるユースケース層。
+- **`src/adapters/`**：
+  - `adapters/markdown/`: YAML front matter 解析・GFM Markdown→サニタイズ済み HTML 変換・コード/表/Mermaid/画像の横組み囲み図表ボックス化
+  - `adapters/fs/`: `baiten.yml` と `articles/<新聞社>/` の走査・ローカルアセット存在検証
+  - `adapters/react/`: React コンポーネント（`NewspaperViewer` 等）および WebGL/Three.js 3D レンダラ
+  - `cli/`: 静的 HTML 生成・開発プレビューサーバー
 
 ## URL 構造と `canonical` 方針
 
