@@ -1,0 +1,418 @@
+import { access, readdir, readFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
+import YAML from "yaml";
+import {
+  type ComposeSiteOptions,
+  composeSite,
+  type PublicationSource,
+} from "../../application/composeSite";
+import type {
+  Article,
+  BlockRole,
+  BlockSpec,
+  ComposedSite,
+  EditionKind,
+  EditionSpec,
+  NewspaperTheme,
+  PublicationConfig,
+  PublicationFormat,
+  ReadingScene,
+  SheetSpec,
+} from "../../domain/types";
+import {
+  MarkdownParseError,
+  parseMarkdownArticle,
+  splitFrontMatter,
+} from "../markdown/renderMarkdown";
+
+export interface ReferencedAsset {
+  readonly publicationId: string;
+  readonly relativePath: string;
+  readonly absolutePath: string;
+}
+
+export interface LoadedSiteBundle {
+  readonly site: ComposedSite;
+  readonly assets: readonly ReferencedAsset[];
+}
+
+export interface BaitenConfigFile {
+  readonly title?: string;
+  readonly description?: string;
+  readonly siteUrl?: string;
+  readonly articlesDir?: string;
+  readonly outDir?: string;
+  readonly entryView?: "stand" | "front-page";
+  readonly entryZoomAnimation?: boolean | "subtle";
+}
+
+const VALID_THEMES = new Set<NewspaperTheme>([
+  "it-broadsheet",
+  "sports",
+  "economic",
+  "culture",
+]);
+const VALID_SCENES = new Set<ReadingScene>([
+  "morning-table",
+  "cafe-table",
+  "night-desk",
+]);
+const VALID_FORMATS = new Set<PublicationFormat>(["newspaper", "magazine"]);
+const VALID_ROLES = new Set<BlockRole>([
+  "lead",
+  "feature",
+  "standard",
+  "column-box",
+]);
+
+/**
+ * プロジェクトルートの `baiten.yml` を読み込む（任意ファイル）。
+ */
+export async function loadBaitenConfig(
+  projectDir: string
+): Promise<BaitenConfigFile> {
+  const configPath = join(projectDir, "baiten.yml");
+  try {
+    await access(configPath);
+  } catch {
+    return {};
+  }
+
+  const raw = await readFile(configPath, "utf8");
+  const parsed = YAML.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new MarkdownParseError(
+      configPath,
+      "baiten.yml はキー・値のマップ形式で記述してください"
+    );
+  }
+  return parsed as BaitenConfigFile;
+}
+
+/**
+ * `articles/` 配下の各新聞社ディレクトリ（トップディレクトリ＝新聞社）と
+ * `index.md`・記事 Markdown・参照ローカル画像を読み込んで ComposedSite を生成する。
+ */
+export async function loadArticlesDirectory(
+  articlesDir: string,
+  options: ComposeSiteOptions = {}
+): Promise<LoadedSiteBundle> {
+  const rootDir = resolve(articlesDir);
+  const entries = await readDirectoryOrThrow(rootDir);
+  const pubDirs = entries
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        !entry.name.startsWith(".") &&
+        entry.name !== "assets"
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  if (pubDirs.length === 0) {
+    throw new Error(
+      `新聞社ディレクトリが見つかりません: ${rootDir}（例: articles/it-news/index.md を作成してください）`
+    );
+  }
+
+  const sources: PublicationSource[] = [];
+  const assets: ReferencedAsset[] = [];
+
+  for (const dirEntry of pubDirs) {
+    const pubId = dirEntry.name;
+    const pubDir = join(rootDir, pubId);
+    const { source, pubAssets } = await loadPublicationDirectory(pubId, pubDir);
+    sources.push(source);
+    assets.push(...pubAssets);
+  }
+
+  const site = composeSite(sources, options);
+  return { site, assets };
+}
+
+async function readDirectoryOrThrow(dirPath: string) {
+  try {
+    return await readdir(dirPath, { withFileTypes: true });
+  } catch {
+    throw new Error(`記事ディレクトリを読み込めません: ${dirPath}`);
+  }
+}
+
+async function loadPublicationDirectory(
+  pubId: string,
+  pubDir: string
+): Promise<{
+  source: PublicationSource;
+  pubAssets: ReferencedAsset[];
+}> {
+  const entries = await readdir(pubDir, { withFileTypes: true });
+  const mdFiles = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  const indexFile = mdFiles.includes("index.md") ? "index.md" : null;
+  const config = indexFile
+    ? await parsePublicationIndex(pubId, join(pubDir, indexFile))
+    : defaultPublicationConfig(pubId);
+
+  const articleFiles = mdFiles.filter((name) => name !== "index.md");
+  const articles: Article[] = [];
+  const pubAssets: ReferencedAsset[] = [];
+  const seenAssets = new Set<string>();
+
+  for (const fileName of articleFiles) {
+    const fullPath = join(pubDir, fileName);
+    const raw = await readFile(fullPath, "utf8");
+    const article = await parseMarkdownArticle(raw, fileName, fullPath);
+    articles.push(article);
+
+    const localRefs = collectLocalImageRefs(article);
+    for (const relPath of localRefs) {
+      const absPath = resolve(pubDir, relPath);
+      await assertAssetExists(absPath, fullPath, relPath);
+      if (!seenAssets.has(absPath)) {
+        seenAssets.add(absPath);
+        pubAssets.push({
+          publicationId: pubId,
+          relativePath: relPath.replace(/^\.\//, ""),
+          absolutePath: absPath,
+        });
+      }
+    }
+  }
+
+  return {
+    source: { config, articles },
+    pubAssets,
+  };
+}
+
+async function parsePublicationIndex(
+  pubId: string,
+  indexPath: string
+): Promise<PublicationConfig> {
+  const raw = await readFile(indexPath, "utf8");
+  const { data } = splitFrontMatter(raw, indexPath);
+
+  const format = parseEnum(
+    data.format,
+    VALID_FORMATS,
+    "newspaper",
+    indexPath,
+    "format"
+  );
+  const theme = parseEnum(
+    data.theme,
+    VALID_THEMES,
+    "it-broadsheet",
+    indexPath,
+    "theme"
+  );
+  const scene = parseEnum(
+    data.scene,
+    VALID_SCENES,
+    "morning-table",
+    indexPath,
+    "scene"
+  );
+
+  return {
+    id: pubId,
+    title:
+      typeof data.title === "string" && data.title.trim()
+        ? data.title.trim()
+        : pubId,
+    category:
+      typeof data.category === "string" && data.category.trim()
+        ? data.category.trim()
+        : pubId,
+    format,
+    theme,
+    scene,
+    description:
+      typeof data.description === "string"
+        ? data.description.trim()
+        : undefined,
+    accentColor:
+      typeof data.accentColor === "string"
+        ? data.accentColor.trim()
+        : undefined,
+    paperTint:
+      typeof data.paperTint === "string" ? data.paperTint.trim() : undefined,
+    startingIssueNumber:
+      typeof data.startingIssueNumber === "number"
+        ? data.startingIssueNumber
+        : undefined,
+    articlesPerEdition:
+      typeof data.articlesPerEdition === "number"
+        ? data.articlesPerEdition
+        : undefined,
+    sheets: parseSheetSpecs(data.sheets, indexPath),
+    editions: parseEditionSpecs(data.editions, indexPath),
+  };
+}
+
+function defaultPublicationConfig(pubId: string): PublicationConfig {
+  return {
+    id: pubId,
+    title: pubId,
+    category: pubId,
+    format: "newspaper",
+    theme: "it-broadsheet",
+    scene: "morning-table",
+  };
+}
+
+function parseEnum<T extends string>(
+  raw: unknown,
+  allowed: ReadonlySet<T>,
+  fallback: T,
+  filePath: string,
+  field: string
+): T {
+  if (raw === undefined || raw === null) return fallback;
+  if (typeof raw === "string" && allowed.has(raw as T)) {
+    return raw as T;
+  }
+  throw new MarkdownParseError(
+    filePath,
+    `${field} の値が不正です: ${String(raw)}（許可: ${Array.from(allowed).join(", ")}）`
+  );
+}
+
+function parseSheetSpecs(
+  raw: unknown,
+  filePath: string
+): SheetSpec[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new MarkdownParseError(filePath, "sheets は配列で指定してください");
+  }
+  return raw.map((item, idx) => {
+    if (!item || typeof item !== "object") {
+      throw new MarkdownParseError(
+        filePath,
+        `sheets[${idx}] はオブジェクトで指定してください`
+      );
+    }
+    const obj = item as Record<string, unknown>;
+    const page = typeof obj.page === "number" ? obj.page : idx + 1;
+    const rawBlocks = Array.isArray(obj.blocks) ? obj.blocks : [];
+    const blocks: BlockSpec[] = rawBlocks.map((b, bIdx) =>
+      parseBlockSpec(b, filePath, `sheets[${idx}].blocks[${bIdx}]`)
+    );
+    return {
+      page,
+      template: typeof obj.template === "string" ? obj.template : undefined,
+      blocks,
+    };
+  });
+}
+
+function parseBlockSpec(
+  raw: unknown,
+  filePath: string,
+  label: string
+): BlockSpec {
+  if (!raw || typeof raw !== "object") {
+    throw new MarkdownParseError(filePath, `${label} が不正です`);
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.file !== "string" || !obj.file.trim()) {
+    throw new MarkdownParseError(filePath, `${label}.file は必須です`);
+  }
+  const role = parseEnum(
+    obj.role,
+    VALID_ROLES,
+    "standard",
+    filePath,
+    `${label}.role`
+  );
+  let span: readonly [number, number] | undefined;
+  if (Array.isArray(obj.span) && obj.span.length === 2) {
+    const [cols, rows] = obj.span;
+    if (typeof cols === "number" && typeof rows === "number") {
+      span = [cols, rows];
+    }
+  }
+  return {
+    file: obj.file.trim(),
+    role,
+    span,
+    imageSpan: typeof obj.imageSpan === "number" ? obj.imageSpan : undefined,
+  };
+}
+
+function parseEditionSpecs(
+  raw: unknown,
+  filePath: string
+): EditionSpec[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new MarkdownParseError(filePath, "editions は配列で指定してください");
+  }
+  return raw.map((item, idx) => {
+    if (!item || typeof item !== "object") {
+      throw new MarkdownParseError(
+        filePath,
+        `editions[${idx}] はオブジェクトで指定してください`
+      );
+    }
+    const obj = item as Record<string, unknown>;
+    const id =
+      typeof obj.id === "string" && obj.id.trim()
+        ? obj.id.trim()
+        : `edition-${idx + 1}`;
+    const kind: EditionKind =
+      obj.kind === "extra" || obj.kind === "special" || obj.kind === "regular"
+        ? obj.kind
+        : "special";
+    return {
+      id,
+      kind,
+      number: typeof obj.number === "number" ? obj.number : undefined,
+      title:
+        typeof obj.title === "string" && obj.title.trim()
+          ? obj.title.trim()
+          : id,
+      publishedAt:
+        typeof obj.publishedAt === "string" ? obj.publishedAt : "2026-11-28",
+      articles: Array.isArray(obj.articles)
+        ? obj.articles.filter((x): x is string => typeof x === "string")
+        : undefined,
+      sheets: parseSheetSpecs(obj.sheets, filePath),
+    };
+  });
+}
+
+function collectLocalImageRefs(article: Article): string[] {
+  const refs: string[] = [];
+  if (article.heroImage && isLocalAssetPath(article.heroImage)) {
+    refs.push(article.heroImage);
+  }
+  for (const figure of article.figures ?? []) {
+    if (figure.src && isLocalAssetPath(figure.src)) {
+      refs.push(figure.src);
+    }
+  }
+  return refs;
+}
+
+function isLocalAssetPath(src: string): boolean {
+  return !/^(https?:\/\/|data:|\/)/i.test(src);
+}
+
+async function assertAssetExists(
+  absPath: string,
+  articlePath: string,
+  relPath: string
+): Promise<void> {
+  try {
+    await access(absPath);
+  } catch {
+    throw new MarkdownParseError(
+      articlePath,
+      `参照されている画像が見つかりません: ${relPath}（探索先: ${basename(absPath)}）`
+    );
+  }
+}
