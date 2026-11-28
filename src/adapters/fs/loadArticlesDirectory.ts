@@ -125,7 +125,14 @@ export async function loadArticlesDirectory(
     assets.push(...pubAssets);
   }
 
-  const site = composeSite(sources, options);
+  const site = composeSite(
+    sources.sort((a, b) => {
+      const orderDiff = (a.config.order ?? 999) - (b.config.order ?? 999);
+      if (orderDiff !== 0) return orderDiff;
+      return a.config.id.localeCompare(b.config.id);
+    }),
+    options
+  );
   return { site, assets };
 }
 
@@ -229,6 +236,7 @@ async function parsePublicationIndex(
     format,
     theme,
     scene,
+    order: typeof data.order === "number" ? data.order : undefined,
     description:
       typeof data.description === "string"
         ? data.description.trim()

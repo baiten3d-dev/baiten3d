@@ -1,5 +1,7 @@
+@import "./newsstand.css";
+
 .baiten-viewer {
-  font-family: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+  font-family: var(--baiten-serif);
 }
 
 .baiten-viewer[data-writing-mode="vertical-rl"] .baiten-spread,

@@ -6,7 +6,7 @@
 
 | 1920×1080（大型モニター） | 1280×720（ノートPC） | 390×844（スマートフォン） |
 | --- | --- | --- |
-| [station-kiosk-large.jpg](mockups/station-kiosk-large.jpg) | [station-kiosk-laptop.jpg](mockups/station-kiosk-laptop.jpg) | [station-kiosk-mobile.jpg](mockups/station-kiosk-mobile.jpg) |
+| [画面案](mockups/station-kiosk-large.jpg) / [実画面](comparisons/kiosk-large-live.webp) | [画面案](mockups/station-kiosk-laptop.jpg) / [実画面](comparisons/kiosk-laptop-live.webp) | [画面案](mockups/station-kiosk-mobile.jpg) / [実画面](comparisons/kiosk-mobile-live.webp) |
 
 ## 2. 朝の食卓・一面見開き（`IT情報新聞`・単一読書モード）— 3 サイズ
 

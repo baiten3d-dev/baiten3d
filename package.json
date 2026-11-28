@@ -27,7 +27,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build && tsc --emitDeclarationOnly --declaration --noEmit false --outDir dist",
+    "build": "vite build && tsc --emitDeclarationOnly --declaration --noEmit false --outDir dist && vite build --config vite.site.config.ts",
     "lint": "biome lint src cli tests",
     "lint:fix": "biome lint --write src cli tests",
     "format": "biome format --write src cli tests",
@@ -94,6 +94,8 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^5.1.1",
     "jsdom": "^31.0.1",
+    "playwright-core": "^1.65.1",
+    "preact": "^10.26.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
