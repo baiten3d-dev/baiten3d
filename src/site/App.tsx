@@ -1,4 +1,5 @@
-import { type JSX, useState } from "react";
+import { type JSX, useEffect, useState } from "react";
+import { ArchiveIndexView } from "../adapters/react/ArchiveIndexView";
 import { NewspaperViewer } from "../adapters/react/NewspaperViewer";
 import { NewsstandView } from "../adapters/react/NewsstandView";
 import type { ComposedSite } from "../domain/types";
@@ -35,6 +36,14 @@ export function SiteApp({
 }: SiteAppProps): JSX.Element {
   const [view, setView] = useState<InitialViewDescriptor>(initialView);
 
+  useEffect(() => {
+    const onPopState = () => {
+      window.location.reload();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   if (view.kind === "stand") {
     return (
       <NewsstandView
@@ -64,6 +73,35 @@ export function SiteApp({
     return <NewsstandView assetBase={assetBase} site={site} />;
   }
 
+  if (view.kind === "archive") {
+    return (
+      <ArchiveIndexView
+        assetBase={assetBase}
+        onBackToLatest={() => {
+          window.history.pushState(null, "", `${assetBase}${pub.config.id}/`);
+          setView({ kind: "edition", publicationId: pub.config.id });
+        }}
+        onBackToStand={() => {
+          window.history.pushState(null, "", assetBase);
+          setView({ kind: "stand" });
+        }}
+        onSelectArticle={(slug) => {
+          window.history.pushState(
+            null,
+            "",
+            `${assetBase}${pub.config.id}/${slug}/`
+          );
+          setView({
+            kind: "article",
+            publicationId: pub.config.id,
+            articleSlug: slug,
+          });
+        }}
+        publication={pub}
+      />
+    );
+  }
+
   return (
     <NewspaperViewer
       assetBase={assetBase}
@@ -79,12 +117,32 @@ export function SiteApp({
         window.history.pushState(null, "", assetBase);
         setView({ kind: "stand" });
       }}
+      onOpenArchive={() => {
+        window.history.pushState(
+          null,
+          "",
+          `${assetBase}${pub.config.id}/archive/`
+        );
+        setView({ kind: "archive", publicationId: pub.config.id });
+      }}
       onSelectArticle={(slug) => {
         window.history.pushState(
           null,
           "",
           `${assetBase}${pub.config.id}/${slug}/`
         );
+      }}
+      onSelectEdition={(editionId) => {
+        const isLatest = pub.latestEdition?.id === editionId;
+        const url = isLatest
+          ? `${assetBase}${pub.config.id}/`
+          : `${assetBase}${pub.config.id}/editions/${editionId}/`;
+        window.history.pushState(null, "", url);
+        setView({
+          kind: "edition",
+          publicationId: pub.config.id,
+          editionId,
+        });
       }}
       publication={pub}
     />

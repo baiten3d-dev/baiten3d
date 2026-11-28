@@ -1,6 +1,8 @@
 import "./styles/main.css";
 
 export {
+  ArchiveIndexView,
+  type ArchiveIndexViewProps,
   NewspaperViewer,
   type NewspaperViewerProps,
   NewsstandView,

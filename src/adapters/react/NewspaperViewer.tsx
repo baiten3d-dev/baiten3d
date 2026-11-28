@@ -13,6 +13,8 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type TouchEvent,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -29,8 +31,11 @@ import type {
 import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.webp";
 import spreadPlateUrl from "../../site/art/spread-newsprint-blank.webp";
 import { ArticleFocusView } from "./ArticleFocusView";
+import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
+import { NewspaperTurn3D } from "./NewspaperTurn3D";
 import { OpticalLoupe } from "./OpticalLoupe";
+import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
 import { READING_SCENES } from "./scenes";
 
 const ZOOM_STEPS = [130, 150, 180, 210] as const;
@@ -42,10 +47,13 @@ export interface NewspaperViewerProps {
   readonly initialArticleSlug?: string;
   readonly sceneOverride?: ReadingScene;
   readonly entryZoomAnimation?: "subtle" | "none";
+  readonly previewTurnProgress?: number;
   readonly onBackToStand?: () => void;
   readonly onOpenBackNumbers?: () => void;
   readonly onOpenSearch?: () => void;
   readonly onOpenSheetList?: () => void;
+  readonly onOpenArchive?: () => void;
+  readonly onSelectEdition?: (editionId: string) => void;
   readonly onSelectArticle?: (articleSlug: string) => void;
 }
 
@@ -64,19 +72,27 @@ export function NewspaperViewer({
   initialArticleSlug,
   sceneOverride,
   entryZoomAnimation = "subtle",
+  previewTurnProgress,
   onBackToStand,
   onOpenBackNumbers,
   onOpenSearch,
   onOpenSheetList,
+  onOpenArchive,
+  onSelectEdition,
   onSelectArticle,
 }: NewspaperViewerProps): JSX.Element {
+  const [selectedEditionId, setSelectedEditionId] = useState<
+    string | undefined
+  >(initialEditionId);
+
   const activeEdition: ComposedEdition | null = useMemo(() => {
-    if (initialEditionId) {
-      const found = publication.editions.find((e) => e.id === initialEditionId);
+    const targetId = selectedEditionId ?? initialEditionId;
+    if (targetId) {
+      const found = publication.editions.find((e) => e.id === targetId);
       if (found) return found;
     }
     return publication.latestEdition ?? publication.editions[0] ?? null;
-  }, [publication, initialEditionId]);
+  }, [publication, selectedEditionId, initialEditionId]);
 
   const sheets = activeEdition?.sheets ?? publication.sheets;
   const [spreadIndex, setSpreadIndex] = useState(0);
@@ -86,7 +102,29 @@ export function NewspaperViewer({
   const [magnifierOn, setMagnifierOn] = useState(false);
   const [zoomStepIdx, setZoomStepIdx] = useState(2); // 既定 180%
   const [tocOpen, setTocOpen] = useState(false);
+  const [backNumbersOpen, setBackNumbersOpen] = useState(false);
+  const [sheetListOpen, setSheetListOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [turning, setTurning] = useState<{
+    readonly direction: "next" | "prev";
+    readonly targetSpread: number;
+  } | null>(null);
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+
+  const resolvedPreviewTurn = useMemo(() => {
+    if (previewTurnProgress !== undefined) return previewTurnProgress;
+    if (typeof window !== "undefined") {
+      const param = new URLSearchParams(window.location.search).get(
+        "previewTurn"
+      );
+      if (param !== null) {
+        const parsed = Number(param);
+        if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 1) return parsed;
+      }
+    }
+    return undefined;
+  }, [previewTurnProgress]);
 
   // 虫眼鏡レンズの位置（見開き内の正規化座標）と実寸計測
   const broadsheetRef = useRef<HTMLDivElement | null>(null);
@@ -187,6 +225,77 @@ export function NewspaperViewer({
 
   const canGoNext = safeSpreadIndex < totalSpreads - 1;
   const canGoPrev = safeSpreadIndex > 0;
+
+  const triggerTurn = useCallback(
+    (direction: "next" | "prev") => {
+      if (turning || focusedSlug) return;
+      const targetSpread =
+        direction === "next"
+          ? Math.min(totalSpreads - 1, safeSpreadIndex + 1)
+          : Math.max(0, safeSpreadIndex - 1);
+      if (targetSpread === safeSpreadIndex) return;
+      setMagnifierOn(false);
+      setTurning({ direction, targetSpread });
+    },
+    [turning, focusedSlug, totalSpreads, safeSpreadIndex]
+  );
+
+  const handleTurnComplete = useCallback(() => {
+    setTurning((current) => {
+      if (current) {
+        setSpreadIndex(current.targetSpread);
+      }
+      return null;
+    });
+  }, []);
+
+  // 矢印キーでの右開きページ送り（左＝次の面、右＝前の面）
+  useEffect(() => {
+    if (
+      focusedSlug ||
+      backNumbersOpen ||
+      sheetListOpen ||
+      searchOpen ||
+      lightbox
+    ) {
+      return;
+    }
+    const onArrow = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "ArrowLeft") {
+        triggerTurn("next");
+      } else if (event.key === "ArrowRight") {
+        triggerTurn("prev");
+      }
+    };
+    window.addEventListener("keydown", onArrow);
+    return () => window.removeEventListener("keydown", onArrow);
+  }, [
+    focusedSlug,
+    backNumbersOpen,
+    sheetListOpen,
+    searchOpen,
+    lightbox,
+    triggerTurn,
+  ]);
+
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    touchStartXRef.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const startX = touchStartXRef.current;
+    const endX = event.changedTouches[0]?.clientX ?? null;
+    touchStartXRef.current = null;
+    if (startX === null || endX === null) return;
+    const dx = endX - startX;
+    if (Math.abs(dx) < 48) return;
+    // 右開き：左→右へスワイプで次の面へめくる、右→左へスワイプで前の面へ戻す
+    if (dx > 0) {
+      triggerTurn("next");
+    } else {
+      triggerTurn("prev");
+    }
+  };
 
   const pageRangeLabel = leftSheet
     ? `${rightSheet?.page ?? 1}–${leftSheet.page}面 / 全${totalSheets}面`
@@ -427,10 +536,17 @@ export function NewspaperViewer({
             </>
           ) : (
             <>
-              {onOpenBackNumbers ? (
+              {publication.editions.length > 0 ? (
                 <button
-                  className="baiten-glass-btn baiten-glass-btn--desktop-only"
-                  onClick={onOpenBackNumbers}
+                  aria-expanded={backNumbersOpen}
+                  className={`baiten-glass-btn${backNumbersOpen ? " is-highlighted" : ""}`}
+                  onClick={() => {
+                    if (onOpenBackNumbers) {
+                      onOpenBackNumbers();
+                    } else {
+                      setBackNumbersOpen(true);
+                    }
+                  }}
                   type="button"
                 >
                   <Newspaper aria-hidden="true" size={15} />
@@ -440,15 +556,27 @@ export function NewspaperViewer({
               <button
                 aria-label="検索"
                 className="baiten-glass-btn"
-                onClick={onOpenSearch}
+                onClick={() => {
+                  if (onOpenSearch) {
+                    onOpenSearch();
+                  } else {
+                    setSearchOpen(true);
+                  }
+                }}
                 type="button"
               >
                 <Search aria-hidden="true" size={15} />
                 <span className="baiten-glass-btn__label">検索</span>
               </button>
               <button
-                className="baiten-glass-btn"
-                onClick={onOpenSheetList}
+                className="baiten-glass-btn baiten-glass-btn--desktop-only"
+                onClick={() => {
+                  if (onOpenSheetList) {
+                    onOpenSheetList();
+                  } else {
+                    setSheetListOpen(true);
+                  }
+                }}
                 type="button"
               >
                 <List aria-hidden="true" size={15} />
@@ -481,6 +609,8 @@ export function NewspaperViewer({
             className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}${magnifierOn ? " is-magnifier-active" : ""}`}
             data-mode={magnifierOn ? "magnifier" : "overview"}
             onPointerMove={handleBroadsheetPointerMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchStart={handleTouchStart}
             ref={broadsheetRef}
           >
             <BroadsheetSpreadContent
@@ -493,6 +623,40 @@ export function NewspaperViewer({
               publication={publication}
               rightSheet={rightSheet}
             />
+
+            {/* 紙端クリックめくりゾーン（右開き：左端クリック＝次面へ、右端クリック＝前面へ） */}
+            {canGoNext && !magnifierOn ? (
+              <button
+                aria-label="左端をクリックして次の面へめくる"
+                className="baiten-edge-turn baiten-edge-turn--left"
+                onClick={() => triggerTurn("next")}
+                type="button"
+              />
+            ) : null}
+            {canGoPrev && !magnifierOn ? (
+              <button
+                aria-label="右端をクリックして前の面へ戻す"
+                className="baiten-edge-turn baiten-edge-turn--right"
+                onClick={() => triggerTurn("prev")}
+                type="button"
+              />
+            ) : null}
+
+            {/* Three.js 遅延読込の右開き 3D 紙面めくりオーバーレイ */}
+            {turning || resolvedPreviewTurn !== undefined ? (
+              <NewspaperTurn3D
+                backSheet={
+                  sheets[
+                    (turning ? turning.targetSpread : safeSpreadIndex + 1) * 2
+                  ] ?? leftSheet
+                }
+                direction={turning?.direction ?? "next"}
+                frontSheet={leftSheet ?? rightSheet}
+                onComplete={handleTurnComplete}
+                publicationTitle={publication.config.title}
+                staticProgress={resolvedPreviewTurn}
+              />
+            ) : null}
 
             {/* 手前・大きめ光学虫眼鏡（PC専用：画面高の約50%サイズで8行分くっきり拡大） */}
             {magnifierOn ? (
@@ -570,9 +734,7 @@ export function NewspaperViewer({
               aria-label="次の面へ"
               className="baiten-bottom-pill__arrow"
               disabled={!canGoNext}
-              onClick={() =>
-                setSpreadIndex((idx) => Math.min(totalSpreads - 1, idx + 1))
-              }
+              onClick={() => triggerTurn("next")}
               type="button"
             >
               <ChevronLeft aria-hidden="true" size={16} />
@@ -580,12 +742,16 @@ export function NewspaperViewer({
 
             <span className="baiten-bottom-pill__label">
               <strong>{publication.config.title}</strong>
-              <span>{pageRangeLabel}</span>
+              <span>
+                {turning || resolvedPreviewTurn !== undefined
+                  ? `${rightSheet?.page ?? 1}–${leftSheet?.page ?? 2}面 → ${(rightSheet?.page ?? 1) + 2}–${(leftSheet?.page ?? 2) + 2}面`
+                  : pageRangeLabel}
+              </span>
               {magnifierOn ? (
                 <span className="baiten-bottom-pill__hint">
                   ・クリックで記事拡大
                 </span>
-              ) : canGoNext ? (
+              ) : canGoNext && !turning && resolvedPreviewTurn === undefined ? (
                 <span className="baiten-bottom-pill__hint">← 次の面へ</span>
               ) : null}
             </span>
@@ -594,7 +760,7 @@ export function NewspaperViewer({
               aria-label="前の面へ"
               className="baiten-bottom-pill__arrow"
               disabled={!canGoPrev}
-              onClick={() => setSpreadIndex((idx) => Math.max(0, idx - 1))}
+              onClick={() => triggerTurn("prev")}
               type="button"
             >
               <ChevronRight aria-hidden="true" size={16} />
@@ -602,6 +768,48 @@ export function NewspaperViewer({
           </div>
         )}
       </footer>
+
+      <BackNumberDrawer
+        activeEditionId={activeEdition?.id}
+        editions={publication.editions}
+        onClose={() => setBackNumbersOpen(false)}
+        onOpenArchive={() => {
+          if (onOpenArchive) {
+            onOpenArchive();
+          } else {
+            window.location.href = `${assetBase}${publication.config.id}/archive/`;
+          }
+        }}
+        onSelectEdition={(editionId) => {
+          setSelectedEditionId(editionId);
+          setSpreadIndex(0);
+          setFocusedSlug(null);
+          onSelectEdition?.(editionId);
+        }}
+        open={backNumbersOpen}
+        publicationTitle={publication.config.title}
+      />
+
+      <SheetListDrawer
+        activeSpreadIndex={safeSpreadIndex}
+        onClose={() => setSheetListOpen(false)}
+        onJumpToSpread={(idx) => {
+          setFocusedSlug(null);
+          setSpreadIndex(idx);
+        }}
+        onSelectArticle={handleOpenArticle}
+        open={sheetListOpen}
+        publicationTitle={publication.config.title}
+        sheets={sheets}
+      />
+
+      <PaperSearchDialog
+        articles={publication.allArticles}
+        onClose={() => setSearchOpen(false)}
+        onSelectArticle={handleOpenArticle}
+        open={searchOpen}
+        publicationTitle={publication.config.title}
+      />
 
       <FigureLightbox onClose={() => setLightbox(null)} payload={lightbox} />
     </section>
