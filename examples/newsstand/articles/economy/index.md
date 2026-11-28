@@ -4,6 +4,7 @@ category: 経済・設計
 format: newspaper
 theme: economic
 scene: night-desk
+order: 3
 description: システム設計・AI投資・Web基盤の競争力を端正な経済紙面で読み解く専門紙
 startingIssueNumber: 142
 articlesPerEdition: 6

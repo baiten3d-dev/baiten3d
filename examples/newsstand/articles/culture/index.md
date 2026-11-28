@@ -4,6 +4,7 @@ category: カルチャー
 format: newspaper
 theme: culture
 scene: cafe-table
+order: 4
 description: 喫茶店・本・手仕事・週末の過ごし方を静かな夕刊紙面で味わうカルチャー紙
 startingIssueNumber: 142
 articlesPerEdition: 6

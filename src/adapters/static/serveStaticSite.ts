@@ -6,7 +6,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import mime from "mime-types";
 import { loadBaitenConfig } from "../fs/loadArticlesDirectory";
@@ -148,7 +148,8 @@ async function handleRequest(
   }
 
   const rawBuffer = await readFile(filePath);
-  const contentType = mime.contentType(filePath) || "application/octet-stream";
+  const contentType =
+    mime.contentType(basename(filePath)) || "application/octet-stream";
   const acceptsGzip = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
   const compressible =
     /^(text\/|application\/(javascript|json|xml)|image\/svg\+xml)/.test(

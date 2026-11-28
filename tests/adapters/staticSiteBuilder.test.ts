@@ -88,6 +88,7 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
     try {
       const rootRes = await fetch(server.url);
       expect(rootRes.status).toBe(200);
+      expect(rootRes.headers.get("content-type")).toContain("text/html");
       const rootHtml = await rootRes.text();
       expect(rootHtml).toContain("IT情報新聞");
       expect(rootHtml).toContain("グリモアスポーツ");

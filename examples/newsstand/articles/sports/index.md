@@ -4,6 +4,7 @@ category: スポーツ・速報
 format: newspaper
 theme: sports
 scene: morning-table
+order: 2
 description: 速報・試合結果・データ分析を迫力の見出しとカラー写真で届けるスポーツ紙
 startingIssueNumber: 142
 articlesPerEdition: 6

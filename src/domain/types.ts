@@ -86,6 +86,7 @@ export interface PublicationConfig {
   readonly format: PublicationFormat;
   readonly theme: NewspaperTheme;
   readonly scene: ReadingScene;
+  readonly order?: number;
   readonly description?: string;
   readonly accentColor?: string;
   readonly paperTint?: string;

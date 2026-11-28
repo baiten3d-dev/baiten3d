@@ -4,6 +4,7 @@ category: IT・技術
 format: newspaper
 theme: it-broadsheet
 scene: morning-table
+order: 1
 description: Web技術・3D描画・アーキテクチャ・SEO設計を縦書き紙面で届ける技術専門紙
 startingIssueNumber: 142
 articlesPerEdition: 6

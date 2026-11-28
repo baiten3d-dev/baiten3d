@@ -3,6 +3,8 @@ import "./styles/main.css";
 export {
   NewspaperViewer,
   type NewspaperViewerProps,
+  NewsstandView,
+  type NewsstandViewProps,
 } from "./adapters/react";
 export {
   type ComposeSiteOptions,
