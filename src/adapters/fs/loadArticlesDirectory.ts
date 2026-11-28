@@ -312,6 +312,10 @@ function parseSheetSpecs(
     return {
       page,
       template: typeof obj.template === "string" ? obj.template : undefined,
+      columns:
+        typeof obj.columns === "number" && obj.columns >= 1 && obj.columns <= 4
+          ? Math.round(obj.columns)
+          : undefined,
       blocks,
     };
   });
@@ -343,11 +347,21 @@ function parseBlockSpec(
       span = [cols, rows];
     }
   }
+  const headlineOrientation =
+    obj.headlineOrientation === "horizontal" ||
+    obj.headlineOrientation === "vertical"
+      ? obj.headlineOrientation
+      : undefined;
   return {
     file: obj.file.trim(),
     role,
     span,
     imageSpan: typeof obj.imageSpan === "number" ? obj.imageSpan : undefined,
+    headlineOrientation,
+    tiers:
+      typeof obj.tiers === "number" && obj.tiers >= 1 && obj.tiers <= 4
+        ? Math.round(obj.tiers)
+        : undefined,
   };
 }
 

@@ -258,6 +258,7 @@ function composeSheets(
       sheets.push({
         page: sheetSpec.page,
         template: sheetSpec.template ?? "front-lead",
+        columns: sheetSpec.columns,
         blocks,
       });
     }
@@ -296,6 +297,8 @@ function createPlacedBlock(article: Article, spec?: BlockSpec): PlacedBlock {
     colSpan,
     rowSpan,
     imageSpan: spec?.imageSpan ?? (article.heroImage ? 1 : 0),
+    headlineOrientation: spec?.headlineOrientation,
+    tiers: spec?.tiers,
   };
 }
 

@@ -148,4 +148,97 @@ describe("NewspaperViewer", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("index.mdのcolumns・span・imageSpan・headlineOrientationと実Markdown図表を紙面へ反映し、記事拡大でも同一レイアウトを維持する", () => {
+    const customPub = composePublication(
+      {
+        id: "economy",
+        title: "日刊設計経済",
+        category: "経済・設計",
+        format: "newspaper",
+        theme: "economic",
+        scene: "night-desk",
+        sheets: [
+          {
+            page: 1,
+            template: "front-lead",
+            blocks: [
+              { file: "lead.md", role: "lead", span: [2, 2], imageSpan: 2 },
+            ],
+          },
+          {
+            page: 2,
+            template: "multi-column",
+            columns: 3,
+            blocks: [
+              {
+                file: "tall.md",
+                role: "feature",
+                span: [1, 2],
+              },
+              {
+                file: "wide.md",
+                role: "feature",
+                span: [2, 1],
+                headlineOrientation: "horizontal",
+              },
+            ],
+          },
+        ],
+      },
+      [
+        {
+          slug: "lead",
+          file: "lead.md",
+          title: "AI設計投資が急拡大",
+          publishedAt: "2026-11-28",
+          summary: "概要文。",
+          body: "AI投資の本文です。",
+        },
+        {
+          slug: "tall",
+          file: "tall.md",
+          title: "縦長解説コラム",
+          publishedAt: "2026-11-27",
+          summary: "縦長の解説。",
+          body: "縦長コラムの本文です。",
+        },
+        {
+          slug: "wide",
+          file: "wide.md",
+          title: "横見出し特集",
+          publishedAt: "2026-11-26",
+          summary: "表付き特集。",
+          body: "表付き特集の本文です。",
+          figures: [
+            {
+              id: "fig-1",
+              kind: "table",
+              html: '<figure class="baiten-figure baiten-figure--table" data-figure-kind="table"><table><thead><tr><th>項目</th><th>値</th></tr></thead><tbody><tr><td>LCP</td><td>1.1秒</td></tr></tbody></table></figure>',
+            },
+          ],
+        },
+      ]
+    );
+
+    const { container } = render(<NewspaperViewer publication={customPub} />);
+    const page2 = container.querySelector('[data-template="multi-column"]');
+    expect(page2).toHaveAttribute("data-columns", "3");
+
+    const tallBlock = container.querySelector('[data-article-slug="tall"]');
+    expect(tallBlock).toHaveAttribute("data-col-span", "1");
+    expect(tallBlock).toHaveAttribute("data-row-span", "2");
+
+    const wideBlock = container.querySelector('[data-article-slug="wide"]');
+    expect(wideBlock).toHaveClass("is-horizontal-head");
+    expect(screen.getByText("1.1秒")).toBeInTheDocument();
+
+    // 記事クリック後も同一の紙面DOMがマウントされたままインプレイス拡大になる
+    const broadsheetBefore = container.querySelector(".baiten-broadsheet");
+    fireEvent.click(screen.getByRole("button", { name: "横見出し特集" }));
+    const broadsheetAfter = container.querySelector(".baiten-broadsheet");
+    expect(broadsheetAfter).toBe(broadsheetBefore);
+    expect(wideBlock).toHaveClass("is-focused-block");
+    expect(tallBlock).toHaveClass("is-dimmed-block");
+  });
 });
