@@ -24,10 +24,12 @@ npm test -- --run
 npm run build
 ```
 
-CLI 骨格の動作確認：
+CLI での静的ビルド・ローカルプレビュー（サンプルサイト）：
 
 ```bash
-node cli/cli.js --help
+npm run build
+node cli/cli.js build --project-dir examples/newsstand --out-dir /tmp/baiten-dist
+node cli/cli.js serve --project-dir examples/newsstand --port 4173
 ```
 
 ## ドキュメント

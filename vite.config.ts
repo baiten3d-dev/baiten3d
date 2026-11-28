@@ -27,11 +27,16 @@ export default defineConfig({
           import.meta.dirname,
           "src/adapters/react/index.ts"
         ),
+        "adapters/static/index": resolve(
+          import.meta.dirname,
+          "src/adapters/static/index.ts"
+        ),
       },
       formats: ["es"],
     },
     rolldownOptions: {
       external: (id) =>
+        id.startsWith("node:") ||
         external.some(
           (dependency) => id === dependency || id.startsWith(`${dependency}/`)
         ),
