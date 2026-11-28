@@ -421,6 +421,7 @@
   flex: 1;
   min-height: 0;
   writing-mode: vertical-rl;
+  text-orientation: upright;
   border-top: 1px solid rgba(27, 26, 24, 0.45);
   padding-top: 4px;
   display: flex;
@@ -475,6 +476,7 @@
 
 .baiten-mini-subhead-v {
   writing-mode: vertical-rl;
+  text-orientation: upright;
   font-size: clamp(10.5px, 0.92vw, 15px);
   font-weight: 800;
   line-height: 1.22;
@@ -530,6 +532,7 @@
 .baiten-mini-copy {
   margin: 0;
   writing-mode: vertical-rl;
+  text-orientation: upright;
   font-size: 8.5px;
   line-height: 1.52;
   letter-spacing: 0.02em;
@@ -620,6 +623,7 @@
 .baiten-mini-sports__copy {
   margin: 0;
   writing-mode: vertical-rl;
+  text-orientation: upright;
   font-family: var(--baiten-serif);
   font-size: 8px;
   line-height: 1.4;

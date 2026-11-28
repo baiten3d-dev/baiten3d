@@ -18,8 +18,8 @@
 
 | 画面・状態 | 設計ポイント | 画像 |
 | --- | --- | --- |
-| 手前・大きめ虫眼鏡（ルーペ） | レンズを手前（画面高約 48%）に置き、8 行分の縦書き本文を一度に拡大して流し読み | [画面案](mockups/magnifier-closeup-large.jpg) / [実画面](comparisons/magnifier-closeup-large-live.webp) |
-| 記事フォーカス拡大（180%） | 記事クリック（または SEO 直流入）で 3D カメラが寄り、ブロック内縦書きスクロールで長文熟読 | [画面案](mockups/article-focus-zoom-large.jpg) / [実画面](comparisons/article-focus-zoom-large-live.webp) / [スマホ実画面](comparisons/article-focus-zoom-mobile-live.webp) |
+| 大型光学虫眼鏡（ルーペ） | 2〜3回り大型の広視野レンズ（最大 680px）で本文を 12.5〜16px の自然な読みやすさへ拡大し、紙面を滑らせて流し読み | [画面案](mockups/magnifier-closeup-large.jpg) / [実画面](comparisons/magnifier-closeup-large-live.webp) |
+| 同レイアウト記事拡大（インプレイスカメラ） | 別レイアウトへ切り替えず実紙面DOMへそのままカメラが寄り、ドラッグパン・倍率調整（130–260%）・図版ライトボックスで熟読 | [画面案](mockups/article-focus-zoom-large.jpg) / [実画面](comparisons/article-focus-zoom-large-live.webp) / [スマホ実画面](comparisons/article-focus-zoom-mobile-live.webp) |
 | 右開き 3D 紙面めくり | 単一読書モードのまま、左面（二面）が左端から滑らかな C カーブを描いて右へめくれる | [画面案](mockups/morning-table-pageturn-large.jpg) / [実画面](comparisons/morning-table-pageturn-large-live.webp) |
 | バックナンバー・号切替（PC） | 新聞索引カード調の右ドロワーで `すべて / 通常号 / 特集号 / 号外` を即持ち替え | [画面案](mockups/backnumber-drawer-large.jpg) / [実画面](comparisons/backnumber-drawer-large-live.webp) |
 | バックナンバー・号切替（スマホ） | 親指で操作しやすい新聞紙ボトムシートから号外・特集号・過去号を切替 | [画面案](mockups/backnumber-sheet-mobile.jpg) / [実画面](comparisons/backnumber-sheet-mobile-live.webp) |

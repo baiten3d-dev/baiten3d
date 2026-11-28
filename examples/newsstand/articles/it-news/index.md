@@ -16,18 +16,26 @@ sheets:
         role: lead
         span: [2, 2]
         imageSpan: 2
+        tiers: 3
       - file: 02-column-denno.md
         role: column-box
+      - file: 06-vertical-css-notes.md
+        role: standard
   - page: 2
     template: standard-grid
+    columns: 2
     blocks:
       - file: 03-light-3d-cwv.md
         role: feature
         span: [2, 1]
+        headlineOrientation: horizontal
+        tiers: 2
       - file: 04-seo-vertical-grid.md
         role: standard
+        span: [1, 1]
       - file: 05-webgpu-a11y.md
         role: standard
+        span: [1, 1]
 editions:
   - id: extra-v1-launch
     kind: extra

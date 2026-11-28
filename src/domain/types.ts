@@ -16,6 +16,8 @@ export type ReadingScene = "morning-table" | "cafe-table" | "night-desk";
 
 export type BlockRole = "lead" | "feature" | "standard" | "column-box";
 
+export type HeadlineOrientation = "vertical" | "horizontal";
+
 export type FigureKind = "image" | "code" | "table" | "mermaid";
 
 export interface ArticleHeading {
@@ -39,11 +41,14 @@ export interface BlockSpec {
   readonly role?: BlockRole;
   readonly span?: readonly [columns: number, rows: number];
   readonly imageSpan?: number;
+  readonly headlineOrientation?: HeadlineOrientation;
+  readonly tiers?: number;
 }
 
 export interface SheetSpec {
   readonly page: number;
   readonly template?: string;
+  readonly columns?: number;
   readonly blocks: readonly BlockSpec[];
 }
 
@@ -102,11 +107,14 @@ export interface PlacedBlock {
   readonly colSpan: number;
   readonly rowSpan: number;
   readonly imageSpan: number;
+  readonly headlineOrientation?: HeadlineOrientation;
+  readonly tiers?: number;
 }
 
 export interface ComposedSheet {
   readonly page: number;
   readonly template: string;
+  readonly columns?: number;
   readonly blocks: readonly PlacedBlock[];
 }
 

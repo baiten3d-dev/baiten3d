@@ -16,16 +16,22 @@ sheets:
         role: lead
         span: [2, 2]
         imageSpan: 2
+        tiers: 2
       - file: 02-column-yuhi.md
         role: column-box
   - page: 2
-    template: standard-grid
+    template: photo-feature
+    columns: 2
     blocks:
       - file: 03-weekend-books.md
         role: feature
         span: [2, 1]
+        imageSpan: 2
+        tiers: 1
       - file: 04-handwritten-notes.md
         role: standard
+        span: [1, 1]
       - file: 05-bookshop-gatherings.md
         role: standard
+        span: [1, 1]
 ---

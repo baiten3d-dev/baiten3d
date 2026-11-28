@@ -9,6 +9,7 @@ import {
   Store,
 } from "lucide-react";
 import {
+  type CSSProperties,
   type JSX,
   type KeyboardEvent,
   type MouseEvent,
@@ -16,12 +17,14 @@ import {
   type TouchEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type {
   Article,
+  ArticleFigure,
   ComposedEdition,
   ComposedPublication,
   ComposedSheet,
@@ -29,8 +32,8 @@ import type {
   ReadingScene,
 } from "../../domain/types";
 import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.webp";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
 import spreadPlateUrl from "../../site/art/spread-newsprint-blank.webp";
-import { ArticleFocusView } from "./ArticleFocusView";
 import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
 import { NewspaperTurn3D } from "./NewspaperTurn3D";
@@ -38,7 +41,31 @@ import { OpticalLoupe } from "./OpticalLoupe";
 import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
 import { READING_SCENES } from "./scenes";
 
-const ZOOM_STEPS = [130, 150, 180, 210] as const;
+const ZOOM_STEPS = [130, 150, 180, 210, 260] as const;
+const DESKTOP_LOGICAL_W = 1660;
+const DESKTOP_LOGICAL_H = 1040;
+const MOBILE_LOGICAL_W = 760;
+const MOBILE_LOGICAL_H = 1060;
+const LOGICAL_BODY_PX = 9.5;
+
+interface LogicalRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface ParagraphUnit {
+  readonly key: string;
+  readonly kind: "heading" | "paragraph";
+  readonly id?: string;
+  readonly text: string;
+}
+
+interface TierGroup {
+  readonly key: string;
+  readonly units: readonly ParagraphUnit[];
+}
 
 export interface NewspaperViewerProps {
   readonly publication: ComposedPublication;
@@ -60,10 +87,12 @@ export interface NewspaperViewerProps {
 /**
  * Baiten3D の完全縦書き・右開き 3D 新聞ビューア。
  *
- * 実写古紙プレート（見開き・モバイル四つ折り）の上に、
- * 3 背景シーン（朝の食卓・喫茶店・夜のデスク）× 4 新聞社テーマ
- * （IT/一般紙・スポーツ紙・経済紙・カルチャー紙）の縦書き活字を
- * multiply ブレンドで組み込み、本物の新聞紙の質感と密度を実現する。
+ * - 固定論理紙面キャンバス（PC見開き 1660×1040 / スマホ単面 760×1060）を画面へ自動フィットし、
+ *   どの画面サイズでも潰れない本物の新聞密度（1段14〜19文字・縦書き英数字正立）を維持する。
+ * - 大型光学ルーペは 12.5〜16px の自然な本文サイズで広視野を拡大し、紙面を滑らせて読める。
+ * - 記事クリック時の拡大は別レイアウトへ切り替えず、実紙面DOMへそのままカメラが寄る
+ *   インプレイス拡大（ドラッグパン・ホイールパン・倍率調整・図版ライトボックス）で連続性を保つ。
+ * - テーマ別のハードコード図表を持たず、`index.md` の段組み・画像スパンと Markdown 実データを組版する。
  */
 export function NewspaperViewer({
   publication,
@@ -81,9 +110,31 @@ export function NewspaperViewer({
   onSelectEdition,
   onSelectArticle,
 }: NewspaperViewerProps): JSX.Element {
+  const findEditionAndSpreadForSlug = useCallback(
+    (slug: string | null): { editionId?: string; spread: number } => {
+      if (!slug) return { spread: 0 };
+      for (const edition of publication.editions) {
+        const sheetIdx = edition.sheets.findIndex((sheet) =>
+          sheet.blocks.some((block) => block.article.slug === slug)
+        );
+        if (sheetIdx >= 0) {
+          return { editionId: edition.id, spread: Math.floor(sheetIdx / 2) };
+        }
+      }
+      return { spread: 0 };
+    },
+    [publication.editions]
+  );
+
   const [selectedEditionId, setSelectedEditionId] = useState<
     string | undefined
-  >(initialEditionId);
+  >(() => {
+    if (initialEditionId) return initialEditionId;
+    if (initialArticleSlug) {
+      return findEditionAndSpreadForSlug(initialArticleSlug).editionId;
+    }
+    return undefined;
+  });
 
   const activeEdition: ComposedEdition | null = useMemo(() => {
     const targetId = selectedEditionId ?? initialEditionId;
@@ -95,7 +146,22 @@ export function NewspaperViewer({
   }, [publication, selectedEditionId, initialEditionId]);
 
   const sheets = activeEdition?.sheets ?? publication.sheets;
-  const [spreadIndex, setSpreadIndex] = useState(0);
+
+  // 初期記事がある場合はその記事を含む見開きを最初に開く
+  const findSpreadIndexForSlug = useCallback(
+    (slug: string | null): number => {
+      if (!slug) return 0;
+      const sheetIdx = sheets.findIndex((sheet) =>
+        sheet.blocks.some((block) => block.article.slug === slug)
+      );
+      return sheetIdx >= 0 ? Math.floor(sheetIdx / 2) : 0;
+    },
+    [sheets]
+  );
+
+  const [spreadIndex, setSpreadIndex] = useState(
+    () => findEditionAndSpreadForSlug(initialArticleSlug ?? null).spread
+  );
   const [focusedSlug, setFocusedSlug] = useState<string | null>(
     initialArticleSlug ?? null
   );
@@ -110,7 +176,46 @@ export function NewspaperViewer({
     readonly targetSpread: number;
   } | null>(null);
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
+
+  // ステージ実寸・モバイル判定
+  const stageRef = useRef<HTMLElement | null>(null);
+  const broadsheetRef = useRef<HTMLDivElement | null>(null);
+  const [stageBox, setStageBox] = useState({ width: 1440, height: 860 });
+  const [loupeLogical, setLoupeLogical] = useState({ lx: 1120, ly: 420 });
+  const [focusRect, setFocusRect] = useState<LogicalRect | null>(null);
+  const [panOffset, setPanOffset] = useState({ dx: 0, dy: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseDx: number;
+    baseDy: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressNextClickRef = useRef(false);
   const touchStartXRef = useRef<number | null>(null);
+
+  const isMobile = stageBox.width < 768;
+  const logicalW = isMobile ? MOBILE_LOGICAL_W : DESKTOP_LOGICAL_W;
+  const logicalH = isMobile ? MOBILE_LOGICAL_H : DESKTOP_LOGICAL_H;
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageBox({ width: rect.width, height: rect.height });
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const resolvedPreviewTurn = useMemo(() => {
     if (previewTurnProgress !== undefined) return previewTurnProgress;
@@ -125,28 +230,6 @@ export function NewspaperViewer({
     }
     return undefined;
   }, [previewTurnProgress]);
-
-  // 虫眼鏡レンズの位置（見開き内の正規化座標）と実寸計測
-  const broadsheetRef = useRef<HTMLDivElement | null>(null);
-  const [stageBox, setStageBox] = useState({ width: 1580, height: 860 });
-  const [loupeRatio, setLoupeRatio] = useState({ rx: 0.37, ry: 0.45 });
-
-  useEffect(() => {
-    if (focusedSlug) return;
-    const el = broadsheetRef.current;
-    if (!el) return;
-    const measure = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setStageBox({ width: rect.width, height: rect.height });
-      }
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [focusedSlug]);
 
   // Escape キーで段階的に閉じる（目次 → ライトボックス → 記事拡大 → 虫眼鏡）
   useEffect(() => {
@@ -220,6 +303,34 @@ export function NewspaperViewer({
       ? (editionArticles[focusedArticleIndex]?.page ?? 1)
       : 1;
 
+  // フォーカス対象ブロックの論理座標を実DOMから計測（CSS transform の影響を受けない offset 走査）
+  useLayoutEffect(() => {
+    if (!focusedSlug || safeSpreadIndex < 0) {
+      setFocusRect(null);
+      setPanOffset({ dx: 0, dy: 0 });
+      return;
+    }
+    const root = broadsheetRef.current;
+    if (!root) return;
+    const selector = `[data-article-slug="${escapeAttrValue(focusedSlug)}"]`;
+    const target = root.querySelector(selector) as HTMLElement | null;
+    if (!target) {
+      setFocusRect({
+        x: logicalW * 0.45,
+        y: 40,
+        width: logicalW * 0.5,
+        height: logicalH * 0.85,
+      });
+      setPanOffset({ dx: 0, dy: 0 });
+      return;
+    }
+    const rect = measureLogicalOffsetRect(target, root);
+    if (rect.width > 0 && rect.height > 0) {
+      setFocusRect(rect);
+    }
+    setPanOffset({ dx: 0, dy: 0 });
+  }, [focusedSlug, safeSpreadIndex, logicalW, logicalH]);
+
   const sceneKey = sceneOverride ?? publication.config.scene;
   const scenePreset = READING_SCENES[sceneKey];
 
@@ -278,18 +389,34 @@ export function NewspaperViewer({
     triggerTurn,
   ]);
 
+  // フォーカス拡大時のホイール2Dパン
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl || !focusedSlug) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      setPanOffset((prev) => ({
+        dx: prev.dx - event.deltaX,
+        dy: prev.dy - event.deltaY,
+      }));
+    };
+    stageEl.addEventListener("wheel", onWheel, { passive: false });
+    return () => stageEl.removeEventListener("wheel", onWheel);
+  }, [focusedSlug]);
+
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (focusedSlug) return;
     touchStartXRef.current = event.touches[0]?.clientX ?? null;
   };
 
   const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    if (focusedSlug) return;
     const startX = touchStartXRef.current;
     const endX = event.changedTouches[0]?.clientX ?? null;
     touchStartXRef.current = null;
     if (startX === null || endX === null) return;
     const dx = endX - startX;
     if (Math.abs(dx) < 48) return;
-    // 右開き：左→右へスワイプで次の面へめくる、右→左へスワイプで前の面へ戻す
     if (dx > 0) {
       triggerTurn("next");
     } else {
@@ -303,26 +430,179 @@ export function NewspaperViewer({
 
   const zoomPercent = ZOOM_STEPS[zoomStepIdx] ?? 180;
 
-  const handleOpenArticle = (slug: string) => {
-    setMagnifierOn(false);
-    setTocOpen(false);
-    setFocusedSlug(slug);
-    onSelectArticle?.(slug);
+  // カメラフィット＆フォーカスズーム幾何計算
+  const padX = isMobile ? 12 : 28;
+  const padY = isMobile ? 8 : 14;
+  const fitScale = Math.max(
+    0.25,
+    Math.min(
+      (stageBox.width - padX) / logicalW,
+      (stageBox.height - padY) / logicalH
+    )
+  );
+  const overviewX = (stageBox.width - logicalW * fitScale) / 2;
+  const overviewY = (stageBox.height - logicalH * fitScale) / 2;
+
+  // インプレイス拡大倍率：画面サイズによらず本文が十分読みやすい倍率を確保
+  const focusScale = isMobile
+    ? Math.max(fitScale * (zoomPercent / 100), 1.32 * (zoomPercent / 180))
+    : Math.max(fitScale * (zoomPercent / 100), 1.48 * (zoomPercent / 180));
+
+  const camera = useMemo(() => {
+    if (!focusedSlug || !focusRect) {
+      return {
+        scale: fitScale,
+        x: overviewX,
+        y: overviewY,
+      };
+    }
+
+    const scaledW = focusRect.width * focusScale;
+    const scaledH = focusRect.height * focusScale;
+    const marginX = isMobile ? 16 : 44;
+    const marginY = isMobile ? 16 : 26;
+
+    // 縦書き記事は右上から読み始めるため、画面より大きいブロックは右上基準で収める
+    const baseTx =
+      scaledW <= stageBox.width - marginX * 2
+        ? stageBox.width / 2 - (focusRect.x + focusRect.width / 2) * focusScale
+        : stageBox.width -
+          marginX -
+          (focusRect.x + focusRect.width) * focusScale;
+
+    const baseTy =
+      scaledH <= stageBox.height - marginY * 2
+        ? stageBox.height / 2 -
+          (focusRect.y + focusRect.height / 2) * focusScale
+        : marginY - focusRect.y * focusScale;
+
+    const rawX = baseTx + panOffset.dx;
+    const rawY = baseTy + panOffset.dy;
+
+    // 紙面が画面外へ完全に逃げないよう安全域でクランプ
+    const minX = stageBox.width - logicalW * focusScale - 64;
+    const maxX = 64;
+    const minY = stageBox.height - logicalH * focusScale - 64;
+    const maxY = 64;
+
+    return {
+      scale: focusScale,
+      x: Math.max(minX, Math.min(maxX, rawX)),
+      y: Math.max(minY, Math.min(maxY, rawY)),
+    };
+  }, [
+    focusedSlug,
+    focusRect,
+    fitScale,
+    overviewX,
+    overviewY,
+    focusScale,
+    stageBox.width,
+    stageBox.height,
+    isMobile,
+    panOffset.dx,
+    panOffset.dy,
+    logicalW,
+    logicalH,
+  ]);
+
+  // 大型ルーペの直径（2〜3回り大きい広視野レンズ）＆ 12.5〜16px 相当の最適本文倍率
+  const loupeDiameter = Math.round(
+    Math.max(440, Math.min(stageBox.height * 0.8, stageBox.width * 0.44, 680))
+  );
+  const targetLoupeBodyPx = Math.max(
+    12.5,
+    Math.min(16, 11.5 + (stageBox.width - 1024) * 0.005)
+  );
+  const loupeMagnifiedScale = targetLoupeBodyPx / LOGICAL_BODY_PX;
+
+  const loupeScreenX = overviewX + loupeLogical.lx * fitScale;
+  const loupeScreenY = overviewY + loupeLogical.ly * fitScale;
+
+  const handleOpenArticle = useCallback(
+    (slug: string) => {
+      if (suppressNextClickRef.current) {
+        suppressNextClickRef.current = false;
+        return;
+      }
+      const inCurrent = sheets.some((sheet) =>
+        sheet.blocks.some((block) => block.article.slug === slug)
+      );
+      if (inCurrent) {
+        setSpreadIndex(findSpreadIndexForSlug(slug));
+      } else {
+        const located = findEditionAndSpreadForSlug(slug);
+        if (located.editionId) {
+          setSelectedEditionId(located.editionId);
+        }
+        setSpreadIndex(located.spread);
+      }
+      setMagnifierOn(false);
+      setTocOpen(false);
+      setFocusedSlug(slug);
+      onSelectArticle?.(slug);
+    },
+    [
+      sheets,
+      findSpreadIndexForSlug,
+      findEditionAndSpreadForSlug,
+      onSelectArticle,
+    ]
+  );
+
+  const handleStagePointerMove = (event: PointerEvent<HTMLElement>) => {
+    if (magnifierOn && !focusedSlug && stageRef.current) {
+      const rect = stageRef.current.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const lx = Math.max(0, Math.min(logicalW, (sx - overviewX) / fitScale));
+      const ly = Math.max(0, Math.min(logicalH, (sy - overviewY) / fitScale));
+      setLoupeLogical({ lx, ly });
+      return;
+    }
+
+    const drag = dragStateRef.current;
+    if (drag && drag.pointerId === event.pointerId && focusedSlug) {
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (Math.hypot(dx, dy) > 6) {
+        drag.moved = true;
+      }
+      if (drag.moved) {
+        setPanOffset({
+          dx: drag.baseDx + dx,
+          dy: drag.baseDy + dy,
+        });
+      }
+    }
   };
 
-  const handleBroadsheetPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!magnifierOn || !broadsheetRef.current) return;
-    const rect = broadsheetRef.current.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const rx = Math.max(
-      0.12,
-      Math.min(0.88, (event.clientX - rect.left) / rect.width)
-    );
-    const ry = Math.max(
-      0.16,
-      Math.min(0.84, (event.clientY - rect.top) / rect.height)
-    );
-    setLoupeRatio({ rx, ry });
+  const handleStagePointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (!focusedSlug || event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, a, .baiten-toc-popover")) return;
+    dragStateRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseDx: panOffset.dx,
+      baseDy: panOffset.dy,
+      moved: false,
+    };
+    setIsDragging(true);
+  };
+
+  const handleStagePointerUp = (event: PointerEvent<HTMLElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.moved) {
+      suppressNextClickRef.current = true;
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 60);
+    }
+    dragStateRef.current = null;
+    setIsDragging(false);
   };
 
   const handleLoupeActivate = (clientX: number, clientY: number) => {
@@ -333,6 +613,19 @@ export function NewspaperViewer({
     ) {
       const elements = document.elementsFromPoint(clientX, clientY);
       for (const el of elements) {
+        const fig = (el as HTMLElement).closest?.(
+          ".baiten-figure"
+        ) as HTMLElement | null;
+        if (fig) {
+          const blockEl = fig.closest("[data-article-slug]");
+          const slug = blockEl?.getAttribute("data-article-slug") ?? null;
+          const found = findBlockBySlug(sheets, publication.allArticles, slug);
+          openFigureFromElement(
+            fig,
+            found?.article.title ?? publication.config.title
+          );
+          return;
+        }
         const hit = (el as HTMLElement).closest?.("[data-article-slug]");
         const slug = hit?.getAttribute("data-article-slug");
         if (slug) {
@@ -342,8 +635,8 @@ export function NewspaperViewer({
       }
     }
     const fallbackSlug =
-      leftSheet?.blocks[0]?.article.slug ??
       rightSheet?.blocks[0]?.article.slug ??
+      leftSheet?.blocks[0]?.article.slug ??
       publication.allArticles[0]?.slug;
     if (fallbackSlug) {
       handleOpenArticle(fallbackSlug);
@@ -379,6 +672,7 @@ export function NewspaperViewer({
     event: MouseEvent<HTMLElement>,
     articleTitle: string
   ) => {
+    if (suppressNextClickRef.current) return;
     const target = event.target as HTMLElement | null;
     const figureEl = target?.closest(".baiten-figure") as HTMLElement | null;
     if (!figureEl) return;
@@ -399,6 +693,48 @@ export function NewspaperViewer({
     openFigureFromElement(figureEl, articleTitle);
   };
 
+  // 目次ポップオーバー（フォーカス記事の見出しへジャンプ）
+  const focusedHeadings = useMemo(() => {
+    const article = focusedBlock?.article;
+    if (!article) return [];
+    if (article.headings && article.headings.length > 0) {
+      return article.headings;
+    }
+    return [];
+  }, [focusedBlock]);
+
+  const handleJumpHeading = (headingId: string) => {
+    const root = broadsheetRef.current;
+    if (root && focusedSlug) {
+      const headingEl = root.querySelector(
+        `[data-article-slug="${escapeAttrValue(focusedSlug)}"] [data-heading-id="${escapeAttrValue(headingId)}"]`
+      ) as HTMLElement | null;
+      if (headingEl && focusRect) {
+        const hRect = measureLogicalOffsetRect(headingEl, root);
+        const targetDx =
+          (focusRect.x + focusRect.width / 2 - (hRect.x + hRect.width / 2)) *
+          focusScale;
+        const targetDy = (focusRect.y + 80 - hRect.y) * focusScale;
+        setPanOffset({ dx: targetDx, dy: targetDy });
+      }
+    }
+    setTocOpen(false);
+  };
+
+  const spreadContent = (
+    <BroadsheetSpreadContent
+      activeEdition={activeEdition}
+      assetBase={assetBase}
+      focusedSlug={focusedSlug}
+      leftSheet={leftSheet}
+      onFigureClick={handleFigureClick}
+      onFigureKeyDown={handleFigureKeyDown}
+      onSelectArticle={handleOpenArticle}
+      publication={publication}
+      rightSheet={rightSheet}
+    />
+  );
+
   return (
     <section
       aria-label={publication.config.title}
@@ -418,7 +754,7 @@ export function NewspaperViewer({
         style={{ background: scenePreset.scrimGradient }}
       />
 
-      {/* 単一読書モードのクリーンなトップバー（「眺める」トグルなし） */}
+      {/* 単一読書モードのクリーンなトップバー */}
       <header className="baiten-reader-topbar" dir="ltr">
         <div className="baiten-reader-topbar__left">
           {focusedBlock ? (
@@ -587,45 +923,44 @@ export function NewspaperViewer({
         </div>
       </header>
 
-      <main className="baiten-stage">
-        {focusedBlock ? (
-          <ArticleFocusView
-            article={focusedBlock.article}
-            assetBase={assetBase}
-            edition={activeEdition}
-            entryZoomAnimation={entryZoomAnimation}
-            neighborArticle={
-              nextArticleEntry?.article ?? prevArticleEntry?.article ?? null
-            }
-            onCloseToc={() => setTocOpen(false)}
-            onFigureClick={handleFigureClick}
-            onFigureKeyDown={handleFigureKeyDown}
-            publication={publication}
-            tocOpen={tocOpen}
-            zoomPercent={zoomPercent}
-          />
-        ) : (
+      <main
+        className={`baiten-stage${focusedBlock ? " is-focused" : ""}${isDragging ? " is-dragging" : ""}`}
+        data-entry-animation={entryZoomAnimation}
+        data-mode={
+          focusedBlock
+            ? "article-focus"
+            : magnifierOn
+              ? "magnifier"
+              : "overview"
+        }
+        data-zoom={focusedBlock ? zoomPercent : 100}
+        onPointerCancel={handleStagePointerUp}
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerUp}
+        ref={stageRef}
+      >
+        {/* 単一の論理紙面カメラリグ：全体表示・虫眼鏡・記事拡大すべて同一DOMレイアウトを維持 */}
+        <div
+          className={`baiten-camera-rig${isDragging ? " is-dragging" : ""}`}
+          style={{
+            transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
+          }}
+        >
           <div
-            className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}${magnifierOn ? " is-magnifier-active" : ""}`}
-            data-mode={magnifierOn ? "magnifier" : "overview"}
-            onPointerMove={handleBroadsheetPointerMove}
+            className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}${magnifierOn ? " is-magnifier-active" : ""}${focusedBlock ? " is-article-focused" : ""}`}
             onTouchEnd={handleTouchEnd}
             onTouchStart={handleTouchStart}
             ref={broadsheetRef}
+            style={{
+              width: `${logicalW}px`,
+              height: `${logicalH}px`,
+            }}
           >
-            <BroadsheetSpreadContent
-              activeEdition={activeEdition}
-              assetBase={assetBase}
-              leftSheet={leftSheet}
-              onFigureClick={handleFigureClick}
-              onFigureKeyDown={handleFigureKeyDown}
-              onSelectArticle={handleOpenArticle}
-              publication={publication}
-              rightSheet={rightSheet}
-            />
+            {spreadContent}
 
             {/* 紙端クリックめくりゾーン（右開き：左端クリック＝次面へ、右端クリック＝前面へ） */}
-            {canGoNext && !magnifierOn ? (
+            {canGoNext && !magnifierOn && !focusedBlock ? (
               <button
                 aria-label="左端をクリックして次の面へめくる"
                 className="baiten-edge-turn baiten-edge-turn--left"
@@ -633,7 +968,7 @@ export function NewspaperViewer({
                 type="button"
               />
             ) : null}
-            {canGoPrev && !magnifierOn ? (
+            {canGoPrev && !magnifierOn && !focusedBlock ? (
               <button
                 aria-label="右端をクリックして前の面へ戻す"
                 className="baiten-edge-turn baiten-edge-turn--right"
@@ -657,37 +992,77 @@ export function NewspaperViewer({
                 staticProgress={resolvedPreviewTurn}
               />
             ) : null}
-
-            {/* 手前・大きめ光学虫眼鏡（PC専用：画面高の約50%サイズで8行分くっきり拡大） */}
-            {magnifierOn ? (
-              <OpticalLoupe
-                diameter={Math.round(
-                  Math.max(320, Math.min(510, stageBox.height * 0.56))
-                )}
-                onActivate={handleLoupeActivate}
-                stageHeight={stageBox.height}
-                stageWidth={stageBox.width}
-                x={loupeRatio.rx * stageBox.width}
-                y={loupeRatio.ry * stageBox.height}
-                zoom={2.15}
-              >
-                <BroadsheetSpreadContent
-                  activeEdition={activeEdition}
-                  assetBase={assetBase}
-                  leftSheet={leftSheet}
-                  onFigureClick={handleFigureClick}
-                  onFigureKeyDown={handleFigureKeyDown}
-                  onSelectArticle={handleOpenArticle}
-                  publication={publication}
-                  rightSheet={rightSheet}
-                />
-              </OpticalLoupe>
-            ) : null}
           </div>
-        )}
+        </div>
+
+        {/* 大型光学虫眼鏡（2〜3回り大型の広視野レンズ × 12.5〜16px の自然な本文サイズ） */}
+        {magnifierOn && !focusedBlock && !isMobile ? (
+          <OpticalLoupe
+            diameter={loupeDiameter}
+            logicalHeight={logicalH}
+            logicalWidth={logicalW}
+            logicalX={loupeLogical.lx}
+            logicalY={loupeLogical.ly}
+            magnifiedScale={loupeMagnifiedScale}
+            onActivate={handleLoupeActivate}
+            screenX={loupeScreenX}
+            screenY={loupeScreenY}
+          >
+            <div
+              className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}`}
+              style={{
+                width: `${logicalW}px`,
+                height: `${logicalH}px`,
+              }}
+            >
+              {spreadContent}
+            </div>
+          </OpticalLoupe>
+        ) : null}
+
+        {/* 目次ジャンプポップオーバー */}
+        {focusedBlock && tocOpen ? (
+          <nav
+            aria-label="記事の目次"
+            className="baiten-toc-popover"
+            dir="ltr"
+            style={{ backgroundImage: `url(${newsprintTileUrl})` }}
+          >
+            <div className="baiten-toc-popover__head">
+              <span>この記事の目次</span>
+              <button
+                aria-label="目次を閉じる"
+                className="baiten-toc-popover__close"
+                onClick={() => setTocOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+            {focusedHeadings.length === 0 ? (
+              <p className="baiten-toc-popover__empty">見出しはありません</p>
+            ) : (
+              <ol className="baiten-toc-popover__list">
+                {focusedHeadings.map((h) => (
+                  <li
+                    className={`baiten-toc-popover__item is-lv-${h.level}`}
+                    key={h.id}
+                  >
+                    <button
+                      onClick={() => handleJumpHeading(h.id)}
+                      type="button"
+                    >
+                      {h.text}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </nav>
+        ) : null}
       </main>
 
-      {/* ボトムナビゲーション（記事フォーカス時は記事移動、全体/虫眼鏡時は右開き面送り） */}
+      {/* ボトムナビゲーション */}
       <footer className="baiten-reader-bottombar" dir="ltr">
         {focusedBlock ? (
           <div className="baiten-bottom-pill baiten-bottom-pill--focus">
@@ -709,7 +1084,8 @@ export function NewspaperViewer({
             <span className="baiten-bottom-pill__label">
               <strong>{focusedBlock.article.title}</strong>
               <span>
-                （{focusedPageNum === 1 ? "一面" : `${focusedPageNum}面`}）
+                （{focusedPageNum === 1 ? "一面" : `${focusedPageNum}面`}
+                ・ドラッグで移動）
               </span>
             </span>
             <span className="baiten-bottom-pill__sep" aria-hidden="true">
@@ -749,7 +1125,7 @@ export function NewspaperViewer({
               </span>
               {magnifierOn ? (
                 <span className="baiten-bottom-pill__hint">
-                  ・クリックで記事拡大
+                  ・動かして読む／クリックで固定拡大
                 </span>
               ) : canGoNext && !turning && resolvedPreviewTurn === undefined ? (
                 <span className="baiten-bottom-pill__hint">← 次の面へ</span>
@@ -821,6 +1197,7 @@ function BroadsheetSpreadContent({
   activeEdition,
   leftSheet,
   rightSheet,
+  focusedSlug,
   assetBase,
   onSelectArticle,
   onFigureClick,
@@ -830,6 +1207,7 @@ function BroadsheetSpreadContent({
   readonly activeEdition: ComposedEdition | null;
   readonly leftSheet: ComposedSheet | null;
   readonly rightSheet: ComposedSheet | null;
+  readonly focusedSlug: string | null;
   readonly assetBase: string;
   readonly onSelectArticle: (slug: string) => void;
   readonly onFigureClick: (
@@ -859,6 +1237,7 @@ function BroadsheetSpreadContent({
             <SheetCanvas
               assetBase={assetBase}
               edition={activeEdition}
+              focusedSlug={focusedSlug}
               onFigureClick={onFigureClick}
               onFigureKeyDown={onFigureKeyDown}
               onSelectArticle={onSelectArticle}
@@ -880,6 +1259,7 @@ function BroadsheetSpreadContent({
             <SheetCanvas
               assetBase={assetBase}
               edition={activeEdition}
+              focusedSlug={focusedSlug}
               onFigureClick={onFigureClick}
               onFigureKeyDown={onFigureKeyDown}
               onSelectArticle={onSelectArticle}
@@ -899,6 +1279,7 @@ interface SheetCanvasProps {
   readonly edition: ComposedEdition | null;
   readonly sheet: ComposedSheet;
   readonly side: "right" | "left";
+  readonly focusedSlug: string | null;
   readonly assetBase: string;
   readonly onSelectArticle: (slug: string) => void;
   readonly onFigureClick: (
@@ -916,13 +1297,17 @@ function SheetCanvas({
   edition,
   sheet,
   side,
+  focusedSlug,
   assetBase,
   onSelectArticle,
   onFigureClick,
   onFigureKeyDown,
 }: SheetCanvasProps): JSX.Element {
   const { config } = publication;
-  const isFrontPage = sheet.page === 1;
+  const isFrontPage =
+    sheet.page === 1 &&
+    sheet.template !== "standard-grid" &&
+    sheet.template !== "multi-column";
   const isSports = config.theme === "sports";
   const leadBlock =
     sheet.blocks.find((b) => b.role === "lead") ?? sheet.blocks[0];
@@ -932,20 +1317,38 @@ function SheetCanvas({
   );
 
   if (isFrontPage && leadBlock) {
-    const joinedLead = joinCleanBody(
-      leadBlock.article.summary,
-      leadBlock.article.body
+    const units = extractArticleUnits(leadBlock.article);
+    const hasTopIntro =
+      !isSports &&
+      config.theme !== "culture" &&
+      leadBlock.imageSpan < 3 &&
+      units.length >= 2;
+    const tierCount = leadBlock.tiers ?? (hasTopIntro ? 3 : 2);
+    const splitTiers = splitUnitsIntoTiers(
+      units,
+      tierCount,
+      leadBlock.article.slug
     );
-    const tierTop = joinedLead.slice(0, 210);
-    const tierMid = joinedLead.slice(120, 420) || joinedLead;
-    const tierBottom = joinedLead.slice(300, 680) || joinedLead.slice(80);
+    const topUnits = hasTopIntro ? (splitTiers[0]?.units ?? []) : [];
+    const lowerTiers = hasTopIntro ? splitTiers.slice(1) : splitTiers;
+    const inlineFigures = selectSheetFigures(leadBlock.article, 1);
+    const isFocused = focusedSlug === leadBlock.article.slug;
+    const isDimmed = Boolean(focusedSlug && !isFocused);
+    const colBoxFocused = columnBox
+      ? focusedSlug === columnBox.article.slug
+      : false;
+    const colBoxDimmed = Boolean(focusedSlug && !colBoxFocused);
 
     return (
       <div
         className={`baiten-sheet baiten-sheet--front baiten-sheet--${config.theme}`}
+        data-template={sheet.template}
       >
         <div className="baiten-sheet__running-top" dir="ltr">
           <span className="baiten-sheet__running-title">{config.title}</span>
+          <span className="baiten-sheet__running-cat">
+            {`${formatJapaneseDate(edition?.publishedAt ?? leadBlock.article.publishedAt)}　${edition?.label ?? "最新号"}`}
+          </span>
           <span className="baiten-sheet__folio">{sheet.page}</span>
         </div>
 
@@ -960,7 +1363,13 @@ function SheetCanvas({
                   {config.title}
                 </span>
                 {!isSports ? (
-                  <span className="baiten-masthead-box__page">一面</span>
+                  <span className="baiten-masthead-box__page">
+                    {edition?.kind === "extra"
+                      ? "号外"
+                      : edition?.kind === "special"
+                        ? "特集"
+                        : "一面"}
+                  </span>
                 ) : null}
               </div>
               <div className="baiten-date-strip">
@@ -975,10 +1384,12 @@ function SheetCanvas({
 
             {columnBox ? (
               <article
-                className="baiten-column-box"
+                className={`baiten-column-box${colBoxFocused ? " is-focused-block" : ""}${colBoxDimmed ? " is-dimmed-block" : ""}`}
                 data-article-slug={columnBox.article.slug}
+                data-role={columnBox.role}
               >
                 <button
+                  aria-label={columnBox.article.title}
                   className="baiten-column-box__btn"
                   onClick={() => onSelectArticle(columnBox.article.slug)}
                   type="button"
@@ -986,27 +1397,28 @@ function SheetCanvas({
                   <h3 className="baiten-column-box__title">
                     {columnBox.article.title}
                   </h3>
-                  <p className="baiten-column-box__body">
-                    {joinCleanBody(
-                      columnBox.article.summary,
-                      columnBox.article.body
-                    )}
-                  </p>
+                  <div className="baiten-column-box__body">
+                    {extractArticleUnits(columnBox.article).map((unit) => (
+                      <p key={unit.key}>{unit.text}</p>
+                    ))}
+                  </div>
                 </button>
               </article>
             ) : null}
           </div>
 
-          {/* 中央〜左側：トップ大見出し＋写真／チャート＋高密度多段縦書き本文 */}
+          {/* 中央〜左側：トップ大見出し＋実記事写真／図表＋高密度多段縦書き本文 */}
           <article
-            className={`baiten-lead-story baiten-lead-story--${config.theme}`}
+            className={`baiten-lead-story baiten-lead-story--${config.theme} baiten-lead-story--img-${Math.min(3, Math.max(0, leadBlock.imageSpan))}${leadBlock.headlineOrientation === "horizontal" ? " is-horizontal-head" : ""}${isFocused ? " is-focused-block" : ""}${isDimmed ? " is-dimmed-block" : ""}`}
             data-article-slug={leadBlock.article.slug}
             data-col-span={leadBlock.colSpan}
+            data-image-span={leadBlock.imageSpan}
             data-role={leadBlock.role}
             data-row-span={leadBlock.rowSpan}
           >
             <div className="baiten-lead-story__headlines">
               <button
+                aria-label={leadBlock.article.title}
                 className="baiten-lead-story__trigger"
                 onClick={() => onSelectArticle(leadBlock.article.slug)}
                 type="button"
@@ -1028,120 +1440,19 @@ function SheetCanvas({
             </div>
 
             <div className="baiten-lead-story__content">
-              {/* 上部段組（一般・経済紙は写真の上にも記事導入を流して本物の新聞密度を再現） */}
-              {!isSports && config.theme !== "culture" ? (
+              {topUnits.length > 0 ? (
                 <button
                   className="baiten-lead-top-tier"
                   onClick={() => onSelectArticle(leadBlock.article.slug)}
                   type="button"
                 >
-                  <p>{tierTop}</p>
+                  <TierContent units={topUnits} />
                 </button>
               ) : null}
 
-              {config.theme === "economic" ? (
+              {leadBlock.article.heroImage ? (
                 <figure
-                  className="baiten-figure baiten-figure--image baiten-lead-chart-box"
-                  data-figure-kind="image"
-                >
-                  <svg
-                    aria-hidden="true"
-                    className="baiten-econ-chart-svg"
-                    viewBox="0 0 320 156"
-                  >
-                    <line
-                      x1="34"
-                      y1="128"
-                      x2="304"
-                      y2="128"
-                      stroke="#222"
-                      strokeWidth="1.2"
-                    />
-                    <line
-                      x1="34"
-                      y1="16"
-                      x2="34"
-                      y2="128"
-                      stroke="#222"
-                      strokeWidth="1.2"
-                    />
-                    <line
-                      x1="34"
-                      y1="98"
-                      x2="304"
-                      y2="98"
-                      stroke="#8f897e"
-                      strokeDasharray="3 3"
-                      strokeWidth="0.7"
-                    />
-                    <line
-                      x1="34"
-                      y1="68"
-                      x2="304"
-                      y2="68"
-                      stroke="#8f897e"
-                      strokeDasharray="3 3"
-                      strokeWidth="0.7"
-                    />
-                    <line
-                      x1="34"
-                      y1="38"
-                      x2="304"
-                      y2="38"
-                      stroke="#8f897e"
-                      strokeDasharray="3 3"
-                      strokeWidth="0.7"
-                    />
-                    <polyline
-                      fill="none"
-                      points="46,112 92,98 138,94 184,74 230,52 290,22"
-                      stroke="#1f4632"
-                      strokeWidth="2.6"
-                    />
-                    <polyline
-                      fill="none"
-                      points="46,120 92,108 138,105 184,88 230,74 290,48"
-                      stroke="#55514a"
-                      strokeWidth="1.8"
-                    />
-                    <text x="10" y="131" fontSize="9" fill="#3a3834">
-                      50
-                    </text>
-                    <text x="8" y="101" fontSize="9" fill="#3a3834">
-                      100
-                    </text>
-                    <text x="8" y="71" fontSize="9" fill="#3a3834">
-                      150
-                    </text>
-                    <text x="8" y="41" fontSize="9" fill="#3a3834">
-                      200
-                    </text>
-                    <text x="42" y="144" fontSize="9" fill="#3a3834">
-                      1月
-                    </text>
-                    <text x="90" y="144" fontSize="9" fill="#3a3834">
-                      3月
-                    </text>
-                    <text x="138" y="144" fontSize="9" fill="#3a3834">
-                      5月
-                    </text>
-                    <text x="186" y="144" fontSize="9" fill="#3a3834">
-                      7月
-                    </text>
-                    <text x="234" y="144" fontSize="9" fill="#3a3834">
-                      9月
-                    </text>
-                    <text x="278" y="144" fontSize="9" fill="#3a3834">
-                      11月
-                    </text>
-                  </svg>
-                  <figcaption>
-                    主要企業の設計基盤投資指数（2026年1月〜11月推移）
-                  </figcaption>
-                </figure>
-              ) : leadBlock.article.heroImage ? (
-                <figure
-                  className="baiten-figure baiten-figure--image baiten-lead-photo"
+                  className={`baiten-figure baiten-figure--image baiten-lead-photo baiten-lead-photo--span-${Math.min(3, Math.max(1, leadBlock.imageSpan || 2))}`}
                   data-figure-kind="image"
                   onClick={(event) =>
                     onFigureClick(event, leadBlock.article.title)
@@ -1166,80 +1477,147 @@ function SheetCanvas({
                 </figure>
               ) : null}
 
-              <button
-                className="baiten-lead-tiers"
-                onClick={() => onSelectArticle(leadBlock.article.slug)}
-                title={`${leadBlock.article.title}の全文を拡大して読む`}
-                type="button"
-              >
-                <div className="baiten-vertical-tier">
-                  <p>{tierMid}</p>
-                </div>
-                {tierBottom.length > 24 ? (
-                  <div className="baiten-vertical-tier baiten-vertical-tier--lower">
-                    <p>{tierBottom}</p>
+              <div className="baiten-lead-body-area">
+                {inlineFigures.length > 0 ? (
+                  <div
+                    className="baiten-sheet-figures baiten-sheet-figures--lead"
+                    dir="ltr"
+                  >
+                    {inlineFigures.map((fig) => (
+                      <EmbeddedSheetFigure
+                        articleTitle={leadBlock.article.title}
+                        assetPrefix={`${assetBase}${config.id}/`}
+                        figure={fig}
+                        key={fig.id}
+                        onFigureClick={onFigureClick}
+                        onFigureKeyDown={onFigureKeyDown}
+                      />
+                    ))}
                   </div>
                 ) : null}
-              </button>
+
+                <button
+                  className="baiten-lead-tiers"
+                  onClick={() => onSelectArticle(leadBlock.article.slug)}
+                  title={`${leadBlock.article.title}を拡大して読む`}
+                  type="button"
+                >
+                  {lowerTiers.map((tier, tierIdx) => (
+                    <div
+                      className={`baiten-vertical-tier${tierIdx === lowerTiers.length - 1 ? " baiten-vertical-tier--lower" : ""}`}
+                      key={tier.key}
+                    >
+                      <TierContent units={tier.units} />
+                    </div>
+                  ))}
+                </button>
+              </div>
             </div>
           </article>
         </div>
 
         {otherBlocks.length > 0 ? (
           <div className="baiten-front-subrow">
-            {otherBlocks.map((block) => (
-              <article className="baiten-sub-story" key={block.article.slug}>
-                <button
-                  className="baiten-sub-story__btn"
-                  onClick={() => onSelectArticle(block.article.slug)}
-                  type="button"
+            {otherBlocks.map((block) => {
+              const subFocused = focusedSlug === block.article.slug;
+              const subDimmed = Boolean(focusedSlug && !subFocused);
+              const subUnits = extractArticleUnits(block.article);
+              return (
+                <article
+                  className={`baiten-sub-story${subFocused ? " is-focused-block" : ""}${subDimmed ? " is-dimmed-block" : ""}`}
+                  data-article-slug={block.article.slug}
+                  data-col-span={block.colSpan}
+                  data-role={block.role}
+                  data-row-span={block.rowSpan}
+                  key={block.article.slug}
                 >
-                  <h3>{block.article.title}</h3>
-                  <p>
-                    {joinCleanBody(block.article.summary, block.article.body)}
-                  </p>
-                </button>
-              </article>
-            ))}
+                  <button
+                    aria-label={block.article.title}
+                    className="baiten-sub-story__btn"
+                    onClick={() => onSelectArticle(block.article.slug)}
+                    type="button"
+                  >
+                    <h3>{block.article.title}</h3>
+                    <div className="baiten-sub-story__body">
+                      <TierContent units={subUnits} />
+                    </div>
+                  </button>
+                </article>
+              );
+            })}
           </div>
         ) : null}
       </div>
     );
   }
 
-  // 2面以降の高密度多段縦書き面（新聞社テーマ別のグラフ・スコア表・統計表を同梱）
+  // 2面以降・カスタムグリッド面：index.md の columns / span / imageSpan / template / headlineOrientation を忠実に反映
+  const sheetCols =
+    sheet.columns ?? (sheet.template === "multi-column" ? 3 : 2);
+  const gridStyle = {
+    "--sheet-cols": sheetCols,
+  } as CSSProperties;
+
   return (
     <div
-      className={`baiten-sheet baiten-sheet--inner baiten-sheet--${side} baiten-sheet--${config.theme}`}
+      className={`baiten-sheet baiten-sheet--inner baiten-sheet--${side} baiten-sheet--${config.theme} baiten-sheet--tpl-${sheet.template}`}
+      data-columns={sheetCols}
+      data-template={sheet.template}
     >
       <div className="baiten-sheet__running-top" dir="ltr">
         <span className="baiten-sheet__folio">{sheet.page}</span>
         <span className="baiten-sheet__running-cat">
           {config.title}　{config.category}
         </span>
-        <span className="baiten-sheet__running-title">{config.title}</span>
+        <span className="baiten-sheet__running-title">
+          {edition?.label ?? config.title}
+        </span>
       </div>
 
-      <div className="baiten-inner-grid">
-        {sheet.blocks.map((block, index) => {
-          const denseText = joinCleanBody(
-            block.article.summary,
-            block.article.body
+      <div className="baiten-inner-grid" style={gridStyle}>
+        {sheet.blocks.map((block) => {
+          const colSpan = Math.max(1, Math.min(sheetCols, block.colSpan));
+          const rowSpan = Math.max(1, Math.min(3, block.rowSpan));
+          const isHorizontalHead = block.headlineOrientation === "horizontal";
+          const isFocused = focusedSlug === block.article.slug;
+          const isDimmed = Boolean(focusedSlug && !isFocused);
+          const units = extractArticleUnits(block.article);
+          const desiredTiers =
+            block.tiers ?? (rowSpan >= 2 || colSpan >= 2 ? 2 : 1);
+          const tiers = splitUnitsIntoTiers(
+            units,
+            desiredTiers,
+            block.article.slug
           );
+          const maxFigures = colSpan >= 2 || rowSpan >= 2 ? 2 : 1;
+          const figures = selectSheetFigures(block.article, maxFigures);
+
           return (
             <article
-              className={`baiten-inner-block${index === 0 ? " is-primary" : ""}`}
+              className={`baiten-inner-block baiten-inner-block--${block.role}${colSpan >= 2 ? " is-wide" : ""}${rowSpan >= 2 ? " is-tall" : ""}${isHorizontalHead ? " is-horizontal-head" : ""}${isFocused ? " is-focused-block" : ""}${isDimmed ? " is-dimmed-block" : ""}`}
               data-article-slug={block.article.slug}
-              data-col-span={block.colSpan}
+              data-col-span={colSpan}
+              data-image-span={block.imageSpan}
               data-role={block.role}
-              data-row-span={block.rowSpan}
+              data-row-span={rowSpan}
               key={block.article.slug}
+              style={{
+                gridColumn: `span ${colSpan}`,
+                gridRow: `span ${rowSpan}`,
+              }}
             >
+              {/* 見出しボタン（ネストbuttonを避けるため図版とは分離） */}
               <button
-                className="baiten-inner-block__btn"
+                aria-label={block.article.title}
+                className="baiten-inner-block__head"
                 onClick={() => onSelectArticle(block.article.slug)}
                 type="button"
               >
+                {block.article.kicker ? (
+                  <span className="baiten-inner-block__kicker">
+                    {block.article.kicker}
+                  </span>
+                ) : null}
                 <h2 className="baiten-inner-block__title">
                   {block.article.title}
                 </h2>
@@ -1248,162 +1626,314 @@ function SheetCanvas({
                     {block.article.subtitle}
                   </p>
                 ) : null}
-                <div className="baiten-inner-block__body">
-                  <p>{denseText}</p>
-                </div>
-
-                {index === 0 && config.theme === "it-broadsheet" ? (
-                  <div className="baiten-inner-visual" aria-hidden="true">
-                    <svg aria-hidden="true" viewBox="0 0 230 104">
-                      <line
-                        x1="20"
-                        y1="86"
-                        x2="216"
-                        y2="86"
-                        stroke="#2a2926"
-                        strokeWidth="1"
-                      />
-                      <line
-                        x1="20"
-                        y1="14"
-                        x2="20"
-                        y2="86"
-                        stroke="#2a2926"
-                        strokeWidth="1"
-                      />
-                      <rect
-                        x="34"
-                        y="54"
-                        width="18"
-                        height="32"
-                        fill="#8b877e"
-                      />
-                      <rect
-                        x="66"
-                        y="42"
-                        width="18"
-                        height="44"
-                        fill="#706d66"
-                      />
-                      <rect
-                        x="98"
-                        y="34"
-                        width="18"
-                        height="52"
-                        fill="#595751"
-                      />
-                      <rect
-                        x="130"
-                        y="26"
-                        width="18"
-                        height="60"
-                        fill="#464540"
-                      />
-                      <rect
-                        x="162"
-                        y="20"
-                        width="18"
-                        height="66"
-                        fill="#2d2c29"
-                      />
-                      <polyline
-                        fill="none"
-                        points="43,48 75,38 107,30 139,24 171,18"
-                        stroke="#1b1a18"
-                        strokeWidth="1.8"
-                      />
-                    </svg>
-                  </div>
-                ) : null}
-
-                {index === 0 && config.theme === "sports" ? (
-                  <div
-                    className="baiten-inner-scoreboard"
-                    aria-hidden="true"
-                    dir="ltr"
-                  >
-                    <div className="baiten-scoreboard-cap">
-                      試合経過・スコア表
-                    </div>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>チーム</th>
-                          <th>1</th>
-                          <th>2</th>
-                          <th>3</th>
-                          <th>7</th>
-                          <th>9</th>
-                          <th>計</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td>東京</td>
-                          <td>0</td>
-                          <td>0</td>
-                          <td>1</td>
-                          <td>1</td>
-                          <td>2</td>
-                          <td>4</td>
-                        </tr>
-                        <tr>
-                          <td>グリモア</td>
-                          <td>2</td>
-                          <td>0</td>
-                          <td>0</td>
-                          <td>0</td>
-                          <td>3x</td>
-                          <td>5</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                ) : null}
-
-                {index === 0 && config.theme === "economic" ? (
-                  <div
-                    className="baiten-inner-scoreboard"
-                    aria-hidden="true"
-                    dir="ltr"
-                  >
-                    <div className="baiten-scoreboard-cap">
-                      設計基盤投資 指標一覧
-                    </div>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>区分</th>
-                          <th>指数</th>
-                          <th>前年比</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td>静的生成</td>
-                          <td>214.8</td>
-                          <td>+18.4%</td>
-                        </tr>
-                        <tr>
-                          <td>立体UI</td>
-                          <td>189.2</td>
-                          <td>+14.1%</td>
-                        </tr>
-                        <tr>
-                          <td>検索性能</td>
-                          <td>162.5</td>
-                          <td>+9.6%</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                ) : null}
               </button>
+
+              {/* 記事のコンテンツ領域（実写真・Markdown図表・多段縦書き本文） */}
+              <div className="baiten-inner-block__content">
+                {block.article.heroImage ? (
+                  <figure
+                    className={`baiten-figure baiten-figure--image baiten-inner-photo baiten-inner-photo--span-${Math.min(3, Math.max(1, block.imageSpan || 1))}`}
+                    data-figure-kind="image"
+                    onClick={(event) =>
+                      onFigureClick(event, block.article.title)
+                    }
+                    onKeyDown={(event) =>
+                      onFigureKeyDown(event, block.article.title)
+                    }
+                  >
+                    <img
+                      alt={block.article.heroCaption ?? block.article.title}
+                      decoding="async"
+                      height={420}
+                      src={`${assetBase}${config.id}/${block.article.heroImage}`}
+                      width={640}
+                    />
+                    {block.article.heroCaption ? (
+                      <figcaption>{block.article.heroCaption}</figcaption>
+                    ) : null}
+                  </figure>
+                ) : null}
+
+                {figures.length > 0 ? (
+                  <div className="baiten-sheet-figures" dir="ltr">
+                    {figures.map((fig) => (
+                      <EmbeddedSheetFigure
+                        articleTitle={block.article.title}
+                        assetPrefix={`${assetBase}${config.id}/`}
+                        figure={fig}
+                        key={fig.id}
+                        onFigureClick={onFigureClick}
+                        onFigureKeyDown={onFigureKeyDown}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+
+                <button
+                  className="baiten-inner-tiers"
+                  onClick={() => onSelectArticle(block.article.slug)}
+                  title={`${block.article.title}を拡大して読む`}
+                  type="button"
+                >
+                  {tiers.map((tier, tierIdx) => (
+                    <div
+                      className={`baiten-inner-tier${tierIdx === tiers.length - 1 ? " is-last" : ""}`}
+                      key={tier.key}
+                    >
+                      <TierContent units={tier.units} />
+                    </div>
+                  ))}
+                </button>
+              </div>
             </article>
           );
         })}
       </div>
     </div>
+  );
+}
+
+function TierContent({
+  units,
+}: {
+  readonly units: readonly ParagraphUnit[];
+}): JSX.Element {
+  return (
+    <>
+      {units.map((unit) =>
+        unit.kind === "heading" ? (
+          <h4
+            className="baiten-inline-subhead"
+            data-heading-id={unit.id}
+            key={unit.key}
+          >
+            {unit.text}
+          </h4>
+        ) : (
+          <p key={unit.key}>{unit.text}</p>
+        )
+      )}
+    </>
+  );
+}
+
+function EmbeddedSheetFigure({
+  figure,
+  assetPrefix,
+  articleTitle,
+  onFigureClick,
+  onFigureKeyDown,
+}: {
+  readonly figure: ArticleFigure;
+  readonly assetPrefix: string;
+  readonly articleTitle: string;
+  readonly onFigureClick: (
+    event: MouseEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+  readonly onFigureKeyDown: (
+    event: KeyboardEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+}): JSX.Element {
+  const html = rewriteFigureImgs(figure.html, assetPrefix);
+  return (
+    <button
+      aria-label={`${articleTitle}の図表を拡大`}
+      className={`baiten-embedded-fig baiten-embedded-fig--${figure.kind}`}
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown図表HTMLを表示
+      dangerouslySetInnerHTML={{ __html: html }}
+      onClick={(event) => onFigureClick(event, articleTitle)}
+      onKeyDown={(event) => onFigureKeyDown(event, articleTitle)}
+      type="button"
+    />
+  );
+}
+
+function selectSheetFigures(
+  article: Article,
+  maxCount: number
+): ArticleFigure[] {
+  const all = article.figures ?? [];
+  if (all.length === 0) return [];
+  // heroImage と同一パスの重複画像だけは除外し、表・2枚目以降の写真・コード・Mermaidを優先表示
+  const filtered = all.filter(
+    (fig) => !(fig.kind === "image" && fig.src && fig.src === article.heroImage)
+  );
+  return filtered.slice(0, maxCount);
+}
+
+function extractArticleUnits(article: Article): ParagraphUnit[] {
+  const units: ParagraphUnit[] = [];
+  const raw = article.body.replace(/\r\n/g, "\n");
+  // コードブロック・表・単独画像行は図表ボックスで表示するため本文段落から除外
+  const withoutCode = raw.replace(/```[\s\S]*?```/g, "\n\n");
+  const lines = withoutCode.split("\n");
+  let headingIdx = 0;
+  let unitSeq = 0;
+  let buffer: string[] = [];
+
+  const flushParagraph = () => {
+    const text = buffer
+      .join("")
+      .replace(/[*_`[\]()]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text.length > 0) {
+      unitSeq += 1;
+      units.push({
+        key: `${article.slug}-p-${unitSeq}`,
+        kind: "paragraph",
+        text,
+      });
+    }
+    buffer = [];
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushParagraph();
+      continue;
+    }
+    if (trimmed.startsWith("|") || /^!\[[^\]]*\]\([^)]*\)$/.test(trimmed)) {
+      flushParagraph();
+      continue;
+    }
+    const hMatch = trimmed.match(/^(#{2,3})\s+(.+)$/);
+    if (hMatch?.[2]) {
+      flushParagraph();
+      headingIdx += 1;
+      unitSeq += 1;
+      const heading = article.headings?.[headingIdx - 1];
+      units.push({
+        key: `${article.slug}-h-${unitSeq}`,
+        kind: "heading",
+        id: heading?.id ?? `sec-${headingIdx}`,
+        text: hMatch[2].replace(/[*_`]/g, "").trim(),
+      });
+      continue;
+    }
+    if (trimmed.startsWith("# ")) {
+      continue;
+    }
+    buffer.push(trimmed);
+  }
+  flushParagraph();
+
+  if (units.length === 0 && article.summary.trim()) {
+    units.push({
+      key: `${article.slug}-summary`,
+      kind: "paragraph",
+      text: article.summary.trim(),
+    });
+  }
+  return units;
+}
+
+function splitUnitsIntoTiers(
+  units: readonly ParagraphUnit[],
+  tierCount: number,
+  slug: string
+): TierGroup[] {
+  if (tierCount <= 1 || units.length === 0) {
+    return [{ key: `${slug}-tier-single`, units: Array.from(units) }];
+  }
+
+  // 段落数が少ない場合でも長い段落を文単位で分割して全段をバランスよく満たす
+  const expanded: ParagraphUnit[] = [];
+  for (const unit of units) {
+    if (unit.kind === "heading" || unit.text.length < 130) {
+      expanded.push(unit);
+    } else {
+      const sentences = unit.text
+        .split(/(?<=。)/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (sentences.length >= 2) {
+        const half = Math.ceil(sentences.length / 2);
+        expanded.push({
+          key: `${unit.key}-a`,
+          kind: "paragraph",
+          text: sentences.slice(0, half).join(""),
+        });
+        expanded.push({
+          key: `${unit.key}-b`,
+          kind: "paragraph",
+          text: sentences.slice(half).join(""),
+        });
+      } else {
+        expanded.push(unit);
+      }
+    }
+  }
+
+  const totalChars = expanded.reduce((sum, u) => sum + u.text.length, 0);
+  const targetPerTier = Math.max(40, Math.ceil(totalChars / tierCount));
+  const result: TierGroup[] = [];
+  let current: ParagraphUnit[] = [];
+  let currentChars = 0;
+
+  for (let i = 0; i < expanded.length; i++) {
+    const unit = expanded[i];
+    if (!unit) continue;
+    const remainingTiers = tierCount - result.length - 1;
+    const remainingUnits = expanded.length - i;
+
+    if (
+      remainingTiers > 0 &&
+      current.length > 0 &&
+      (currentChars >= targetPerTier || remainingUnits <= remainingTiers)
+    ) {
+      result.push({
+        key: `${slug}-tier-${current[0]?.key ?? result.length}`,
+        units: current,
+      });
+      current = [];
+      currentChars = 0;
+    }
+    current.push(unit);
+    currentChars += unit.text.length;
+  }
+
+  if (current.length > 0) {
+    result.push({
+      key: `${slug}-tier-${current[0]?.key ?? result.length}`,
+      units: current,
+    });
+  }
+  return result;
+}
+
+function measureLogicalOffsetRect(
+  el: HTMLElement,
+  ancestor: HTMLElement
+): LogicalRect {
+  let x = 0;
+  let y = 0;
+  let node: HTMLElement | null = el;
+  while (node && node !== ancestor) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  return {
+    x,
+    y,
+    width: el.offsetWidth,
+    height: el.offsetHeight,
+  };
+}
+
+function escapeAttrValue(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function rewriteFigureImgs(html: string, basePrefix: string): string {
+  return html.replace(
+    /(<img\s+[^>]*src=")(?!https?:\/\/|data:|\/)([^"]+)(")/gi,
+    (_m, before: string, src: string, after: string) =>
+      `${before}${basePrefix}${src.replace(/^\.\//, "")}${after}`
   );
 }
 
@@ -1427,18 +1957,6 @@ function findBlockBySlug(
     rowSpan: 1,
     imageSpan: fallback.heroImage ? 1 : 0,
   };
-}
-
-function joinCleanBody(summary: string, markdown: string): string {
-  const clean = markdown
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/^\|.*$/gm, " ")
-    .replace(/^#+\s*/gm, "")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/[*_`[\]()]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return `${summary} ${clean}`.trim();
 }
 
 function formatJapaneseDate(iso: string): string {
