@@ -66,9 +66,26 @@ export function SiteApp({
 
   return (
     <NewspaperViewer
+      assetBase={assetBase}
       initialArticleSlug={
         view.kind === "article" ? view.articleSlug : undefined
       }
+      initialEditionId={
+        view.kind === "edition" || view.kind === "article"
+          ? view.editionId
+          : undefined
+      }
+      onBackToStand={() => {
+        window.history.pushState(null, "", assetBase);
+        setView({ kind: "stand" });
+      }}
+      onSelectArticle={(slug) => {
+        window.history.pushState(
+          null,
+          "",
+          `${assetBase}${pub.config.id}/${slug}/`
+        );
+      }}
       publication={pub}
     />
   );
