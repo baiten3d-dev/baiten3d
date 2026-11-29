@@ -9,12 +9,12 @@ accentColor: "#8e2629"
 paperTint: "#efeae0"
 photoTreatment: color
 headlineFont: sans
-kioskPreview: impact
+kioskPreview: broadsheet
 masthead:
-  variant: solid-banner
-  pattern: none
+  variant: classic-frame
+  pattern: diagonal
   font: sans
-  showPageLabel: false
+  showPageLabel: true
 description: Baiten3D の初回リリース速報・AVIF軽量化・ビルド速度・テスト全勝記録を豪快なスポーツ紙面で届ける公式速報紙
 startingIssueNumber: 1
 articlesPerEdition: 16
