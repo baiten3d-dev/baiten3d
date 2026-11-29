@@ -215,6 +215,9 @@ export function NewsstandView({
     }
   };
 
+  const brandTitle =
+    hasMultipleBays && site.title === "本日の新聞" ? "駅売店" : site.title;
+
   return (
     <div
       className="baiten-kiosk"
@@ -228,27 +231,45 @@ export function NewsstandView({
       <div className="baiten-kiosk__scrim" aria-hidden="true" />
 
       <header className="baiten-kiosk__topbar">
-        <div className="baiten-pill baiten-pill--brand">
-          <Newspaper aria-hidden="true" size={18} strokeWidth={1.7} />
-          <span>駅売店</span>
+        <div className="baiten-kiosk__topbar-left">
+          <h1 className="baiten-pill baiten-pill--brand">
+            <Newspaper aria-hidden="true" size={17} strokeWidth={1.8} />
+            <span>{brandTitle}</span>
+          </h1>
         </div>
-      </header>
 
-      <div className="baiten-kiosk__hero">
-        <h1 className="baiten-kiosk__title">
-          {hasMultipleBays &&
-          bays[activeBayIndex]?.id === "magazine" &&
-          site.title === "本日の新聞"
-            ? "本日の雑誌・週刊誌"
-            : site.title}
-        </h1>
+        <div className="baiten-kiosk__topbar-center">
+          {hasMultipleBays && mode === "stand" ? (
+            <div
+              aria-label="売店ラック切替"
+              className="baiten-bay-pills"
+              role="tablist"
+            >
+              {bays.map((bay) => {
+                const active = bay.id === bays[activeBayIndex]?.id;
+                return (
+                  <button
+                    aria-selected={active}
+                    className={`baiten-bay-pill${active ? " is-active" : ""}`}
+                    key={bay.id}
+                    onClick={() => setActiveBayId(bay.id)}
+                    role="tab"
+                    type="button"
+                  >
+                    {bay.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
 
         <div className="baiten-kiosk__controls">
           <label className="baiten-search" aria-label="記事・新聞社を検索">
             <Search
               aria-hidden="true"
               className="baiten-search__icon"
-              size={16}
+              size={15}
             />
             <input
               className="baiten-search__input"
@@ -298,32 +319,10 @@ export function NewsstandView({
             </button>
           </div>
         </div>
+      </header>
 
-        {hasMultipleBays && mode === "stand" ? (
-          <div
-            aria-label="売店ラック切替"
-            className="baiten-bay-pills"
-            role="tablist"
-          >
-            {bays.map((bay) => {
-              const active = bay.id === bays[activeBayIndex]?.id;
-              return (
-                <button
-                  aria-selected={active}
-                  className={`baiten-bay-pill${active ? " is-active" : ""}`}
-                  key={bay.id}
-                  onClick={() => setActiveBayId(bay.id)}
-                  role="tab"
-                  type="button"
-                >
-                  {bay.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-
-        {normalizedQuery && mode === "stand" ? (
+      {normalizedQuery && mode === "stand" ? (
+        <div className="baiten-kiosk__status-row">
           <p className="baiten-kiosk__status" aria-live="polite">
             {matchingPublications.length}
             {matchingPublications.some((p) => p.config.format === "magazine")
@@ -332,8 +331,8 @@ export function NewsstandView({
             ・{matchingArticles.length}
             件の記事が見つかりました
           </p>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {mode === "stand" ? (
         <main

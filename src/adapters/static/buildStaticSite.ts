@@ -580,6 +580,7 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
 <html lang="ja">
 <head>
   ${metaTags}
+  <style>html,body{margin:0;padding:0;background:#141518;}</style>
 </head>
 <body>
   <div id="baiten-root" data-initial-view="${escapeHtml(initialPayload)}">
