@@ -1,0 +1,2968 @@
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  List,
+  Minus,
+  Newspaper,
+  Plus,
+  Search,
+  Store,
+} from "lucide-react";
+import {
+  type CSSProperties,
+  type JSX,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+  type TouchEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  MOBILE_VIEWPORT_BREAKPOINT,
+  resolveInitialArticleLanding,
+  shouldPreserveLandedArticleSlug,
+} from "../../domain/articleLanding";
+import {
+  applyRelativeLoupeDrag,
+  computeInitialLoupeLogical,
+  computeLoupeGeometry,
+  screenPointToLoupeLogical,
+} from "../../domain/loupe";
+import {
+  cycleMagazineTextSize,
+  getMagazineTextScale,
+  getMagazineTextSizePreset,
+  MAGAZINE_TEXT_SIZE_PRESETS,
+  MAGAZINE_TEXT_SIZE_STORAGE_KEY,
+  type MagazineTextSize,
+  MOBILE_MAGAZINE_COVER_H,
+  MOBILE_MAGAZINE_COVER_W,
+  MOBILE_MAGAZINE_PAGE_H,
+  MOBILE_MAGAZINE_PAGE_W,
+  parseMagazineTextSize,
+} from "../../domain/magazineTypography";
+import {
+  publicationStyleToCssVars,
+  resolvePublicationStyle,
+} from "../../domain/publicationStyle";
+import type {
+  Article,
+  ArticleFigure,
+  ComposedEdition,
+  ComposedPublication,
+  ComposedSheet,
+  PlacedBlock,
+  ReadingScene,
+} from "../../domain/types";
+import cafeTableBgUrl from "../../site/art/cafe-table-bg.avif";
+import magazineCoverPlateLtrUrl from "../../site/art/magazine-cover-plate-ltr.avif";
+import magazineCoverPlateRtlUrl from "../../site/art/magazine-cover-plate-rtl.avif";
+import magazineSpreadPerfectUrl from "../../site/art/magazine-spread-perfect.avif";
+import magazineSpreadSaddleUrl from "../../site/art/magazine-spread-saddle.avif";
+import morningTableBgUrl from "../../site/art/morning-table-bg.avif";
+import nightDeskBgUrl from "../../site/art/night-desk-bg.avif";
+import { BackNumberDrawer } from "./BackNumberDrawer";
+import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
+import { NewspaperClippingModal } from "./NewspaperClippingModal";
+import { NewspaperTurn3D } from "./NewspaperTurn3D";
+import type { NewspaperViewerProps } from "./NewspaperViewer";
+import { OpticalLoupe } from "./OpticalLoupe";
+import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
+import { readInitialPageParam, syncReaderUrl } from "./readerUrl";
+import { captureSheetCanvas } from "./sheetInk";
+import { isInsideHorizontallyScrollable } from "./touchScrollGuard";
+
+export type MagazineViewerProps = NewspaperViewerProps;
+
+const SCENE_PRESETS: Record<
+  ReadingScene,
+  {
+    readonly backgroundUrl: string;
+    readonly fallbackColor: string;
+    readonly scrimGradient: string;
+  }
+> = {
+  "morning-table": {
+    backgroundUrl: morningTableBgUrl,
+    fallbackColor: "#7e5e40",
+    scrimGradient:
+      "radial-gradient(ellipse at 50% 48%, rgba(255,244,225,0.03) 0%, rgba(28,18,10,0.34) 100%)",
+  },
+  "cafe-table": {
+    backgroundUrl: cafeTableBgUrl,
+    fallbackColor: "#2e1f14",
+    scrimGradient:
+      "radial-gradient(ellipse at 50% 48%, rgba(255,232,200,0.02) 0%, rgba(18,11,6,0.42) 100%)",
+  },
+  "night-desk": {
+    backgroundUrl: nightDeskBgUrl,
+    fallbackColor: "#14161b",
+    scrimGradient:
+      "radial-gradient(ellipse at 50% 46%, rgba(255,234,194,0.04) 0%, rgba(8,10,14,0.5) 100%)",
+  },
+};
+
+// Blender 物理プレートのネイティブ比率と厳密一致（表紙と見開きの高さを1120pxで統一しワープを0pxに）
+const DESKTOP_SPREAD_W = 1660;
+const DESKTOP_SPREAD_H = 1120;
+const DESKTOP_COVER_W = 845;
+const DESKTOP_COVER_H = 1120;
+const MOBILE_BREAKPOINT = MOBILE_VIEWPORT_BREAKPOINT;
+const MOBILE_LOUPE_TOUCH_LIFT_PX = 36;
+const COVER_TRAVEL_MS = 260;
+const COVER_HINGE_MS = 480;
+
+interface TurnState {
+  readonly phase: "preparing" | "animating";
+  /** NewspaperTurn3D 物理方向: next = 左→右, prev = 右→左 */
+  readonly physicalDir: "next" | "prev";
+  readonly targetCursor: number;
+  readonly singlePage: boolean;
+  readonly frontSheet: ComposedSheet | null;
+  readonly backSheet: ComposedSheet | null;
+  readonly stagingSheet: ComposedSheet | null;
+  readonly stagingSide: "left" | "right";
+  readonly frontCanvas: HTMLCanvasElement | null;
+  readonly backCanvas: HTMLCanvasElement | null;
+  readonly spreadWidth: number;
+  readonly spreadHeight: number;
+}
+
+interface CoverTransitionState {
+  readonly direction: "open" | "close";
+  /**
+   * 2段階可逆アニメーション（travel ⇔ hinge）
+   * - open:  travel（中央→2P側半面へスライド）→ hinge（背を軸に3Dで開く）
+   * - close: hinge（3Dでパタンと閉じる）→ travel（2P側半面→中央へ逆スライド）
+   */
+  readonly stage: "travel" | "hinge";
+  readonly targetCursor: number;
+}
+
+interface FocusRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * ジャンル非依存の 3D 雑誌・週刊誌・1ページ1画像（漫画／写真集）ビューア。
+ *
+ * - Blender Cycles でレンダリングした物理カバープレート・開いた見開きプレート（無線綴じ／中綴じホチキス）
+ *   の上に、表紙1枚絵・横書き／縦書き本文・全面1画像ページを統合レンダリングする。
+ * - 表紙 ⇔ 見開きは左開き・右開き両対応の 3D ヒンジ開閉アニメーションで遷移する。
+ * - 2ページ目以降のページ送りおよび目次リンククリックは、常に現在位置から目的方向へ
+ *   弧長保存 3D めくりアニメーション（紙質別ニュートラル照明・全面画像直接描画）で移動する。
+ * - 1ページ内の長文は自然なページ内スクロールで全文そのまま読める。
+ * - 上下 HUD は全画面読書を妨げないホバー透過オーバーレイとし、MacBook 等でも本を画面いっぱいへ展開する。
+ */
+export function MagazineViewer({
+  publication,
+  assetBase = "./",
+  initialEditionId,
+  initialArticleSlug,
+  sceneOverride,
+  previewTurnProgress,
+  onBackToStand,
+  onOpenBackNumbers,
+  onOpenSearch,
+  onOpenSheetList,
+  onOpenArchive,
+  onSelectEdition,
+  onSelectArticle,
+}: MagazineViewerProps): JSX.Element {
+  const isRtl = publication.readingDirection === "rtl";
+  const isVertical = publication.writingMode === "vertical-rl";
+  const binding = publication.config.binding ?? "perfect";
+
+  const findEditionAndSheetForSlug = useCallback(
+    (
+      slug: string | null
+    ): {
+      editionId?: string;
+      sheetIndex: number;
+      sheet?: ComposedSheet;
+      article?: Article;
+    } => {
+      if (!slug) return { sheetIndex: -1 };
+      for (const edition of publication.editions) {
+        const sheetIdx = edition.sheets.findIndex((sheet) =>
+          sheet.blocks.some((block) => block.article.slug === slug)
+        );
+        if (sheetIdx >= 0) {
+          const sheet = edition.sheets[sheetIdx];
+          const article = sheet?.blocks.find(
+            (block) => block.article.slug === slug
+          )?.article;
+          return {
+            editionId: edition.id,
+            sheetIndex: sheetIdx,
+            sheet,
+            article,
+          };
+        }
+      }
+      return { sheetIndex: -1 };
+    },
+    [publication.editions]
+  );
+
+  const initialLanding = useMemo(() => {
+    const loc = findEditionAndSheetForSlug(initialArticleSlug ?? null);
+    const isInitialMobile =
+      typeof window !== "undefined"
+        ? window.innerWidth < MOBILE_BREAKPOINT
+        : false;
+    const mode = resolveInitialArticleLanding({
+      publicationKind: "magazine",
+      isMobile: isInitialMobile,
+      articleSlug: initialArticleSlug,
+      sheetTemplate: loc.sheet?.template,
+    });
+    const article =
+      loc.article ??
+      (initialArticleSlug
+        ? publication.allArticles.find((a) => a.slug === initialArticleSlug)
+        : undefined) ??
+      null;
+    return { ...loc, mode, article };
+  }, [findEditionAndSheetForSlug, initialArticleSlug, publication.allArticles]);
+
+  const [selectedEditionId, setSelectedEditionId] = useState<
+    string | undefined
+  >(() => {
+    if (initialEditionId) return initialEditionId;
+    if (initialArticleSlug) {
+      return initialLanding.editionId;
+    }
+    return publication.latestEdition?.id;
+  });
+
+  // -1 = 閉じた表紙、0..N-1 = 見開き（PCは偶数index起点）/ 単面（モバイル）
+  // /editions/{id}/ のように号を明示して直接開いた場合は表紙を飛ばし 1 ページ目からすぐ読めるようにする
+  const [pageCursor, setPageCursor] = useState<number>(() => {
+    if (initialArticleSlug) {
+      return initialLanding.sheetIndex;
+    }
+    const maxPages =
+      publication.latestEdition?.sheets.length ?? publication.sheets.length;
+    const p = readInitialPageParam(maxPages);
+    if (p !== null) return p - 1;
+    if (initialEditionId && maxPages > 0) return 0;
+    return -1;
+  });
+
+  const [focusedSlug, setFocusedSlug] = useState<string | null>(() =>
+    initialLanding.mode === "focus" ? (initialArticleSlug ?? null) : null
+  );
+  const [landedSlug, setLandedSlug] = useState<string | null>(() =>
+    initialLanding.mode === "page" || initialLanding.mode === "clipping"
+      ? (initialArticleSlug ?? null)
+      : null
+  );
+  const [focusZoom, setFocusZoom] = useState(1.3);
+  const [focusPan, setFocusPan] = useState({ x: 0, y: 0 });
+  const [focusTargetRect, setFocusTargetRect] = useState<FocusRect | null>(
+    null
+  );
+  const [isDraggingFocus, setIsDraggingFocus] = useState(false);
+
+  const [magnifierOn, setMagnifierOn] = useState(false);
+  const [textSize, setTextSize] = useState<MagazineTextSize>(() => {
+    if (typeof window === "undefined") return "standard";
+    try {
+      return parseMagazineTextSize(
+        window.localStorage.getItem(MAGAZINE_TEXT_SIZE_STORAGE_KEY)
+      );
+    } catch {
+      return "standard";
+    }
+  });
+  const handleChangeTextSize = useCallback((next: MagazineTextSize) => {
+    setTextSize(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(MAGAZINE_TEXT_SIZE_STORAGE_KEY, next);
+      } catch {
+        // プライベートブラウズ等で保存不可の場合はメモリ上のみ保持
+      }
+    }
+  }, []);
+  const textSizePreset = getMagazineTextSizePreset(textSize);
+  const textScale = getMagazineTextScale(textSize);
+  const [loupeLogical, setLoupeLogical] = useState(() =>
+    computeInitialLoupeLogical({
+      logicalWidth: DESKTOP_SPREAD_W,
+      logicalHeight: DESKTOP_SPREAD_H,
+      isMobile: false,
+    })
+  );
+  const loupeDragRef = useRef<{
+    pointerId: number;
+    mode: "relative" | "direct";
+    startClientX: number;
+    startClientY: number;
+    startLx: number;
+    startLy: number;
+    moved: boolean;
+    startedInsideLens: boolean;
+  } | null>(null);
+  const suppressNextLoupeClickRef = useRef(false);
+  const [clippingArticle, setClippingArticle] = useState<Article | null>(() =>
+    initialLanding.mode === "clipping" ? initialLanding.article : null
+  );
+  const [backNumbersOpen, setBackNumbersOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [sheetListOpen, setSheetListOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
+  const [turning, setTurning] = useState<TurnState | null>(null);
+  const [coverTransition, setCoverTransition] =
+    useState<CoverTransitionState | null>(null);
+
+  const [hudReveal, setHudReveal] = useState<{ top: boolean; bottom: boolean }>(
+    { top: true, bottom: true }
+  );
+  const hudTimerRef = useRef<number | null>(null);
+
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined"
+      ? window.innerWidth < MOBILE_BREAKPOINT
+      : false
+  );
+  const [stageBox, setStageBox] = useState({ width: 1280, height: 760 });
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const spreadGridRef = useRef<HTMLDivElement | null>(null);
+  const leftPageRef = useRef<HTMLDivElement | null>(null);
+  const rightPageRef = useRef<HTMLDivElement | null>(null);
+  const stagingPageRef = useRef<HTMLDivElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const focusDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+    moved: boolean;
+  } | null>(null);
+
+  // URL クエリ `?previewTurn=0.45` でめくり途中フレームを静止検証できるようにする
+  const resolvedPreviewTurn = useMemo<number | undefined>(() => {
+    if (previewTurnProgress !== undefined) return previewTurnProgress;
+    if (typeof window === "undefined") return undefined;
+    const raw = new URLSearchParams(window.location.search).get("previewTurn");
+    if (!raw) return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : undefined;
+  }, [previewTurnProgress]);
+
+  const pubStyle = useMemo(
+    () => resolvePublicationStyle(publication.config),
+    [publication.config]
+  );
+  const styleVars = useMemo(
+    () => publicationStyleToCssVars(pubStyle),
+    [pubStyle]
+  );
+
+  const activeEdition = useMemo(() => {
+    if (selectedEditionId) {
+      return (
+        publication.editions.find((e) => e.id === selectedEditionId) ??
+        publication.latestEdition
+      );
+    }
+    return publication.latestEdition;
+  }, [publication.editions, publication.latestEdition, selectedEditionId]);
+
+  const sheets = activeEdition?.sheets ?? publication.sheets;
+  const isCoverView =
+    !coverTransition && (pageCursor < 0 || sheets.length === 0);
+
+  const activeSpreadCursor = coverTransition
+    ? coverTransition.direction === "open"
+      ? coverTransition.targetCursor
+      : Math.max(0, pageCursor)
+    : pageCursor;
+
+  const alignedCursor =
+    activeSpreadCursor < 0 || sheets.length === 0
+      ? -1
+      : isMobile
+        ? Math.max(0, Math.min(sheets.length - 1, activeSpreadCursor))
+        : Math.max(
+            0,
+            Math.min(sheets.length - 1, Math.floor(activeSpreadCursor / 2) * 2)
+          );
+
+  // LTR（左開き）: 左＝先ページ、右＝次ページ。RTL（右開き）: 右＝先ページ、左＝次ページ
+  const firstSheet = alignedCursor < 0 ? null : (sheets[alignedCursor] ?? null);
+  const secondSheet =
+    alignedCursor < 0 || isMobile ? null : (sheets[alignedCursor + 1] ?? null);
+  const leftSheet = isRtl ? secondSheet : firstSheet;
+  const rightSheet = isRtl ? firstSheet : secondSheet;
+
+  const focusedBlock = useMemo(() => {
+    if (!focusedSlug) return null;
+    for (const s of sheets) {
+      const hit = s.blocks.find((b) => b.article.slug === focusedSlug);
+      if (hit) return hit;
+    }
+    const fallback = publication.allArticles.find(
+      (a) => a.slug === focusedSlug
+    );
+    return fallback
+      ? ({
+          article: fallback,
+          role: "standard",
+          colSpan: 1,
+          rowSpan: 1,
+          imageSpan: fallback.heroImage ? 1 : 0,
+        } satisfies PlacedBlock)
+      : null;
+  }, [focusedSlug, publication.allArticles, sheets]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // 閲覧中のページ位置（?p=N）および記事拡大・記事リーダー・個別記事着地時の正規URL（/{pub}/{slug}/）を履歴同期
+  useEffect(() => {
+    const visibleArticleSlugs = [
+      ...(firstSheet?.blocks.map((b) => b.article.slug) ?? []),
+      ...(secondSheet?.blocks.map((b) => b.article.slug) ?? []),
+    ];
+    const preserveLanded = shouldPreserveLandedArticleSlug({
+      landedSlug,
+      isCoverView: isCoverView || Boolean(coverTransition),
+      visibleArticleSlugs,
+    });
+    const activeSlug =
+      clippingArticle?.slug ??
+      focusedSlug ??
+      (preserveLanded ? landedSlug : null);
+    const currentPage =
+      isCoverView || coverTransition
+        ? null
+        : (firstSheet?.page ?? alignedCursor + 1);
+    syncReaderUrl({
+      assetBase,
+      publicationId: publication.config.id,
+      latestEditionId: publication.latestEdition?.id,
+      activeEditionId: activeEdition?.id,
+      page: currentPage,
+      omitPageOne: false,
+      articleSlug: activeSlug,
+      push: false,
+    });
+  }, [
+    activeEdition?.id,
+    alignedCursor,
+    assetBase,
+    clippingArticle?.slug,
+    coverTransition,
+    firstSheet,
+    focusedSlug,
+    isCoverView,
+    landedSlug,
+    publication.config.id,
+    publication.latestEdition?.id,
+    secondSheet,
+  ]);
+
+  // 初回表示の2.2秒間だけ上下HUDを見せて操作導線を伝え、読書中は自動フェードアウト
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    hudTimerRef.current = window.setTimeout(() => {
+      setHudReveal({ top: false, bottom: false });
+    }, 2200);
+    return () => {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showTopHud =
+    isMobile ||
+    hudReveal.top ||
+    Boolean(focusedBlock) ||
+    magnifierOn ||
+    backNumbersOpen ||
+    sheetListOpen ||
+    searchOpen;
+  const showBottomHud =
+    isMobile ||
+    isCoverView ||
+    hudReveal.bottom ||
+    Boolean(turning) ||
+    Boolean(coverTransition);
+
+  const handleViewerPointerMove = (event: PointerEvent<HTMLElement>) => {
+    if (isMobile) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const relY = event.clientY - rect.top;
+    const nearTop = relY <= 86;
+    const nearBottom = rect.height - relY <= 86;
+    if (nearTop !== hudReveal.top || nearBottom !== hudReveal.bottom) {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
+      setHudReveal({ top: nearTop, bottom: nearBottom });
+    }
+  };
+
+  const handleViewerPointerLeave = () => {
+    if (isMobile) return;
+    setHudReveal({ top: false, bottom: false });
+  };
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageBox({ width: rect.width, height: rect.height });
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const logicalW = isMobile
+    ? isCoverView
+      ? MOBILE_MAGAZINE_COVER_W
+      : MOBILE_MAGAZINE_PAGE_W
+    : isCoverView
+      ? DESKTOP_COVER_W
+      : DESKTOP_SPREAD_W;
+  const logicalH = isMobile
+    ? isCoverView
+      ? MOBILE_MAGAZINE_COVER_H
+      : MOBILE_MAGAZINE_PAGE_H
+    : isCoverView
+      ? DESKTOP_COVER_H
+      : DESKTOP_SPREAD_H;
+
+  // 画面いっぱい最大化（PCは透過シャドウ余白を差し引き、モバイルは上下HUDと重ならない新書判フィット）
+  const baseScale = useMemo(() => {
+    const padX = isMobile ? 12 : 12;
+    const padY = isMobile ? 112 : 14;
+    const availW = Math.max(240, stageBox.width - padX);
+    const availH = Math.max(240, stageBox.height - padY);
+    const visibleFactorW = isMobile ? 1 : isCoverView ? 0.89 : 0.9;
+    const visibleFactorH = isMobile ? 1 : isCoverView ? 0.9 : 0.895;
+    return Math.min(
+      availW / (logicalW * visibleFactorW),
+      availH / (logicalH * visibleFactorH),
+      1.65
+    );
+  }, [
+    isCoverView,
+    isMobile,
+    logicalH,
+    logicalW,
+    stageBox.height,
+    stageBox.width,
+  ]);
+
+  // 記事フォーカス拡大時の対象矩形を計測
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ページ移動・画面幅切替時に座標を再計測する
+  useEffect(() => {
+    if (!focusedSlug || isCoverView) {
+      setFocusTargetRect(null);
+      return;
+    }
+    const spreadEl = spreadGridRef.current;
+    if (!spreadEl) return;
+    const escaped = focusedSlug.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const blockEl = spreadEl.querySelector<HTMLElement>(
+      `[data-article-slug="${escaped}"]`
+    );
+    if (!blockEl) {
+      setFocusTargetRect(null);
+      return;
+    }
+    const bookRoot = spreadEl.parentElement ?? spreadEl;
+    let x = 0;
+    let y = 0;
+    let node: HTMLElement | null = blockEl;
+    while (node && node !== bookRoot) {
+      x += node.offsetLeft;
+      y += node.offsetTop;
+      node = node.offsetParent as HTMLElement | null;
+    }
+    setFocusTargetRect({
+      x,
+      y,
+      width: blockEl.offsetWidth,
+      height: blockEl.offsetHeight,
+    });
+  }, [alignedCursor, focusedSlug, isCoverView, isMobile]);
+
+  // 記事拡大中のマウスホイール／トラックパッド2本指スクロールで直感的にパン移動
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl || !focusedBlock || clippingArticle || isCoverView) return;
+    const maxPanX = Math.max(240, logicalW * baseScale * focusZoom * 0.48);
+    const maxPanY = Math.max(200, logicalH * baseScale * focusZoom * 0.48);
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      setFocusPan((prev) => ({
+        x: Math.max(-maxPanX, Math.min(maxPanX, prev.x - event.deltaX)),
+        y: Math.max(-maxPanY, Math.min(maxPanY, prev.y - event.deltaY)),
+      }));
+    };
+    stageEl.addEventListener("wheel", onWheel, { passive: false });
+    return () => stageEl.removeEventListener("wheel", onWheel);
+  }, [
+    baseScale,
+    clippingArticle,
+    focusZoom,
+    focusedBlock,
+    isCoverView,
+    logicalH,
+    logicalW,
+  ]);
+
+  // 表紙 2段階可逆トランジション（open: travel → hinge / close: hinge → travel）
+  useEffect(() => {
+    if (!coverTransition) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setPageCursor(
+        coverTransition.direction === "open" ? coverTransition.targetCursor : -1
+      );
+      setCoverTransition(null);
+      return;
+    }
+    const delay =
+      coverTransition.stage === "travel" ? COVER_TRAVEL_MS : COVER_HINGE_MS;
+    const timer = window.setTimeout(() => {
+      if (coverTransition.direction === "open") {
+        if (coverTransition.stage === "travel") {
+          setCoverTransition({ ...coverTransition, stage: "hinge" });
+        } else {
+          setPageCursor(coverTransition.targetCursor);
+          setCoverTransition(null);
+        }
+      } else if (coverTransition.stage === "hinge") {
+        setCoverTransition({ ...coverTransition, stage: "travel" });
+      } else {
+        setPageCursor(-1);
+        setCoverTransition(null);
+      }
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [coverTransition]);
+
+  const step = isMobile ? 1 : 2;
+  const canGoForward = isCoverView
+    ? sheets.length > 0
+    : alignedCursor + step < sheets.length;
+  const canGoBackward = !isCoverView;
+
+  /**
+   * 任意ページへの統一遷移（次へ／前へ／表紙開閉／目次クリックすべてを3Dめくりで駆動）。
+   */
+  const turnToCursor = useCallback(
+    (rawTarget: number) => {
+      if (turning || coverTransition) return;
+      setFocusedSlug(null);
+      setLandedSlug(null);
+      setMagnifierOn(false);
+
+      // 表紙へ閉じる（まず3Dでパタンと閉じてから中央へ逆スライド）
+      if (rawTarget < 0) {
+        if (isCoverView) return;
+        if (isMobile) {
+          setPageCursor(-1);
+          return;
+        }
+        setCoverTransition({
+          direction: "close",
+          stage: "hinge",
+          targetCursor: -1,
+        });
+        return;
+      }
+
+      if (sheets.length === 0) return;
+      const clamped = Math.max(0, Math.min(sheets.length - 1, rawTarget));
+      const targetCursor = isMobile ? clamped : Math.floor(clamped / 2) * 2;
+
+      // 閉じた表紙から指定見開きへ（まず2P側半面へスライドしてから背を軸に3Dで開く）
+      if (isCoverView) {
+        if (isMobile) {
+          setPageCursor(targetCursor);
+          return;
+        }
+        setCoverTransition({
+          direction: "open",
+          stage: "travel",
+          targetCursor,
+        });
+        return;
+      }
+
+      if (targetCursor === alignedCursor) return;
+      const isForward = targetCursor > alignedCursor;
+
+      // 物理めくり方向:
+      // - LTR進む / RTL戻る → 右面を左へめくる（physicalDir = "prev"）
+      // - RTL進む / LTR戻る → 左面を右へめくる（physicalDir = "next"）
+      const physicalDir: "next" | "prev" = isForward
+        ? isRtl
+          ? "next"
+          : "prev"
+        : isRtl
+          ? "prev"
+          : "next";
+
+      const spreadEl = spreadGridRef.current;
+      const spreadWidth = spreadEl?.clientWidth || logicalW;
+      const spreadHeight = spreadEl?.clientHeight || logicalH;
+
+      if (isMobile) {
+        setTurning({
+          phase: "preparing",
+          physicalDir,
+          targetCursor,
+          singlePage: true,
+          frontSheet: isForward ? firstSheet : (sheets[targetCursor] ?? null),
+          backSheet: null,
+          stagingSheet: isForward ? null : (sheets[targetCursor] ?? null),
+          stagingSide: "right",
+          frontCanvas: null,
+          backCanvas: null,
+          spreadWidth,
+          spreadHeight,
+        });
+        return;
+      }
+
+      // 見開き2面の4面整合を LTR / RTL 両対応で算出
+      // - physicalDir === "next"（左→右）: 表＝現在左面、裏＝遷移先右面（stagingSide="right"）
+      // - physicalDir === "prev"（右→左）: 表＝遷移先左面（stagingSide="left"）、裏＝現在右面
+      const targetFirst = sheets[targetCursor] ?? null;
+      const targetSecond = sheets[targetCursor + 1] ?? null;
+      const targetLeft = isRtl ? targetSecond : targetFirst;
+      const targetRight = isRtl ? targetFirst : targetSecond;
+
+      const stagingSheet = physicalDir === "next" ? targetRight : targetLeft;
+      const stagingSide: "left" | "right" =
+        physicalDir === "next" ? "right" : "left";
+
+      setTurning({
+        phase: "preparing",
+        physicalDir,
+        targetCursor,
+        singlePage: false,
+        frontSheet: physicalDir === "next" ? leftSheet : targetLeft,
+        backSheet: physicalDir === "next" ? targetRight : rightSheet,
+        stagingSheet,
+        stagingSide,
+        frontCanvas: null,
+        backCanvas: null,
+        spreadWidth,
+        spreadHeight,
+      });
+    },
+    [
+      alignedCursor,
+      coverTransition,
+      firstSheet,
+      isCoverView,
+      isMobile,
+      isRtl,
+      leftSheet,
+      logicalH,
+      logicalW,
+      rightSheet,
+      sheets,
+      turning,
+    ]
+  );
+
+  const startTurn = useCallback(
+    (semanticDir: "forward" | "backward") => {
+      if (semanticDir === "forward") {
+        if (!canGoForward) return;
+        turnToCursor(isCoverView ? 0 : alignedCursor + step);
+      } else {
+        if (!canGoBackward) return;
+        turnToCursor(alignedCursor <= 0 ? -1 : alignedCursor - step);
+      }
+    },
+    [
+      alignedCursor,
+      canGoBackward,
+      canGoForward,
+      isCoverView,
+      step,
+      turnToCursor,
+    ]
+  );
+
+  // 3D めくり準備：実 DOM を紙質別高精細キャンバスへキャプチャ（スクロール位置・画像デコード完備）
+  useEffect(() => {
+    if (turning?.phase !== "preparing") return;
+    let cancelled = false;
+
+    const prepare = async () => {
+      // staging DOM と画像のマウント完了を確実に待つ
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+      if (cancelled) return;
+
+      const spreadEl = spreadGridRef.current;
+      const spreadWidth = spreadEl?.clientWidth || logicalW;
+      const spreadHeight = spreadEl?.clientHeight || logicalH;
+      const paperBg = pubStyle.paperTint || "#faf9f6";
+
+      if (turning.singlePage) {
+        const sourceEl = turning.stagingSheet
+          ? stagingPageRef.current
+          : rightPageRef.current;
+        const frontCanvas = sourceEl
+          ? await captureSheetCanvas(sourceEl, paperBg, "right", {
+              surface: "magazine",
+            })
+          : null;
+        if (cancelled) return;
+        setTurning((curr) =>
+          curr && curr.phase === "preparing"
+            ? {
+                ...curr,
+                phase: "animating",
+                frontCanvas,
+                backCanvas: null,
+                spreadWidth,
+                spreadHeight,
+              }
+            : curr
+        );
+        return;
+      }
+
+      // physicalDir === "next": 左→右めくり（表＝左面 / 裏＝遷移先右面）
+      // physicalDir === "prev": 右→左めくり（表＝遷移先左面 / 裏＝右面）
+      const liveEl =
+        turning.physicalDir === "next"
+          ? leftPageRef.current
+          : rightPageRef.current;
+      const liveSide: "left" | "right" =
+        turning.physicalDir === "next" ? "left" : "right";
+      const stagingEl = stagingPageRef.current;
+
+      const [liveCanvas, stagingCanvas] = await Promise.all([
+        liveEl
+          ? captureSheetCanvas(liveEl, paperBg, liveSide, {
+              surface: "magazine",
+            })
+          : Promise.resolve(null),
+        stagingEl
+          ? captureSheetCanvas(stagingEl, paperBg, turning.stagingSide, {
+              surface: "magazine",
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (cancelled) return;
+      const frontCanvas =
+        turning.physicalDir === "next" ? liveCanvas : stagingCanvas;
+      const backCanvas =
+        turning.physicalDir === "next" ? stagingCanvas : liveCanvas;
+
+      setTurning((curr) =>
+        curr && curr.phase === "preparing"
+          ? {
+              ...curr,
+              phase: "animating",
+              frontCanvas,
+              backCanvas,
+              spreadWidth,
+              spreadHeight,
+            }
+          : curr
+      );
+    };
+
+    void prepare();
+    return () => {
+      cancelled = true;
+    };
+  }, [logicalH, logicalW, pubStyle.paperTint, turning]);
+
+  const handleTurnComplete = useCallback(() => {
+    setTurning((curr) => {
+      if (curr) setPageCursor(curr.targetCursor);
+      return null;
+    });
+  }, []);
+
+  // キーボード操作（開き方向に合わせて左右キーを自然に割り当て）
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "Escape") {
+        if (lightbox) setLightbox(null);
+        else if (clippingArticle) setClippingArticle(null);
+        else if (focusedSlug) setFocusedSlug(null);
+        else if (magnifierOn) setMagnifierOn(false);
+        else if (backNumbersOpen) setBackNumbersOpen(false);
+        else if (searchOpen) setSearchOpen(false);
+        else if (sheetListOpen) setSheetListOpen(false);
+        return;
+      }
+      if (
+        lightbox ||
+        clippingArticle ||
+        backNumbersOpen ||
+        searchOpen ||
+        sheetListOpen ||
+        focusedSlug
+      ) {
+        return;
+      }
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        startTurn(isRtl ? "backward" : "forward");
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        startTurn(isRtl ? "forward" : "backward");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    backNumbersOpen,
+    clippingArticle,
+    focusedSlug,
+    isRtl,
+    lightbox,
+    magnifierOn,
+    searchOpen,
+    sheetListOpen,
+    startTurn,
+  ]);
+
+  const handleOpenArticle = useCallback(
+    (slug: string) => {
+      if (onSelectArticle) {
+        onSelectArticle(slug);
+      }
+      const loc = findEditionAndSheetForSlug(slug);
+      if (loc.editionId && loc.editionId !== selectedEditionId) {
+        setSelectedEditionId(loc.editionId);
+      }
+      if (loc.sheetIndex >= 0) {
+        const targetSpread = isMobile
+          ? loc.sheetIndex
+          : Math.floor(loc.sheetIndex / 2) * 2;
+        if (isCoverView || targetSpread !== alignedCursor) {
+          turnToCursor(loc.sheetIndex);
+        }
+      }
+      setMagnifierOn(false);
+      setFocusedSlug(slug);
+      setFocusZoom(1.3);
+      setFocusPan({ x: 0, y: 0 });
+    },
+    [
+      alignedCursor,
+      findEditionAndSheetForSlug,
+      isCoverView,
+      isMobile,
+      onSelectArticle,
+      selectedEditionId,
+      turnToCursor,
+    ]
+  );
+
+  const handleFigureClick = useCallback(
+    (event: MouseEvent<HTMLElement>, articleTitle: string) => {
+      const origin = event.target as HTMLElement | null;
+      const figHost = event.currentTarget.classList.contains("baiten-mag-prose")
+        ? origin?.closest<HTMLElement>(".baiten-figure")
+        : event.currentTarget;
+      if (!figHost) return;
+      event.stopPropagation();
+      const img = figHost.querySelector("img");
+      if (img) {
+        setLightbox({
+          kind: "image",
+          title: articleTitle,
+          src: img.getAttribute("src") ?? img.src,
+          alt: img.alt || articleTitle,
+        });
+        return;
+      }
+      setLightbox({
+        kind: "table",
+        title: articleTitle,
+        html: figHost.innerHTML,
+      });
+    },
+    []
+  );
+
+  const handleFigureKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLElement>, articleTitle: string) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        handleFigureClick(
+          event as unknown as MouseEvent<HTMLElement>,
+          articleTitle
+        );
+      }
+    },
+    [handleFigureClick]
+  );
+
+  const handleStageTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (focusedSlug || magnifierOn) return;
+    if (isInsideHorizontallyScrollable(event.target, event.currentTarget)) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const t = event.touches[0];
+    if (!t) return;
+    swipeStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleStageTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || focusedSlug || magnifierOn) return;
+    const t = event.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 46 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    if (isRtl) {
+      startTurn(dx > 0 ? "forward" : "backward");
+    } else {
+      startTurn(dx < 0 ? "forward" : "backward");
+    }
+  };
+
+  const loupeGeo = computeLoupeGeometry({
+    kind: "magazine",
+    stageWidth: stageBox.width,
+    stageHeight: stageBox.height,
+    logicalWidth: logicalW,
+    logicalHeight: logicalH,
+    fitScale: baseScale,
+    isMobile,
+    logicalX: loupeLogical.lx,
+    logicalY: loupeLogical.ly,
+  });
+
+  const enableMagnifier = useCallback(() => {
+    setFocusedSlug(null);
+    setLoupeLogical(
+      computeInitialLoupeLogical({
+        logicalWidth: logicalW,
+        logicalHeight: logicalH,
+        isMobile,
+      })
+    );
+    setMagnifierOn(true);
+  }, [logicalW, logicalH, isMobile]);
+
+  const handleLoupeActivate = (clientX: number, clientY: number) => {
+    if (suppressNextLoupeClickRef.current) {
+      suppressNextLoupeClickRef.current = false;
+      return;
+    }
+    const stageRect = stageRef.current?.getBoundingClientRect();
+    const probeX = stageRect ? stageRect.left + loupeGeo.rawScreenX : clientX;
+    const probeY = stageRect ? stageRect.top + loupeGeo.rawScreenY : clientY;
+    if (
+      probeX > 0 &&
+      probeY > 0 &&
+      typeof document.elementsFromPoint === "function"
+    ) {
+      for (const el of document.elementsFromPoint(probeX, probeY)) {
+        const hit = (el as HTMLElement).closest?.("[data-article-slug]");
+        const slug = hit?.getAttribute("data-article-slug");
+        if (slug) {
+          handleOpenArticle(slug);
+          return;
+        }
+      }
+    }
+    const fallbackSlug =
+      firstSheet?.blocks[0]?.article.slug ??
+      secondSheet?.blocks[0]?.article.slug;
+    if (fallbackSlug) {
+      handleOpenArticle(fallbackSlug);
+    }
+  };
+
+  const handleFocusPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (
+      magnifierOn &&
+      !isCoverView &&
+      !focusedBlock &&
+      stageRef.current &&
+      (isMobile || event.pointerType !== "mouse")
+    ) {
+      const rect = stageRef.current.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const distToLens = Math.hypot(
+        sx - loupeGeo.screenX,
+        sy - loupeGeo.screenY
+      );
+      const startedInsideLens = distToLens <= loupeGeo.diameter / 2 + 12;
+
+      if (startedInsideLens) {
+        loupeDragRef.current = {
+          pointerId: event.pointerId,
+          mode: "relative",
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          startLx: loupeLogical.lx,
+          startLy: loupeLogical.ly,
+          moved: false,
+          startedInsideLens: true,
+        };
+      } else {
+        const jumped = screenPointToLoupeLogical({
+          screenX: sx,
+          screenY: sy,
+          stageWidth: stageBox.width,
+          stageHeight: stageBox.height,
+          logicalWidth: logicalW,
+          logicalHeight: logicalH,
+          fitScale: baseScale,
+          touchLiftPx: MOBILE_LOUPE_TOUCH_LIFT_PX,
+        });
+        setLoupeLogical(jumped);
+        loupeDragRef.current = {
+          pointerId: event.pointerId,
+          mode: "direct",
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          startLx: jumped.lx,
+          startLy: jumped.ly,
+          moved: false,
+          startedInsideLens: false,
+        };
+      }
+      try {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      } catch {
+        // テスト環境等では無視
+      }
+      return;
+    }
+
+    if (!focusedBlock) return;
+    if ((event.target as HTMLElement | null)?.closest("button, a")) return;
+    focusDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      origPanX: focusPan.x,
+      origPanY: focusPan.y,
+      moved: false,
+    };
+    setIsDraggingFocus(true);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const handleFocusPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (magnifierOn && !isCoverView && !focusedBlock && stageRef.current) {
+      const rect = stageRef.current.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const lDrag = loupeDragRef.current;
+
+      if (lDrag && lDrag.pointerId === event.pointerId) {
+        const dx = event.clientX - lDrag.startClientX;
+        const dy = event.clientY - lDrag.startClientY;
+        if (!lDrag.moved && Math.hypot(dx, dy) > 8) {
+          lDrag.moved = true;
+        }
+        event.preventDefault();
+        if (lDrag.mode === "relative") {
+          setLoupeLogical(
+            applyRelativeLoupeDrag({
+              startLogicalX: lDrag.startLx,
+              startLogicalY: lDrag.startLy,
+              deltaScreenX: dx,
+              deltaScreenY: dy,
+              fitScale: baseScale,
+              logicalWidth: logicalW,
+              logicalHeight: logicalH,
+            })
+          );
+        } else {
+          setLoupeLogical(
+            screenPointToLoupeLogical({
+              screenX: sx,
+              screenY: sy,
+              stageWidth: stageBox.width,
+              stageHeight: stageBox.height,
+              logicalWidth: logicalW,
+              logicalHeight: logicalH,
+              fitScale: baseScale,
+              touchLiftPx: MOBILE_LOUPE_TOUCH_LIFT_PX,
+            })
+          );
+        }
+        return;
+      }
+
+      if (event.pointerType === "mouse" || !isMobile) {
+        setLoupeLogical(
+          screenPointToLoupeLogical({
+            screenX: sx,
+            screenY: sy,
+            stageWidth: stageBox.width,
+            stageHeight: stageBox.height,
+            logicalWidth: logicalW,
+            logicalHeight: logicalH,
+            fitScale: baseScale,
+          })
+        );
+      }
+      return;
+    }
+
+    const drag = focusDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
+    const maxPanX = Math.max(240, logicalW * baseScale * focusZoom * 0.48);
+    const maxPanY = Math.max(200, logicalH * baseScale * focusZoom * 0.48);
+    setFocusPan({
+      x: Math.max(-maxPanX, Math.min(maxPanX, drag.origPanX + dx)),
+      y: Math.max(-maxPanY, Math.min(maxPanY, drag.origPanY + dy)),
+    });
+  };
+
+  const handleFocusPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    const lDrag = loupeDragRef.current;
+    if (lDrag && lDrag.pointerId === event.pointerId) {
+      if (lDrag.moved || !lDrag.startedInsideLens) {
+        suppressNextLoupeClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextLoupeClickRef.current = false;
+        }, 160);
+      }
+      try {
+        event.currentTarget.releasePointerCapture?.(event.pointerId);
+      } catch {
+        // 無視
+      }
+      loupeDragRef.current = null;
+      return;
+    }
+
+    const drag = focusDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    focusDragRef.current = null;
+    setIsDraggingFocus(false);
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+  };
+
+  const rigTransform = useMemo(() => {
+    const baseX = (stageBox.width - logicalW * baseScale) / 2;
+    const baseY = (stageBox.height - logicalH * baseScale) / 2;
+    if (!focusedBlock || !focusTargetRect || isCoverView) {
+      return `translate3d(${baseX}px, ${baseY}px, 0px) scale(${baseScale})`;
+    }
+    const targetCx = focusTargetRect.x + focusTargetRect.width / 2;
+    const targetCy = focusTargetRect.y + focusTargetRect.height / 2;
+    const totalScale = baseScale * focusZoom;
+    const tx = stageBox.width / 2 - targetCx * totalScale + focusPan.x;
+    const ty = stageBox.height / 2 - targetCy * totalScale + focusPan.y;
+    return `translate3d(${tx}px, ${ty}px, 0px) scale(${totalScale})`;
+  }, [
+    baseScale,
+    focusPan.x,
+    focusPan.y,
+    focusTargetRect,
+    focusZoom,
+    focusedBlock,
+    isCoverView,
+    logicalH,
+    logicalW,
+    stageBox.height,
+    stageBox.width,
+  ]);
+
+  const sceneKey = sceneOverride ?? publication.config.scene;
+  const scenePreset = SCENE_PRESETS[sceneKey];
+
+  const handleBackClick = () => {
+    if (onBackToStand) {
+      onBackToStand();
+      return;
+    }
+    window.location.href = `${assetBase}?bay=magazine`;
+  };
+
+  const handleOpenArchiveClick = () => {
+    if (onOpenArchive) {
+      onOpenArchive();
+      return;
+    }
+    window.location.href = `${assetBase}${publication.config.id}/archive/`;
+  };
+
+  const handleSelectEdition = (editionId: string) => {
+    setSelectedEditionId(editionId);
+    setPageCursor(-1);
+    setFocusedSlug(null);
+    setLandedSlug(null);
+    setBackNumbersOpen(false);
+    onSelectEdition?.(editionId);
+  };
+
+  // 目次クリックも瞬間移動せず、常に目的方向へ 3D ページめくりで移動
+  const handleJumpToSheet = useCallback(
+    (sheetIdx: number) => {
+      setSheetListOpen(false);
+      turnToCursor(sheetIdx);
+    },
+    [turnToCursor]
+  );
+
+  const pageLabel = isCoverView
+    ? `表紙 / 全${sheets.length}P`
+    : isMobile
+      ? `${firstSheet?.page ?? alignedCursor + 1}P / 全${sheets.length}P`
+      : secondSheet
+        ? `${firstSheet?.page ?? alignedCursor + 1}–${secondSheet.page}P / 全${sheets.length}P`
+        : `${firstSheet?.page ?? alignedCursor + 1}P / 全${sheets.length}P`;
+
+  const displayLeftSheet = useMemo<ComposedSheet | null>(() => {
+    if (turning?.phase !== "animating" || turning.singlePage) {
+      return leftSheet;
+    }
+    if (turning.physicalDir === "next") {
+      // めくり元が左面 → 捲り上がった下に見えるのは遷移先見開きの左面
+      const targetFirst = sheets[turning.targetCursor] ?? null;
+      const targetSecond = sheets[turning.targetCursor + 1] ?? null;
+      return isRtl ? targetSecond : targetFirst;
+    }
+    return leftSheet;
+  }, [isRtl, leftSheet, sheets, turning]);
+
+  const displayRightSheet = useMemo<ComposedSheet | null>(() => {
+    if (turning?.phase !== "animating" || turning.singlePage) {
+      return rightSheet;
+    }
+    if (turning.physicalDir === "prev") {
+      // めくり元が右面 → 捲り上がった下に見えるのは遷移先見開きの右面
+      const targetFirst = sheets[turning.targetCursor] ?? null;
+      const targetSecond = sheets[turning.targetCursor + 1] ?? null;
+      return isRtl ? targetFirst : targetSecond;
+    }
+    return rightSheet;
+  }, [isRtl, rightSheet, sheets, turning]);
+
+  const turnOverlay =
+    turning && turning.phase === "animating" ? (
+      <NewspaperTurn3D
+        backCanvas={turning.backCanvas}
+        backSheet={turning.backSheet}
+        direction={turning.physicalDir}
+        frontCanvas={turning.frontCanvas}
+        frontSheet={turning.frontSheet}
+        onComplete={handleTurnComplete}
+        paperTint={pubStyle.paperTint || "#faf9f6"}
+        publicationTitle={publication.config.title}
+        singlePage={turning.singlePage}
+        spreadHeight={turning.spreadHeight}
+        spreadWidth={turning.spreadWidth}
+        staticProgress={resolvedPreviewTurn}
+        surface="magazine"
+      />
+    ) : null;
+
+  const coverHingeOverlay =
+    coverTransition?.stage === "hinge" ? (
+      <CoverHingeOverlay
+        assetBase={assetBase}
+        direction={coverTransition.direction}
+        edition={activeEdition}
+        isRtl={isRtl}
+        publication={publication}
+      />
+    ) : null;
+
+  const spreadView = (
+    <MagazineBookSpread
+      activeEdition={activeEdition}
+      allSheets={sheets}
+      assetBase={assetBase}
+      binding={binding}
+      coverTransition={coverTransition}
+      focusedSlug={focusedSlug}
+      isMobile={isMobile}
+      isRtl={isRtl}
+      isVertical={isVertical}
+      leftPageRef={leftPageRef}
+      leftSheet={displayLeftSheet}
+      onFigureClick={handleFigureClick}
+      onFigureKeyDown={handleFigureKeyDown}
+      onJumpToSheet={handleJumpToSheet}
+      onOpenClipping={setClippingArticle}
+      onSelectArticle={handleOpenArticle}
+      publication={publication}
+      rightPageRef={rightPageRef}
+      rightSheet={displayRightSheet}
+      spreadGridRef={spreadGridRef}
+      spreadOverlay={turnOverlay}
+      coverOverlay={coverHingeOverlay}
+      stagingPageRef={stagingPageRef}
+      stagingSheet={turning?.stagingSheet ?? null}
+      stagingSide={turning?.stagingSide ?? "left"}
+    />
+  );
+
+  const loupeSpreadView = (
+    <MagazineBookSpread
+      activeEdition={activeEdition}
+      allSheets={sheets}
+      assetBase={assetBase}
+      binding={binding}
+      focusedSlug={null}
+      isMobile={isMobile}
+      isRtl={isRtl}
+      isVertical={isVertical}
+      leftSheet={leftSheet}
+      onFigureClick={handleFigureClick}
+      onFigureKeyDown={handleFigureKeyDown}
+      onJumpToSheet={handleJumpToSheet}
+      onOpenClipping={setClippingArticle}
+      onSelectArticle={handleOpenArticle}
+      publication={publication}
+      rightSheet={rightSheet}
+    />
+  );
+
+  return (
+    <section
+      aria-label={publication.config.title}
+      className="baiten-viewer baiten-viewer--magazine"
+      data-binding={binding}
+      data-format="magazine"
+      data-headline-font={pubStyle.headlineFont}
+      data-hud-bottom={showBottomHud ? "visible" : "hidden"}
+      data-hud-top={showTopHud ? "visible" : "hidden"}
+      data-paper-finish={publication.config.paperFinish ?? "matte"}
+      data-photo-treatment={pubStyle.photoTreatment}
+      data-reading-direction={publication.readingDirection}
+      data-scene={sceneKey}
+      data-text-size={textSize}
+      data-writing-mode={publication.writingMode}
+      dir="ltr"
+      onPointerLeave={handleViewerPointerLeave}
+      onPointerMove={handleViewerPointerMove}
+      style={
+        {
+          ...styleVars,
+          "--baiten-mag-text-scale": String(textScale),
+          backgroundColor: scenePreset.fallbackColor,
+          backgroundImage: `url(${scenePreset.backgroundUrl})`,
+        } as CSSProperties
+      }
+    >
+      <div
+        aria-hidden="true"
+        className="baiten-viewer__scrim"
+        style={{ background: scenePreset.scrimGradient }}
+      />
+
+      <header className="baiten-reader-topbar" dir="ltr">
+        <div className="baiten-reader-topbar__left">
+          {focusedBlock ? (
+            <button
+              aria-label="紙面全体へ戻る"
+              className="baiten-glass-btn"
+              onClick={() => setFocusedSlug(null)}
+              type="button"
+            >
+              <ChevronLeft aria-hidden="true" size={16} />
+              <span>
+                <span className="baiten-mobile-hide">紙面</span>全体へ
+                <span className="baiten-mobile-hide">戻る</span>
+              </span>
+            </button>
+          ) : (
+            <button
+              aria-label="売店へ戻る"
+              className="baiten-glass-btn"
+              onClick={handleBackClick}
+              type="button"
+            >
+              <Store aria-hidden="true" size={16} />
+              <span>
+                売店<span className="baiten-mobile-hide">へ戻る</span>
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div
+          className={`baiten-reader-topbar__center${focusedBlock ? " is-hidden-mobile" : ""}`}
+        >
+          {!isCoverView ? (
+            <div
+              aria-label="閲覧モード切替"
+              className="baiten-segmented baiten-segmented--reader"
+              role="tablist"
+            >
+              <button
+                aria-selected={!magnifierOn && !focusedBlock}
+                className={`baiten-segmented__btn${!magnifierOn && !focusedBlock ? " is-active" : ""}`}
+                onClick={() => {
+                  setMagnifierOn(false);
+                  setFocusedSlug(null);
+                }}
+                role="tab"
+                type="button"
+              >
+                全体
+              </button>
+              <button
+                aria-selected={magnifierOn && !focusedBlock}
+                className={`baiten-segmented__btn${magnifierOn && !focusedBlock ? " is-active" : ""}`}
+                onClick={() => {
+                  if (magnifierOn && !focusedBlock) {
+                    setMagnifierOn(false);
+                  } else {
+                    enableMagnifier();
+                  }
+                }}
+                role="tab"
+                type="button"
+              >
+                虫眼鏡
+              </button>
+              {focusedBlock ? (
+                <button
+                  aria-selected={true}
+                  className="baiten-segmented__btn is-active"
+                  role="tab"
+                  type="button"
+                >
+                  記事拡大
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="baiten-reader-topbar__right">
+          {focusedBlock ? (
+            <>
+              <button
+                aria-label="全文リーダー"
+                className="baiten-glass-btn"
+                onClick={() => setClippingArticle(focusedBlock.article)}
+                type="button"
+              >
+                <BookOpen aria-hidden="true" size={15} />
+                <span className="baiten-glass-btn__clip-label">
+                  全文<span className="baiten-mobile-hide">リーダー</span>
+                </span>
+              </button>
+              <fieldset aria-label="拡大倍率" className="baiten-zoom-stepper">
+                <button
+                  aria-label="縮小"
+                  className="baiten-zoom-stepper__btn"
+                  onClick={() =>
+                    setFocusZoom((z) =>
+                      Math.max(1.15, Number((z - 0.15).toFixed(2)))
+                    )
+                  }
+                  type="button"
+                >
+                  <Minus aria-hidden="true" size={14} />
+                </button>
+                <span className="baiten-zoom-stepper__value">
+                  {Math.round(focusZoom * 100)}%
+                </span>
+                <button
+                  aria-label="拡大"
+                  className="baiten-zoom-stepper__btn"
+                  onClick={() =>
+                    setFocusZoom((z) =>
+                      Math.min(2.1, Number((z + 0.15).toFixed(2)))
+                    )
+                  }
+                  type="button"
+                >
+                  <Plus aria-hidden="true" size={14} />
+                </button>
+              </fieldset>
+            </>
+          ) : (
+            <>
+              {!isCoverView ? (
+                <>
+                  <fieldset
+                    aria-label="文字サイズ"
+                    className="baiten-mag-textsize baiten-mag-textsize--desktop"
+                  >
+                    {MAGAZINE_TEXT_SIZE_PRESETS.map((preset) => (
+                      <button
+                        aria-pressed={textSize === preset.id}
+                        className={`baiten-mag-textsize__btn${textSize === preset.id ? " is-active" : ""}`}
+                        key={preset.id}
+                        onClick={() => handleChangeTextSize(preset.id)}
+                        title={`文字サイズ: ${preset.label}（${preset.description}）`}
+                        type="button"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </fieldset>
+                  <button
+                    aria-label={`A${textSizePreset.shortLabel} 文字サイズ切替（現在：${textSizePreset.label}）`}
+                    className="baiten-glass-btn baiten-mag-textsize--mobile"
+                    onClick={() =>
+                      handleChangeTextSize(cycleMagazineTextSize(textSize))
+                    }
+                    type="button"
+                  >
+                    <span className="baiten-mag-textsize__mobile-tag">
+                      A{textSizePreset.shortLabel}
+                    </span>
+                  </button>
+                </>
+              ) : null}
+              <button
+                aria-label="バックナンバー"
+                className="baiten-glass-btn"
+                onClick={() => {
+                  if (onOpenBackNumbers) {
+                    onOpenBackNumbers();
+                  } else {
+                    setBackNumbersOpen(true);
+                  }
+                }}
+                type="button"
+              >
+                <Newspaper aria-hidden="true" size={15} />
+                <span className="baiten-glass-btn__label">バックナンバー</span>
+              </button>
+              <button
+                aria-label="検索"
+                className="baiten-glass-btn"
+                onClick={() => {
+                  if (onOpenSearch) {
+                    onOpenSearch();
+                  } else {
+                    setSearchOpen(true);
+                  }
+                }}
+                type="button"
+              >
+                <Search aria-hidden="true" size={15} />
+                <span className="baiten-glass-btn__label">検索</span>
+              </button>
+              <button
+                aria-label="目次"
+                className="baiten-glass-btn"
+                onClick={() => {
+                  if (onOpenSheetList) {
+                    onOpenSheetList();
+                  } else {
+                    setSheetListOpen(true);
+                  }
+                }}
+                type="button"
+              >
+                <List aria-hidden="true" size={15} />
+                <span className="baiten-glass-btn__label">目次</span>
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      <main
+        className={`baiten-stage${focusedBlock ? " is-focused" : ""}${isDraggingFocus ? " is-dragging" : ""}${magnifierOn ? " is-magnifier-active" : ""}`}
+        data-mode={
+          focusedBlock
+            ? "article-focus"
+            : magnifierOn
+              ? "magnifier"
+              : "overview"
+        }
+        onClick={(event) => {
+          if (focusedBlock && event.target === event.currentTarget) {
+            setFocusedSlug(null);
+          }
+        }}
+        onKeyDown={() => {}}
+        onPointerCancel={handleFocusPointerUp}
+        onPointerDown={handleFocusPointerDown}
+        onPointerMove={handleFocusPointerMove}
+        onPointerUp={handleFocusPointerUp}
+        onTouchEnd={handleStageTouchEnd}
+        onTouchStart={handleStageTouchStart}
+        ref={stageRef}
+      >
+        <div
+          className={`baiten-camera-rig${isDraggingFocus ? " is-dragging" : ""}`}
+          style={{
+            width: logicalW,
+            height: logicalH,
+            transform: rigTransform,
+          }}
+        >
+          {isCoverView ? (
+            <ClosedMagazineCover
+              assetBase={assetBase}
+              edition={activeEdition}
+              isRtl={isRtl}
+              onOpenCover={() => startTurn("forward")}
+              publication={publication}
+            />
+          ) : coverTransition?.stage === "travel" ? (
+            <CoverTravelOverlay
+              assetBase={assetBase}
+              direction={coverTransition.direction}
+              edition={activeEdition}
+              isRtl={isRtl}
+              publication={publication}
+            />
+          ) : (
+            spreadView
+          )}
+        </div>
+
+        {magnifierOn && !isCoverView && !focusedBlock ? (
+          <OpticalLoupe
+            diameter={loupeGeo.diameter}
+            logicalHeight={logicalH}
+            logicalWidth={logicalW}
+            logicalX={loupeLogical.lx}
+            logicalY={loupeLogical.ly}
+            magnifiedScale={loupeGeo.magnifiedScale}
+            onActivate={handleLoupeActivate}
+            screenX={loupeGeo.screenX}
+            screenY={loupeGeo.screenY}
+          >
+            <div
+              className="baiten-mag-loupe-host"
+              style={{ width: logicalW, height: logicalH }}
+            >
+              {loupeSpreadView}
+            </div>
+          </OpticalLoupe>
+        ) : null}
+      </main>
+
+      <footer className="baiten-reader-bottombar" dir="ltr">
+        <div className="baiten-bottom-pill">
+          {isCoverView ? (
+            <>
+              <span className="baiten-bottom-pill__label">
+                <strong>{publication.config.title}</strong>
+                <span>{pageLabel}</span>
+              </span>
+              <span aria-hidden="true" className="baiten-bottom-pill__sep">
+                |
+              </span>
+              <button
+                className="baiten-bottom-pill__turn-btn baiten-bottom-pill__turn-btn--accent"
+                disabled={!canGoForward}
+                onClick={() => startTurn("forward")}
+                type="button"
+              >
+                {isRtl ? (
+                  <>
+                    <ChevronLeft aria-hidden="true" size={16} />
+                    <span>表紙を開く</span>
+                  </>
+                ) : (
+                  <>
+                    <span>表紙を開く</span>
+                    <ChevronRight aria-hidden="true" size={16} />
+                  </>
+                )}
+              </button>
+            </>
+          ) : isRtl ? (
+            <>
+              <button
+                className="baiten-bottom-pill__turn-btn"
+                disabled={
+                  !canGoForward || Boolean(turning) || Boolean(coverTransition)
+                }
+                onClick={() => startTurn("forward")}
+                type="button"
+              >
+                <ChevronLeft aria-hidden="true" size={16} />
+                <span>次のページ</span>
+              </button>
+              <span aria-hidden="true" className="baiten-bottom-pill__sep">
+                |
+              </span>
+              <span className="baiten-bottom-pill__label">
+                <strong>{publication.config.title}</strong>
+                <span>{pageLabel}</span>
+              </span>
+              <span aria-hidden="true" className="baiten-bottom-pill__sep">
+                |
+              </span>
+              <button
+                className="baiten-bottom-pill__turn-btn"
+                disabled={
+                  !canGoBackward || Boolean(turning) || Boolean(coverTransition)
+                }
+                onClick={() => startTurn("backward")}
+                type="button"
+              >
+                <span>{alignedCursor <= 0 ? "表紙へ" : "前のページ"}</span>
+                <ChevronRight aria-hidden="true" size={16} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="baiten-bottom-pill__turn-btn"
+                disabled={
+                  !canGoBackward || Boolean(turning) || Boolean(coverTransition)
+                }
+                onClick={() => startTurn("backward")}
+                type="button"
+              >
+                <ChevronLeft aria-hidden="true" size={16} />
+                <span>{alignedCursor <= 0 ? "表紙へ" : "前のページ"}</span>
+              </button>
+              <span aria-hidden="true" className="baiten-bottom-pill__sep">
+                |
+              </span>
+              <span className="baiten-bottom-pill__label">
+                <strong>{publication.config.title}</strong>
+                <span>{pageLabel}</span>
+              </span>
+              <span aria-hidden="true" className="baiten-bottom-pill__sep">
+                |
+              </span>
+              <button
+                className="baiten-bottom-pill__turn-btn"
+                disabled={
+                  !canGoForward || Boolean(turning) || Boolean(coverTransition)
+                }
+                onClick={() => startTurn("forward")}
+                type="button"
+              >
+                <span>次のページ</span>
+                <ChevronRight aria-hidden="true" size={16} />
+              </button>
+            </>
+          )}
+        </div>
+      </footer>
+
+      <BackNumberDrawer
+        activeEditionId={activeEdition?.id}
+        editions={publication.editions}
+        onClose={() => setBackNumbersOpen(false)}
+        onOpenArchive={handleOpenArchiveClick}
+        onSelectEdition={handleSelectEdition}
+        open={backNumbersOpen}
+        publicationTitle={publication.config.title}
+      />
+
+      <PaperSearchDialog
+        articles={publication.allArticles}
+        onClose={() => setSearchOpen(false)}
+        onSelectArticle={(slug) => {
+          setSearchOpen(false);
+          handleOpenArticle(slug);
+        }}
+        open={searchOpen}
+        publicationTitle={publication.config.title}
+      />
+
+      <SheetListDrawer
+        activeSpreadIndex={Math.max(0, alignedCursor)}
+        onClose={() => setSheetListOpen(false)}
+        onJumpToSpread={handleJumpToSheet}
+        onSelectArticle={(slug) => {
+          setSheetListOpen(false);
+          handleOpenArticle(slug);
+        }}
+        open={sheetListOpen}
+        publicationTitle={publication.config.title}
+        sheets={sheets}
+      />
+
+      <NewspaperClippingModal
+        article={clippingArticle}
+        assetBase={assetBase}
+        edition={activeEdition}
+        onClose={() => setClippingArticle(null)}
+        onFigureClick={handleFigureClick}
+        onFigureKeyDown={handleFigureKeyDown}
+        publication={publication}
+      />
+
+      <FigureLightbox onClose={() => setLightbox(null)} payload={lightbox} />
+    </section>
+  );
+}
+
+/**
+ * 机上に置かれた「閉じた表紙」— Blender Cycles 物理プレート＋1枚絵表紙アート。
+ */
+function ClosedMagazineCover({
+  publication,
+  edition,
+  assetBase,
+  isRtl,
+  onOpenCover,
+  interactive = true,
+}: {
+  readonly publication: ComposedPublication;
+  readonly edition: ComposedEdition | null;
+  readonly assetBase: string;
+  readonly isRtl: boolean;
+  readonly onOpenCover?: () => void;
+  readonly interactive?: boolean;
+}): JSX.Element {
+  const { config, allArticles } = publication;
+  const cover = config.cover;
+  const lead = edition?.leadArticle ?? allArticles[0];
+  const heroPath = cover?.heroImage ?? lead?.heroImage;
+  const heroSrc = heroPath ? `${assetBase}${config.id}/${heroPath}` : undefined;
+  const showOverlay = cover?.overlay === true || !heroSrc;
+  const logoStyle = cover?.logoStyle ?? "bold-banner";
+  const badge = cover?.badge ?? edition?.label ?? "";
+  const tagline = cover?.tagline ?? lead?.title ?? config.description ?? "";
+  const sublines = cover?.sublines ?? [];
+  const plateUrl = isRtl ? magazineCoverPlateRtlUrl : magazineCoverPlateLtrUrl;
+  const className = `baiten-mag-cover baiten-mag-cover--${logoStyle}${showOverlay ? " has-overlay" : " is-artwork-only"}${interactive ? "" : " is-static"}`;
+
+  const inner = (
+    <>
+      {/* Blender 物理カバーシェル（積層小口＋卓上接地影） */}
+      <img
+        alt=""
+        aria-hidden="true"
+        className="baiten-mag-cover__plate"
+        decoding="async"
+        src={plateUrl}
+      />
+
+      <span className="baiten-mag-cover__face">
+        {heroSrc ? (
+          <img
+            alt={interactive ? config.title : ""}
+            className="baiten-mag-cover__photo"
+            decoding="async"
+            fetchPriority="high"
+            height={1200}
+            src={heroSrc}
+            width={896}
+          />
+        ) : null}
+        {showOverlay ? (
+          <div aria-hidden="true" className="baiten-mag-cover__scrim" />
+        ) : null}
+        <div aria-hidden="true" className="baiten-mag-cover__sheen" />
+        <div aria-hidden="true" className="baiten-mag-cover__spine" />
+
+        {showOverlay ? (
+          <div className="baiten-mag-cover__inner">
+            <div className="baiten-mag-cover__header">
+              <h1 className="baiten-mag-cover__logo">{config.title}</h1>
+              {badge ? (
+                <span className="baiten-mag-cover__badge">{badge}</span>
+              ) : null}
+            </div>
+
+            <div className="baiten-mag-cover__footer">
+              {tagline ? (
+                <p className="baiten-mag-cover__tagline">{tagline}</p>
+              ) : null}
+              {sublines.length > 0 ? (
+                <ul className="baiten-mag-cover__sublines">
+                  {sublines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </div>
+        ) : interactive ? (
+          <span className="baiten-sr-only">{config.title}</span>
+        ) : null}
+
+        {/* 表紙を開く角のめくりヒント */}
+        {interactive ? (
+          <span aria-hidden="true" className="baiten-mag-cover__corner-curl" />
+        ) : null}
+      </span>
+    </>
+  );
+
+  if (!interactive) {
+    return (
+      <div
+        aria-hidden="true"
+        className={className}
+        data-binding={config.binding ?? "perfect"}
+        data-paper-finish={config.paperFinish ?? "matte"}
+        data-reading-direction={isRtl ? "rtl" : "ltr"}
+      >
+        {inner}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      aria-label={`${config.title}の表紙を開く`}
+      className={className}
+      data-binding={config.binding ?? "perfect"}
+      data-paper-finish={config.paperFinish ?? "matte"}
+      data-reading-direction={isRtl ? "rtl" : "ltr"}
+      onClick={onOpenCover}
+      type="button"
+    >
+      {inner}
+    </button>
+  );
+}
+
+/**
+ * 表紙 ⇔ 見開きの水平スライド層（open: 中央→2P半面 / close: 2P半面→中央へ可逆スライド）。
+ */
+function CoverTravelOverlay({
+  publication,
+  edition,
+  assetBase,
+  isRtl,
+  direction,
+}: {
+  readonly publication: ComposedPublication;
+  readonly edition: ComposedEdition | null;
+  readonly assetBase: string;
+  readonly isRtl: boolean;
+  readonly direction: "open" | "close";
+}): JSX.Element {
+  return (
+    <div
+      aria-hidden="true"
+      className={`baiten-mag-cover-travel is-${direction} is-${isRtl ? "rtl" : "ltr"}`}
+      data-direction={direction}
+      data-testid="baiten-cover-travel"
+    >
+      <div className="baiten-mag-cover-travel__book">
+        <ClosedMagazineCover
+          assetBase={assetBase}
+          edition={edition}
+          interactive={false}
+          isRtl={isRtl}
+          publication={publication}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 表紙 ⇔ 最初の見開きの 3D ヒンジ開閉オーバーレイ（LTR/RTL両対応）。
+ */
+function CoverHingeOverlay({
+  publication,
+  edition,
+  assetBase,
+  isRtl,
+  direction,
+}: {
+  readonly publication: ComposedPublication;
+  readonly edition: ComposedEdition | null;
+  readonly assetBase: string;
+  readonly isRtl: boolean;
+  readonly direction: "open" | "close";
+}): JSX.Element {
+  const { config, allArticles } = publication;
+  const cover = config.cover;
+  const lead = edition?.leadArticle ?? allArticles[0];
+  const heroPath = cover?.heroImage ?? lead?.heroImage;
+  const heroSrc = heroPath ? `${assetBase}${config.id}/${heroPath}` : undefined;
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`baiten-mag-cover-hinge is-${direction} is-${isRtl ? "rtl" : "ltr"}`}
+      data-testid="baiten-cover-hinge"
+    >
+      <div className="baiten-mag-cover-hinge__leaf">
+        <div className="baiten-mag-cover-hinge__front">
+          {heroSrc ? (
+            <img alt="" className="baiten-mag-cover__photo" src={heroSrc} />
+          ) : (
+            <div className="baiten-mag-cover-hinge__fallback">
+              <span>{config.title}</span>
+            </div>
+          )}
+          <div className="baiten-mag-cover__sheen" />
+          <div className="baiten-mag-cover__spine" />
+        </div>
+        <div className="baiten-mag-cover-hinge__inside" />
+      </div>
+    </div>
+  );
+}
+
+function MagazineBookSpread({
+  publication,
+  activeEdition,
+  allSheets,
+  binding,
+  coverTransition,
+  leftSheet,
+  rightSheet,
+  stagingSheet,
+  stagingSide = "left",
+  focusedSlug,
+  assetBase,
+  isMobile,
+  isRtl,
+  isVertical,
+  spreadGridRef,
+  leftPageRef,
+  rightPageRef,
+  stagingPageRef,
+  spreadOverlay,
+  coverOverlay,
+  onJumpToSheet,
+  onSelectArticle,
+  onOpenClipping,
+  onFigureClick,
+  onFigureKeyDown,
+}: {
+  readonly publication: ComposedPublication;
+  readonly activeEdition: ComposedEdition | null;
+  readonly allSheets: readonly ComposedSheet[];
+  readonly binding: "perfect" | "saddle";
+  readonly coverTransition?: CoverTransitionState | null;
+  readonly leftSheet: ComposedSheet | null;
+  readonly rightSheet: ComposedSheet | null;
+  readonly stagingSheet?: ComposedSheet | null;
+  readonly stagingSide?: "left" | "right";
+  readonly focusedSlug: string | null;
+  readonly assetBase: string;
+  readonly isMobile: boolean;
+  readonly isRtl: boolean;
+  readonly isVertical: boolean;
+  readonly spreadGridRef?: RefObject<HTMLDivElement | null>;
+  readonly leftPageRef?: RefObject<HTMLDivElement | null>;
+  readonly rightPageRef?: RefObject<HTMLDivElement | null>;
+  readonly stagingPageRef?: RefObject<HTMLDivElement | null>;
+  readonly spreadOverlay?: ReactNode;
+  readonly coverOverlay?: ReactNode;
+  readonly onJumpToSheet: (sheetIdx: number) => void;
+  readonly onSelectArticle: (slug: string) => void;
+  readonly onOpenClipping: (article: Article) => void;
+  readonly onFigureClick: (
+    event: MouseEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+  readonly onFigureKeyDown: (
+    event: KeyboardEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+}): JSX.Element {
+  const mobileSheet = isRtl ? rightSheet : leftSheet;
+  const spreadPlateUrl =
+    binding === "saddle" ? magazineSpreadSaddleUrl : magazineSpreadPerfectUrl;
+  const hasFullBleed =
+    leftSheet?.template === "full-bleed-image" ||
+    rightSheet?.template === "full-bleed-image";
+
+  return (
+    <div
+      className={`baiten-mag-book${isMobile ? " is-mobile" : ""}${coverTransition ? ` is-cover-${coverTransition.direction} is-${isRtl ? "rtl" : "ltr"}` : ""}`}
+      data-binding={binding}
+      data-paper-finish={publication.config.paperFinish ?? "matte"}
+      data-reading-direction={isRtl ? "rtl" : "ltr"}
+    >
+      {/* Blender Cycles レンダリングの物理見開きプレート（紙束積層＋ノド曲面＋中綴じホチキス＋接地影） */}
+      {!isMobile ? (
+        <img
+          alt=""
+          aria-hidden="true"
+          className="baiten-mag-book__plate"
+          decoding="async"
+          src={spreadPlateUrl}
+        />
+      ) : null}
+
+      <div
+        className={`baiten-mag-spread${isMobile ? " is-mobile" : ""}`}
+        ref={spreadGridRef}
+      >
+        {isMobile ? (
+          <div
+            className="baiten-mag-page baiten-mag-page--single"
+            ref={rightPageRef}
+          >
+            {mobileSheet ? (
+              <MagazinePageCanvas
+                allSheets={allSheets}
+                assetBase={assetBase}
+                edition={activeEdition}
+                focusedSlug={focusedSlug}
+                isVertical={isVertical}
+                onFigureClick={onFigureClick}
+                onFigureKeyDown={onFigureKeyDown}
+                onJumpToSheet={onJumpToSheet}
+                onOpenClipping={onOpenClipping}
+                onSelectArticle={onSelectArticle}
+                publication={publication}
+                sheet={mobileSheet}
+                side={isRtl ? "right" : "left"}
+              />
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <div
+              className="baiten-mag-page baiten-mag-page--left"
+              ref={leftPageRef}
+            >
+              {leftSheet ? (
+                <MagazinePageCanvas
+                  allSheets={allSheets}
+                  assetBase={assetBase}
+                  edition={activeEdition}
+                  focusedSlug={focusedSlug}
+                  isVertical={isVertical}
+                  onFigureClick={onFigureClick}
+                  onFigureKeyDown={onFigureKeyDown}
+                  onJumpToSheet={onJumpToSheet}
+                  onOpenClipping={onOpenClipping}
+                  onSelectArticle={onSelectArticle}
+                  publication={publication}
+                  sheet={leftSheet}
+                  side="left"
+                />
+              ) : (
+                <div className="baiten-mag-page__endpaper">
+                  <span>{publication.config.title}</span>
+                </div>
+              )}
+            </div>
+
+            <div
+              className="baiten-mag-page baiten-mag-page--right"
+              ref={rightPageRef}
+            >
+              {rightSheet ? (
+                <MagazinePageCanvas
+                  allSheets={allSheets}
+                  assetBase={assetBase}
+                  edition={activeEdition}
+                  focusedSlug={focusedSlug}
+                  isVertical={isVertical}
+                  onFigureClick={onFigureClick}
+                  onFigureKeyDown={onFigureKeyDown}
+                  onJumpToSheet={onJumpToSheet}
+                  onOpenClipping={onOpenClipping}
+                  onSelectArticle={onSelectArticle}
+                  publication={publication}
+                  sheet={rightSheet}
+                  side="right"
+                />
+              ) : (
+                <div className="baiten-mag-page__endpaper">
+                  <span>{publication.config.title}</span>
+                </div>
+              )}
+            </div>
+
+            {/* 全面画像（漫画等）でも中央綴じ目の立体感を維持する透過ノド陰影 */}
+            <div
+              aria-hidden="true"
+              className={`baiten-mag-gutter${hasFullBleed ? " is-strong" : ""}`}
+            />
+          </>
+        )}
+
+        {/* 裏ページ撮影用の完全独立オフスクリーン面（絶対にグリッド行を増やさない） */}
+        {stagingSheet ? (
+          <div
+            aria-hidden="true"
+            className={`baiten-mag-turn-staging baiten-mag-page--${stagingSide}`}
+            ref={stagingPageRef}
+          >
+            <MagazinePageCanvas
+              allSheets={allSheets}
+              assetBase={assetBase}
+              edition={activeEdition}
+              focusedSlug={null}
+              isVertical={isVertical}
+              onFigureClick={onFigureClick}
+              onFigureKeyDown={onFigureKeyDown}
+              onJumpToSheet={onJumpToSheet}
+              onOpenClipping={onOpenClipping}
+              onSelectArticle={onSelectArticle}
+              publication={publication}
+              sheet={stagingSheet}
+              side={stagingSide}
+            />
+          </div>
+        ) : null}
+
+        {spreadOverlay}
+        {coverOverlay}
+      </div>
+    </div>
+  );
+}
+
+function MagazinePageCanvas({
+  publication,
+  edition,
+  allSheets,
+  sheet,
+  side,
+  focusedSlug,
+  assetBase,
+  isVertical,
+  onJumpToSheet,
+  onSelectArticle,
+  onOpenClipping,
+  onFigureClick,
+  onFigureKeyDown,
+}: {
+  readonly publication: ComposedPublication;
+  readonly edition: ComposedEdition | null;
+  readonly allSheets: readonly ComposedSheet[];
+  readonly sheet: ComposedSheet;
+  readonly side: "left" | "right";
+  readonly focusedSlug: string | null;
+  readonly assetBase: string;
+  readonly isVertical: boolean;
+  readonly onJumpToSheet: (sheetIdx: number) => void;
+  readonly onSelectArticle: (slug: string) => void;
+  readonly onOpenClipping: (article: Article) => void;
+  readonly onFigureClick: (
+    event: MouseEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+  readonly onFigureKeyDown: (
+    event: KeyboardEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+}): JSX.Element {
+  const { config } = publication;
+  const assetPrefix = `${assetBase}${config.id}/`;
+
+  // 1. 全面1画像ページ（漫画・写真集・グラビア等）
+  if (sheet.template === "full-bleed-image") {
+    const block = sheet.blocks[0];
+    const pageImg = block?.pageImage;
+    const src = pageImg?.src
+      ? `${assetPrefix}${pageImg.src}`
+      : block?.article.heroImage
+        ? `${assetPrefix}${block.article.heroImage}`
+        : undefined;
+    const alt =
+      pageImg?.alt ?? block?.article.title ?? `${config.title} ${sheet.page}P`;
+
+    return (
+      <div
+        className={`baiten-mag-sheet baiten-mag-sheet--full-bleed baiten-mag-sheet--${side}`}
+        data-article-slug={block?.article.slug}
+        data-page={sheet.page}
+        data-template="full-bleed-image"
+      >
+        {src ? (
+          <figure
+            className="baiten-mag-bleed-figure"
+            data-figure-kind="image"
+            onClick={(event) => onFigureClick(event, alt)}
+            onKeyDown={(event) => onFigureKeyDown(event, alt)}
+          >
+            <img alt={alt} decoding="async" src={src} />
+            {pageImg?.caption ? (
+              <figcaption className="baiten-mag-bleed-caption">
+                {pageImg.caption}
+              </figcaption>
+            ) : null}
+          </figure>
+        ) : null}
+        <span className="baiten-mag-folio baiten-mag-folio--bleed">
+          {String(sheet.page).padStart(2, "0")}
+        </span>
+      </div>
+    );
+  }
+
+  // 2. 自動生成目次ページ（magazine-toc）
+  if (sheet.template === "magazine-toc") {
+    const tocItems = allSheets
+      .map((s, idx) => ({ sheet: s, idx }))
+      .filter(({ sheet: s }) => s.template !== "magazine-toc")
+      .flatMap(({ sheet: s, idx }) => {
+        const firstBlock = s.blocks[0];
+        if (!firstBlock) return [];
+        return [
+          {
+            key: `${s.page}-${firstBlock.article.slug}`,
+            sheetIdx: idx,
+            page: s.page,
+            section:
+              s.sectionLabel ?? firstBlock.article.kicker ?? config.category,
+            title: firstBlock.article.title,
+            subtitle: firstBlock.article.subtitle,
+            thumb: firstBlock.pageImage?.src ?? firstBlock.article.heroImage,
+          },
+        ];
+      });
+
+    return (
+      <div
+        className={`baiten-mag-sheet baiten-mag-sheet--toc baiten-mag-sheet--${side}`}
+        data-page={sheet.page}
+        data-template="magazine-toc"
+      >
+        <div className="baiten-mag-running">
+          <span>{config.title}</span>
+          <span>{sheet.sectionLabel ?? "CONTENTS"}</span>
+        </div>
+
+        <div className="baiten-mag-toc__head">
+          <span className="baiten-mag-toc__kicker">CONTENTS</span>
+          <h2 className="baiten-mag-toc__title">目次</h2>
+          {edition ? (
+            <span className="baiten-mag-toc__issue">{edition.label}</span>
+          ) : null}
+        </div>
+
+        <ol className="baiten-mag-toc__list">
+          {tocItems.map((item) => {
+            const thumbSrc = item.thumb
+              ? `${assetPrefix}${item.thumb}`
+              : undefined;
+            return (
+              <li className="baiten-mag-toc__item" key={item.key}>
+                <button
+                  className="baiten-mag-toc__btn"
+                  onClick={() => onJumpToSheet(item.sheetIdx)}
+                  type="button"
+                >
+                  <span className="baiten-mag-toc__page">
+                    {String(item.page).padStart(2, "0")}
+                  </span>
+                  {thumbSrc ? (
+                    <img
+                      alt=""
+                      className="baiten-mag-toc__thumb"
+                      decoding="async"
+                      src={thumbSrc}
+                    />
+                  ) : null}
+                  <span className="baiten-mag-toc__info">
+                    <span className="baiten-mag-toc__sec">{item.section}</span>
+                    <span className="baiten-mag-toc__article">
+                      {item.title}
+                    </span>
+                    {item.subtitle ? (
+                      <span className="baiten-mag-toc__sub">
+                        {item.subtitle}
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+
+        <div className="baiten-mag-footer">
+          <span className="baiten-mag-folio">
+            {String(sheet.page).padStart(2, "0")}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. 特集ページ・エディトリアルページ（横書きはページ全体縦スクロール、縦書きは本文のみ右→左スクロール）
+  const isFeature = sheet.template === "magazine-feature";
+  const pageScrollKey = `${sheet.page}:${sheet.blocks.map((b) => b.article.slug).join(",")}`;
+  const blocksNode = (
+    <div
+      className={`baiten-mag-blocks${sheet.blocks.length > 1 ? " is-multi" : ""}${isVertical ? " is-vertical" : " is-horizontal"}`}
+    >
+      {sheet.blocks.map((block) => (
+        <MagazineArticleBlock
+          assetPrefix={assetPrefix}
+          block={block}
+          focusedSlug={focusedSlug}
+          isVertical={isVertical}
+          key={block.article.slug}
+          onFigureClick={onFigureClick}
+          onFigureKeyDown={onFigureKeyDown}
+          onOpenClipping={onOpenClipping}
+          onSelectArticle={onSelectArticle}
+        />
+      ))}
+    </div>
+  );
+
+  return (
+    <div
+      className={`baiten-mag-sheet ${isFeature ? "baiten-mag-sheet--feature" : "baiten-mag-sheet--editorial"} baiten-mag-sheet--${side}${isVertical ? " is-vertical" : " is-horizontal"}`}
+      data-page={sheet.page}
+      data-template={sheet.template}
+    >
+      <div className="baiten-mag-running">
+        <span>{config.title}</span>
+        <span>
+          {sheet.sectionLabel ??
+            sheet.blocks[0]?.article.kicker ??
+            config.category}
+        </span>
+      </div>
+
+      {isVertical ? (
+        blocksNode
+      ) : (
+        <MagazineHorizontalPageScroll
+          key={pageScrollKey}
+          resetKey={pageScrollKey}
+        >
+          {blocksNode}
+        </MagazineHorizontalPageScroll>
+      )}
+
+      <div className="baiten-mag-footer">
+        <span className="baiten-mag-folio">
+          {String(sheet.page).padStart(2, "0")}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 横書き雑誌（horizontal-tb）向け：写真・見出し・図表・本文を丸ごと縦スクロールする1ページコンテナ。
+ */
+function MagazineHorizontalPageScroll({
+  resetKey,
+  children,
+}: {
+  readonly resetKey: string;
+  readonly children: ReactNode;
+}): JSX.Element {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [hasMoreScroll, setHasMoreScroll] = useState(false);
+
+  const syncScrollHint = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const overflow = el.scrollHeight - el.clientHeight;
+    setHasMoreScroll(overflow > 6 && el.scrollTop < overflow - 6);
+  }, []);
+
+  // ページ・記事が切り替わったら必ず先頭（scrollTop=0）から読み始められるようリセット
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resetKey 変化時に確実に先頭へ戻す
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+    syncScrollHint();
+  }, [resetKey, syncScrollHint]);
+
+  useEffect(() => {
+    syncScrollHint();
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(syncScrollHint);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [syncScrollHint]);
+
+  return (
+    <div
+      className={`baiten-mag-page-scroll-wrap${hasMoreScroll ? " has-more-scroll" : ""}`}
+    >
+      <div
+        className="baiten-mag-page-scroll"
+        onScroll={syncScrollHint}
+        ref={scrollRef}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function MagazineArticleBlock({
+  block,
+  assetPrefix,
+  focusedSlug,
+  isVertical,
+  onSelectArticle,
+  onOpenClipping,
+  onFigureClick,
+  onFigureKeyDown,
+}: {
+  readonly block: PlacedBlock;
+  readonly assetPrefix: string;
+  readonly focusedSlug: string | null;
+  readonly isVertical: boolean;
+  readonly onSelectArticle: (slug: string) => void;
+  readonly onOpenClipping: (article: Article) => void;
+  readonly onFigureClick: (
+    event: MouseEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+  readonly onFigureKeyDown: (
+    event: KeyboardEvent<HTMLElement>,
+    articleTitle: string
+  ) => void;
+}): JSX.Element {
+  const isFocused = focusedSlug === block.article.slug;
+  const isDimmed = Boolean(focusedSlug && !isFocused);
+  const paragraphs = useMemo(
+    () => extractMagazineParagraphs(block.article),
+    [block.article]
+  );
+  const figs = useMemo(
+    () => selectMagazineFigures(block.article, 1),
+    [block.article]
+  );
+  const richHtml = useMemo(() => {
+    const raw = block.article.bodyHtml?.trim();
+    if (!raw) return null;
+    return rewriteImgPrefix(raw, assetPrefix);
+  }, [assetPrefix, block.article.bodyHtml]);
+  const verticalProseHtml = useMemo(() => {
+    if (!richHtml) return null;
+    // 縦書き週刊誌では大型コード/表図版は上部の専用カードへ配置し、本文HTMLは2段縦書きフローで美しく組む
+    return stripEmbeddedFigures(richHtml);
+  }, [richHtml]);
+  const showDetachedFigures =
+    figs.length > 0 && (isVertical || richHtml === null);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [hasMoreScroll, setHasMoreScroll] = useState(false);
+
+  const syncScrollHint = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (isVertical) {
+      const overflow = el.scrollWidth - el.clientWidth;
+      // vertical-rl では scrollLeft は 0 から負方向へ進む
+      setHasMoreScroll(overflow > 6 && Math.abs(el.scrollLeft) < overflow - 6);
+    } else {
+      const overflow = el.scrollHeight - el.clientHeight;
+      setHasMoreScroll(overflow > 6 && el.scrollTop < overflow - 6);
+    }
+  }, [isVertical]);
+
+  // 縦書きブロックが切り替わったときも必ず先頭（右端/上端）から読み始められるようリセット
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 記事スラグ・書字方向切替時に確実に先頭へ戻す
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+    syncScrollHint();
+  }, [block.article.slug, isVertical, syncScrollHint]);
+
+  useEffect(() => {
+    syncScrollHint();
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(syncScrollHint);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [syncScrollHint]);
+
+  // 縦書きページ内スクロール時、縦ホイール操作でも右→左へ自然に進めるようにする
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !isVertical) return;
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        el.scrollLeft -= event.deltaY;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [isVertical]);
+
+  return (
+    <article
+      className={`baiten-mag-article${block.boxStyle && block.boxStyle !== "none" ? ` baiten-mag-article--${block.boxStyle}` : ""}${isFocused ? " is-focused-block" : ""}${isDimmed ? " is-dimmed-block" : ""}`}
+      data-article-slug={block.article.slug}
+    >
+      {block.article.heroImage && block.imagePlacement !== "none" ? (
+        <figure
+          className="baiten-mag-photo"
+          data-figure-kind="image"
+          onClick={(event) => onFigureClick(event, block.article.title)}
+          onKeyDown={(event) => onFigureKeyDown(event, block.article.title)}
+        >
+          <img
+            alt={block.article.heroCaption ?? block.article.title}
+            decoding="async"
+            height={540}
+            src={`${assetPrefix}${block.article.heroImage}`}
+            width={900}
+          />
+          {block.article.heroCaption ? (
+            <figcaption>{block.article.heroCaption}</figcaption>
+          ) : null}
+        </figure>
+      ) : null}
+
+      <div className="baiten-mag-article__head">
+        <div className="baiten-mag-article__meta-row">
+          {block.article.kicker ? (
+            <span className="baiten-mag-kicker">{block.article.kicker}</span>
+          ) : null}
+          <button
+            className="baiten-mag-reader-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenClipping(block.article);
+            }}
+            type="button"
+          >
+            <BookOpen aria-hidden="true" size={11} />
+            <span>全文リーダー</span>
+          </button>
+        </div>
+        <button
+          className="baiten-mag-title-btn"
+          onClick={() => onSelectArticle(block.article.slug)}
+          title={`${block.article.title}を拡大して読む`}
+          type="button"
+        >
+          <h2 className="baiten-mag-title">{block.article.title}</h2>
+        </button>
+        {block.article.subtitle ? (
+          <p className="baiten-mag-subtitle">{block.article.subtitle}</p>
+        ) : null}
+      </div>
+
+      {showDetachedFigures ? (
+        <div
+          className={`baiten-mag-figures${isVertical ? " is-vertical-inset" : ""}`}
+          dir="ltr"
+        >
+          {figs.map((fig) => (
+            <button
+              aria-label={`${block.article.title}の図表を拡大`}
+              className={`baiten-mag-fig-box baiten-mag-fig-box--${fig.kind}`}
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown図表HTML
+              dangerouslySetInnerHTML={{
+                __html: rewriteImgPrefix(fig.html, assetPrefix),
+              }}
+              key={fig.id}
+              onClick={(event) => onFigureClick(event, block.article.title)}
+              onKeyDown={(event) => onFigureKeyDown(event, block.article.title)}
+              type="button"
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {/* 縦書きは2段組み本文のみ右→左スクロール、横書きは全Markdown要素を本文フローで組版 */}
+      {isVertical ? (
+        <div
+          className={`baiten-mag-scroll-wrap${hasMoreScroll ? " has-more-scroll" : ""} is-vertical`}
+        >
+          <div
+            className="baiten-mag-scroll is-vertical"
+            onScroll={syncScrollHint}
+            ref={scrollRef}
+          >
+            {verticalProseHtml ? (
+              // biome-ignore lint/a11y/noStaticElementInteractions: 記事本文内の図表(.baiten-figure)クリックを拡大モーダルへ委譲する
+              <div
+                className="baiten-mag-prose is-vertical is-rich"
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown記事HTML
+                dangerouslySetInnerHTML={{ __html: verticalProseHtml }}
+                onClick={(event) => onFigureClick(event, block.article.title)}
+                onKeyDown={(event) =>
+                  onFigureKeyDown(event, block.article.title)
+                }
+              />
+            ) : (
+              <div className="baiten-mag-prose is-vertical">
+                {paragraphs.map((item) =>
+                  item.kind === "heading" ? (
+                    <h3 className="baiten-mag-subhead" key={item.key}>
+                      {item.text}
+                    </h3>
+                  ) : (
+                    <p key={item.key}>{item.text}</p>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : richHtml ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: 記事本文内の図表(.baiten-figure)クリックを拡大モーダルへ委譲する
+        <div
+          className="baiten-mag-prose is-horizontal is-rich"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown記事HTML
+          dangerouslySetInnerHTML={{ __html: richHtml }}
+          onClick={(event) => onFigureClick(event, block.article.title)}
+          onKeyDown={(event) => onFigureKeyDown(event, block.article.title)}
+        />
+      ) : (
+        <div className="baiten-mag-prose is-horizontal">
+          {paragraphs.map((item) =>
+            item.kind === "heading" ? (
+              <h3 className="baiten-mag-subhead" key={item.key}>
+                {item.text}
+              </h3>
+            ) : (
+              <p key={item.key}>{item.text}</p>
+            )
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+interface MagUnit {
+  readonly key: string;
+  readonly kind: "heading" | "paragraph";
+  readonly text: string;
+}
+
+function extractMagazineParagraphs(article: Article): MagUnit[] {
+  const units: MagUnit[] = [];
+  const raw = article.body
+    .replace(/\r\n/g, "\n")
+    .replace(/```[\s\S]*?```/g, "\n\n");
+  let seq = 0;
+  let buf: string[] = [];
+
+  const flush = () => {
+    const text = buf
+      .join("")
+      .replace(/[*_`[\]()]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text) {
+      seq += 1;
+      units.push({ key: `${article.slug}-p-${seq}`, kind: "paragraph", text });
+    }
+    buf = [];
+  };
+
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flush();
+      continue;
+    }
+    if (trimmed.startsWith("|") || /^!\[[^\]]*\]\([^)]*\)$/.test(trimmed)) {
+      flush();
+      continue;
+    }
+    const hm = trimmed.match(/^(#{2,3})\s+(.+)$/);
+    if (hm?.[2]) {
+      flush();
+      seq += 1;
+      units.push({
+        key: `${article.slug}-h-${seq}`,
+        kind: "heading",
+        text: hm[2].replace(/[*_`]/g, "").trim(),
+      });
+      continue;
+    }
+    if (trimmed.startsWith("# ")) continue;
+    buf.push(trimmed);
+  }
+  flush();
+
+  if (units.length === 0 && article.summary.trim()) {
+    units.push({
+      key: `${article.slug}-sum`,
+      kind: "paragraph",
+      text: article.summary.trim(),
+    });
+  }
+  return units.filter((u, idx) => {
+    if (u.kind !== "heading") return true;
+    return units[idx + 1]?.kind === "paragraph";
+  });
+}
+
+function selectMagazineFigures(article: Article, max: number): ArticleFigure[] {
+  const list = article.figures ?? [];
+  return list
+    .filter((f) => f.kind === "table" || f.kind === "code")
+    .slice(0, max);
+}
+
+function rewriteImgPrefix(html: string, prefix: string): string {
+  return html.replace(/src="(?!https?:|data:|\/|\.\.\/)([^"]+)"/g, (_, p) => {
+    return `src="${prefix}${String(p).replace(/^\.\//, "")}"`;
+  });
+}
+
+function stripEmbeddedFigures(html: string): string {
+  return html
+    .replace(
+      /<figure\b[^>]*class="[^"]*baiten-figure--(?:code|table|mermaid)[^"]*"[^>]*>[\s\S]*?<\/figure>/gi,
+      ""
+    )
+    .replace(/<h[23]\b[^>]*>[\s\S]*?<\/h[23]>\s*(?=<h[23]\b|$)/gi, "")
+    .trim();
+}

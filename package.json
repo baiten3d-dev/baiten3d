@@ -1,0 +1,108 @@
+{
+  "name": "baiten3d",
+  "version": "0.1.0",
+  "description": "Turn Markdown into interactive 3D newspapers and periodicals at a realistic station newsstand",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/adapters/react/index.d.ts",
+      "import": "./dist/adapters/react/index.js"
+    },
+    "./styles.css": "./dist/baiten3d.css"
+  },
+  "files": [
+    "dist",
+    "cli"
+  ],
+  "bin": {
+    "baiten3d": "./cli/cli.js",
+    "baiten": "./cli/cli.js"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && tsc --emitDeclarationOnly --declaration --noEmit false --outDir dist && vite build --config vite.site.config.ts",
+    "lint": "biome lint src cli tests",
+    "lint:fix": "biome lint --write src cli tests",
+    "format": "biome format --write src cli tests",
+    "format:check": "biome format src cli tests",
+    "check": "biome check src cli tests",
+    "check:fix": "biome check --write src cli tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "test:coverage": "vitest --coverage"
+  },
+  "keywords": [
+    "newspaper",
+    "magazine",
+    "newsstand",
+    "static-site-generator",
+    "markdown",
+    "vertical-writing",
+    "seo",
+    "react",
+    "3d",
+    "webgl",
+    "baiten3d"
+  ],
+  "author": "baiten3d-dev",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baiten3d-dev/baiten3d.git"
+  },
+  "bugs": {
+    "url": "https://github.com/baiten3d-dev/baiten3d/issues"
+  },
+  "homepage": "https://github.com/baiten3d-dev/baiten3d#readme",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "html-to-image": "^1.11.13",
+    "lucide-react": "^1.76.0",
+    "mime-types": "^3.0.2",
+    "parse5": "^8.1.1",
+    "rehype-highlight": "^7.0.2",
+    "rehype-sanitize": "^6.0.0",
+    "rehype-stringify": "^10.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.1",
+    "three": "^0.187.0",
+    "unified": "^11.0.5",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.1",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.1",
+    "jsdom": "^31.0.1",
+    "playwright-core": "^1.65.1",
+    "preact": "^10.26.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}
