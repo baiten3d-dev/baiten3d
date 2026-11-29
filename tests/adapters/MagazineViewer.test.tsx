@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MagazineViewer,
   NewspaperViewer,
@@ -8,6 +8,10 @@ import {
 import { composeSite } from "../../src/application/composeSite";
 import { composePublication } from "../../src/domain/layout";
 import type { Article, PublicationConfig } from "../../src/domain/types";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function makeArticle(overrides: Partial<Article> = {}): Article {
   return {
@@ -27,7 +31,8 @@ function makeArticle(overrides: Partial<Article> = {}): Article {
 }
 
 describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
-  it("雑誌は閉じた表紙から始まり、「表紙を開く」で見開きページへ展開できる（LTR左開き）", () => {
+  it("雑誌は閉じた表紙から始まり、開閉ともスライド⇔3Dヒンジの2段階可逆遷移・横書き全体スクロール・雑誌記事リーダーが動く", () => {
+    vi.useFakeTimers();
     const config: PublicationConfig = {
       id: "monthly-pixel",
       title: "MONTHLY PIXEL",
@@ -68,15 +73,60 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
     // 表紙1枚絵がある場合はデフォルトでHTMLテキストを重ねない
     expect(container.querySelector(".baiten-mag-cover__inner")).toBeNull();
 
+    // 1. 表紙を開く：まず2P側半面へ水平スライド（stage: travel）
     fireEvent.click(screen.getByRole("button", { name: "表紙を開く" }));
-    // 3D表紙開閉ヒンジオーバーレイが起動し、下の見開きも準備される
+    expect(screen.getByTestId("baiten-cover-travel")).toHaveAttribute(
+      "data-direction",
+      "open"
+    );
+
+    // 2. スライド完了後、背を軸に3Dヒンジで開く（stage: hinge）
+    act(() => {
+      vi.advanceTimersByTime(280);
+    });
     expect(screen.getByTestId("baiten-cover-hinge")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "目次" })).toBeInTheDocument();
-    expect(container.querySelector(".baiten-mag-scroll")).not.toBeNull();
+    // 横書き雑誌は写真・見出し・本文を丸ごと縦スクロールできる1ページコンテナを使う
+    expect(container.querySelector(".baiten-mag-page-scroll")).not.toBeNull();
     expect(screen.getAllByText("立体Web組版の美学").length).toBeGreaterThan(0);
+
+    // 3. ヒンジ完了後、通常見開きへ着地
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.queryByTestId("baiten-cover-hinge")).toBeNull();
+
+    // 4. 雑誌の全文リーダーは「新聞切り抜き」ではなく雑誌専用の「記事リーダー」で開く
+    fireEvent.click(screen.getByRole("button", { name: "全文リーダー" }));
+    expect(
+      container.querySelector(".baiten-clipping-sheet--magazine")
+    ).not.toBeNull();
+    expect(screen.getByText(/記事リーダー/)).toBeInTheDocument();
+    expect(screen.queryByText(/新聞切り抜き/)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "記事リーダーを閉じる" })
+    );
+
+    // 5. 表紙へ閉じる：まず3Dヒンジで閉じてから逆スライドで机の中央へ戻る
+    fireEvent.click(screen.getByRole("button", { name: "表紙へ" }));
+    expect(screen.getByTestId("baiten-cover-hinge")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByTestId("baiten-cover-travel")).toHaveAttribute(
+      "data-direction",
+      "close"
+    );
+    act(() => {
+      vi.advanceTimersByTime(280);
+    });
+    expect(
+      screen.getByRole("button", { name: "MONTHLY PIXELの表紙を開く" })
+    ).toBeInTheDocument();
   });
 
   it("pages[] を持つ記事は自動で 1ページ1画像（full-bleed-image）シートへ展開され、右開きで閲覧できる", () => {
+    vi.useFakeTimers();
     const comicConfig: PublicationConfig = {
       id: "comic-baiten",
       title: "コミック売店",
@@ -108,6 +158,9 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
 
     const { container } = render(<MagazineViewer publication={pub} />);
     fireEvent.click(screen.getByRole("button", { name: "表紙を開く" }));
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
     const bleedSheets = container.querySelectorAll(
       '[data-template="full-bleed-image"]'
     );

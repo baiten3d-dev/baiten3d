@@ -1,10 +1,12 @@
-import { Scissors, X } from "lucide-react";
+import { BookOpen, Scissors, X } from "lucide-react";
 import {
   type CSSProperties,
   type JSX,
   type KeyboardEvent,
   type MouseEvent,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -50,7 +52,32 @@ export function NewspaperClippingModal({
   onFigureClick,
   onFigureKeyDown,
 }: NewspaperClippingModalProps): JSX.Element | null {
-  const [verticalMode, setVerticalMode] = useState(false);
+  const isMagazine = publication.config.format === "magazine";
+  const defaultVertical =
+    isMagazine && publication.writingMode === "vertical-rl";
+  const [verticalMode, setVerticalMode] = useState(defaultVertical);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!article) return;
+    setVerticalMode(defaultVertical);
+  }, [article, defaultVertical]);
+
+  // 縦書きリーダー時、縦ホイールでも右→左へ自然に進めるようにする
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !verticalMode || !article) return;
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        el.scrollLeft -= event.deltaY;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [article, verticalMode]);
+
   const styleVars = useMemo(
     () =>
       publicationStyleToCssVars(resolvePublicationStyle(publication.config)),
@@ -64,11 +91,13 @@ export function NewspaperClippingModal({
     ? rewriteClippingImgs(article.bodyHtml, assetPrefix)
     : null;
 
+  const modalTitleLabel = isMagazine ? "記事リーダー" : "新聞切り抜き";
+
   return (
     <div
-      aria-label={`${article.title} — 新聞切り抜き`}
+      aria-label={`${article.title} — ${modalTitleLabel}`}
       aria-modal="true"
-      className="baiten-clipping-backdrop"
+      className={`baiten-clipping-backdrop${isMagazine ? " baiten-clipping-backdrop--magazine" : ""}`}
       dir="ltr"
       onClick={onClose}
       onKeyDown={(event) => {
@@ -77,24 +106,32 @@ export function NewspaperClippingModal({
       role="dialog"
     >
       <div
-        className={`baiten-clipping-sheet${verticalMode ? " is-vertical" : ""}`}
+        className={`baiten-clipping-sheet${isMagazine ? " baiten-clipping-sheet--magazine" : ""}${verticalMode ? " is-vertical" : ""}`}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
         role="document"
         style={
           {
             ...styleVars,
-            backgroundImage: `url(${newsprintTileUrl})`,
+            ...(isMagazine
+              ? {}
+              : { backgroundImage: `url(${newsprintTileUrl})` }),
           } as CSSProperties
         }
       >
-        <div aria-hidden="true" className="baiten-clipping-sheet__edge-top" />
+        {!isMagazine ? (
+          <div aria-hidden="true" className="baiten-clipping-sheet__edge-top" />
+        ) : null}
 
         <header className="baiten-clipping-header">
           <div className="baiten-clipping-header__meta">
             <span className="baiten-clipping-stamp">
-              <Scissors aria-hidden="true" size={13} />
-              <span>新聞切り抜き</span>
+              {isMagazine ? (
+                <BookOpen aria-hidden="true" size={13} />
+              ) : (
+                <Scissors aria-hidden="true" size={13} />
+              )}
+              <span>{modalTitleLabel}</span>
             </span>
             <span className="baiten-clipping-pub">
               {publication.config.title}
@@ -108,7 +145,7 @@ export function NewspaperClippingModal({
 
           <div className="baiten-clipping-header__actions">
             <fieldset
-              aria-label="切り抜きの組方向"
+              aria-label="記事の組方向"
               className="baiten-clipping-mode"
             >
               <button
@@ -129,7 +166,9 @@ export function NewspaperClippingModal({
               </button>
             </fieldset>
             <button
-              aria-label="切り抜きを閉じる"
+              aria-label={
+                isMagazine ? "記事リーダーを閉じる" : "切り抜きを閉じる"
+              }
               className="baiten-clipping-close"
               onClick={onClose}
               type="button"
@@ -139,7 +178,7 @@ export function NewspaperClippingModal({
           </div>
         </header>
 
-        <div className="baiten-clipping-body">
+        <div className="baiten-clipping-body" ref={bodyRef}>
           <article
             className="baiten-clipping-article"
             onClick={(event) => onFigureClick(event, article.title)}
@@ -196,14 +235,16 @@ export function NewspaperClippingModal({
             onClick={onClose}
             type="button"
           >
-            紙面へ戻る
+            {isMagazine ? "誌面へ戻る" : "紙面へ戻る"}
           </button>
         </footer>
 
-        <div
-          aria-hidden="true"
-          className="baiten-clipping-sheet__edge-bottom"
-        />
+        {!isMagazine ? (
+          <div
+            aria-hidden="true"
+            className="baiten-clipping-sheet__edge-bottom"
+          />
+        ) : null}
       </div>
     </div>
   );

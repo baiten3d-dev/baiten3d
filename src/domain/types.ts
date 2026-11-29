@@ -179,6 +179,8 @@ export interface Article {
   readonly heroCaption?: string;
   /** 1ページ1画像（漫画・写真集・グラビア等）を自動ページ展開するための画像ページ配列 */
   readonly pages?: readonly ImagePageItem[];
+  /** 長編記事を H2 見出し単位で自動改ページするオプトイン指定（既定は1記事1ページ＋ページ内スクロール） */
+  readonly paginateBy?: "none" | "h2";
   readonly editionId?: string;
   readonly editionKind?: EditionKind;
   readonly pinned?: boolean;

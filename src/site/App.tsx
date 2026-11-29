@@ -114,7 +114,11 @@ export function SiteApp({
           : undefined
       }
       onBackToStand={() => {
-        window.history.pushState(null, "", assetBase);
+        const standUrl =
+          pub.config.format === "magazine"
+            ? `${assetBase}?bay=magazine`
+            : assetBase;
+        window.history.pushState(null, "", standUrl);
         setView({ kind: "stand" });
       }}
       onOpenArchive={() => {

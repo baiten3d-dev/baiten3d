@@ -3008,8 +3008,15 @@
 }
 
 .baiten-clipping-sheet.is-vertical .baiten-clipping-body {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  flex: 0 0 auto;
+  height: clamp(380px, 56vh, 560px);
+  width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  padding-right: 0;
+  padding-bottom: 6px;
 }
 
 .baiten-clipping-article {
@@ -3022,9 +3029,9 @@
 .baiten-clipping-sheet.is-vertical .baiten-clipping-article {
   writing-mode: vertical-rl;
   text-orientation: upright;
-  height: 54vh;
-  min-height: 360px;
-  max-height: 540px;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
   gap: 20px;
 }
 
@@ -3171,6 +3178,56 @@
 
 .baiten-clipping-back:hover {
   background: #33312c;
+}
+
+/* 雑誌・週刊誌専用「記事リーダー」モーダル（新聞のギザギザ・古紙・傾きを完全排除） */
+.baiten-clipping-sheet--magazine {
+  background-color: var(--baiten-paper-tint, #faf9f6);
+  background-image: none !important;
+  clip-path: none;
+  transform: none;
+  border-radius: 6px;
+  border: 1px solid rgba(28, 27, 24, 0.14);
+  border-top: 5px solid var(--baiten-accent, #1d4ed8);
+  filter: none;
+  box-shadow: 0 32px 72px rgba(0, 0, 0, 0.56);
+}
+
+.baiten-clipping-sheet--magazine .baiten-clipping-header {
+  border-bottom: 1px solid rgba(28, 27, 24, 0.14);
+}
+
+.baiten-clipping-sheet--magazine .baiten-clipping-stamp {
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+  border-radius: 999px;
+  border: 0;
+  padding: 3px 10px;
+}
+
+.baiten-clipping-sheet--magazine .baiten-clipping-kicker {
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+}
+
+.baiten-clipping-sheet--magazine .baiten-clipping-title {
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
+}
+
+.baiten-clipping-sheet--magazine .baiten-clipping-prose {
+  font-family: var(--baiten-sans);
+}
+
+.baiten-clipping-sheet--magazine.is-vertical .baiten-clipping-prose {
+  font-family: var(--baiten-serif);
+}
+
+.baiten-clipping-sheet--magazine .baiten-clipping-back {
+  background: var(--baiten-accent, #1d4ed8);
+}
+
+.baiten-clipping-sheet--magazine .baiten-clipping-back:hover {
+  filter: brightness(1.1);
 }
 
 @media (max-width: 767px) {

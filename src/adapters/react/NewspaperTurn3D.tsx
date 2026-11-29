@@ -264,9 +264,16 @@ export function NewspaperTurn3D({
         scene.add(shadowMesh);
 
         // 弧長保存メッシュの構築（ix = 0 が背/ノド, ix = SEG_X が外端）
+        // 新聞紙（newsprint）は静止古紙プレートと馴染む自然な紙端アルファマスクを適用
+        const deckledAlpha = isMagazine
+          ? null
+          : buildNewsprintEdgeAlphaTexture(THREE);
+
         const leafGeo = buildLeafGeometry(THREE, SEG_X, SEG_Y);
         const frontMat = new THREE.MeshStandardMaterial({
           map: frontTex,
+          alphaMap: deckledAlpha,
+          alphaTest: isMagazine ? 0 : 0.06,
           roughness: isMagazine ? 0.72 : 0.88,
           metalness: 0.0,
           transparent: true,
@@ -275,6 +282,8 @@ export function NewspaperTurn3D({
         });
         const backMat = new THREE.MeshStandardMaterial({
           map: backTex,
+          alphaMap: deckledAlpha,
+          alphaTest: isMagazine ? 0 : 0.06,
           color: new THREE.Color(isMagazine ? 0xfcfbf9 : 0xf6efe2),
           roughness: isMagazine ? 0.74 : 0.9,
           metalness: 0.0,
@@ -322,9 +331,15 @@ export function NewspaperTurn3D({
               const u = ix / SEG_X;
               if (ix > 0) {
                 // 背側は素直に立ち上がり、外端へ行くほどしなやかに C/S カーブを描く
-                const spineLift = arch * 0.28 * (1 - u) * (0.5 - s);
-                const flexCurve = arch * 0.56 * dragSign * u ** 1.28;
-                const wave = arch * 0.05 * Math.sin(u * Math.PI * 1.5);
+                // 新聞紙（非綴じ二つ折り）は雑誌よりわずかに軽く大きくしなり、紙端の波打ちも乗せる
+                const spineLift =
+                  arch * (isMagazine ? 0.24 : 0.34) * (1 - u) * (0.5 - s);
+                const flexCurve =
+                  arch * (isMagazine ? 0.52 : 0.66) * dragSign * u ** 1.24;
+                const wave =
+                  arch *
+                  (isMagazine ? 0.04 : 0.08) *
+                  Math.sin(u * Math.PI * 1.6 + vNorm * 1.4);
                 const rawTheta = baseTheta + flexCurve + spineLift + wave;
                 // テーブル平面 z = 0 以下へ潜り込まないよう安全クランプ
                 const minTheta = arch * 0.04;
@@ -381,6 +396,7 @@ export function NewspaperTurn3D({
           shadowMat.dispose();
           frontTex.dispose();
           backTex.dispose();
+          deckledAlpha?.dispose();
           renderer.dispose();
         };
 
@@ -497,6 +513,63 @@ function buildLeafGeometry(
   geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   return geo;
+}
+
+/**
+ * 新聞紙（newsprint）用の自然なギザギザ・微細な紙端波打ち透過アルファマップを生成する。
+ * 背（折り目側 u = 1）はまっすぐ繋ぎ、外端（u = 0）・上端（v = 1）・下端（v = 0）に
+ * 実写古紙プレート（spread-newsprint-blank）と馴染む柔らかな紙端の揺らぎを付ける。
+ */
+function buildNewsprintEdgeAlphaTexture(
+  THREE: typeof import("three")
+): import("three").CanvasTexture {
+  const w = 512;
+  const h = 640;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, w, h);
+
+    // 決定的な擬似波形で自然な古紙の紙端輪郭を描く（u=0 が外端、u=1 が中央折り目）
+    const edgeWave = (t: number, amp: number, seed: number) =>
+      amp *
+      (0.5 +
+        0.34 * Math.sin(t * 23.0 + seed) +
+        0.22 * Math.sin(t * 67.0 + seed * 2.1) +
+        0.14 * Math.sin(t * 149.0 + seed * 3.7) +
+        0.08 * Math.cos(t * 311.0 + seed * 1.3));
+
+    ctx.beginPath();
+    // 右辺（中央折り目 u = 1）はぴったり密着
+    ctx.moveTo(w, 0);
+    // 上端（右→左へ微細な紙端の揺らぎ）
+    for (let x = w; x >= 8; x -= 4) {
+      const t = x / w;
+      const inset = (1 - t) ** 0.7 * edgeWave(t, 5.5, 1.2) + 1.5;
+      ctx.lineTo(x, inset);
+    }
+    // 左端（外端 u = 0：一番目立つギザギザ・自然な切り口）
+    for (let y = 4; y <= h - 4; y += 3) {
+      const t = y / h;
+      const inset = 3.5 + edgeWave(t, 7.5, 4.7);
+      ctx.lineTo(inset, y);
+    }
+    // 下端（左→右へ微細な紙端の揺らぎ）
+    for (let x = 8; x <= w; x += 4) {
+      const t = x / w;
+      const inset = (1 - t) ** 0.7 * edgeWave(t, 5.5, 8.3) + 1.5;
+      ctx.lineTo(x, h - inset);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function loadPaperTile(): Promise<HTMLImageElement | null> {

@@ -150,6 +150,12 @@ export async function parseMarkdownArticle(
     heroImage: readOptionalString(data.heroImage ?? data.image),
     heroCaption: readOptionalString(data.heroCaption ?? data.imageCaption),
     pages: readImagePages(data.pages),
+    paginateBy:
+      data.paginateBy === "h2"
+        ? "h2"
+        : data.paginateBy === "none"
+          ? "none"
+          : undefined,
     editionId: readOptionalString(data.editionId),
     editionKind: readEditionKind(data.editionKind),
     pinned: data.pinned === true || data.featured === true,

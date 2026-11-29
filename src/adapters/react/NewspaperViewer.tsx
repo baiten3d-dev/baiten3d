@@ -49,6 +49,7 @@ import { NewspaperClippingModal } from "./NewspaperClippingModal";
 import { NewspaperTurn3D } from "./NewspaperTurn3D";
 import { OpticalLoupe } from "./OpticalLoupe";
 import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
+import { readInitialPageParam, syncReaderUrl } from "./readerUrl";
 import { READING_SCENES } from "./scenes";
 import { captureSheetCanvas } from "./sheetInk";
 
@@ -193,9 +194,13 @@ function BroadsheetNewspaperViewer({
     [sheets]
   );
 
-  const [sheetCursor, setSheetCursor] = useState(
-    () => findEditionAndSheetForSlug(initialArticleSlug ?? null).sheetIndex
-  );
+  const [sheetCursor, setSheetCursor] = useState(() => {
+    if (initialArticleSlug) {
+      return findEditionAndSheetForSlug(initialArticleSlug).sheetIndex;
+    }
+    const p = readInitialPageParam(sheets.length);
+    return p !== null ? p - 1 : 0;
+  });
   const [focusedSlug, setFocusedSlug] = useState<string | null>(
     initialArticleSlug ?? null
   );
@@ -633,6 +638,30 @@ function BroadsheetNewspaperViewer({
     : `${rightSheet?.page ?? 1}面 / 全${totalSheets}面`;
 
   const zoomPercent = ZOOM_STEPS[zoomStepIdx] ?? 130;
+
+  // 閲覧中の面番号（?p=N）および記事拡大・切り抜き時の正規URL（/{pub}/{slug}/）を履歴同期
+  useEffect(() => {
+    const activeSlug = clippingArticle?.slug ?? focusedSlug ?? null;
+    syncReaderUrl({
+      assetBase,
+      publicationId: publication.config.id,
+      latestEditionId: publication.latestEdition?.id,
+      activeEditionId: activeEdition?.id,
+      page: (rightSheet?.page ?? sheetCursor + 1) || 1,
+      omitPageOne: true,
+      articleSlug: activeSlug,
+      push: false,
+    });
+  }, [
+    activeEdition?.id,
+    assetBase,
+    clippingArticle?.slug,
+    focusedSlug,
+    publication.config.id,
+    publication.latestEdition?.id,
+    rightSheet?.page,
+    sheetCursor,
+  ]);
 
   // 初回表示の2.4秒間だけ上下HUDを見せて操作導線を伝え、その後は読書へ集中できるよう自動フェードアウト
   useEffect(() => {
