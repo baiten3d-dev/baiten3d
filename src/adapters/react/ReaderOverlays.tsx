@@ -8,7 +8,7 @@ export interface SheetListDrawerProps {
   readonly publicationTitle: string;
   readonly sheets: readonly ComposedSheet[];
   readonly activeSpreadIndex: number;
-  readonly onJumpToSpread: (spreadIndex: number) => void;
+  readonly onJumpToSpread: (spreadIndex: number, sheetIndex?: number) => void;
   readonly onSelectArticle: (slug: string, sheetIndex?: number) => void;
   readonly onClose: () => void;
 }
@@ -86,7 +86,7 @@ export function SheetListDrawer({
                   <button
                     className="baiten-sheetlist__jump"
                     onClick={() => {
-                      onJumpToSpread(targetSpread);
+                      onJumpToSpread(targetSpread, sheetIdx);
                       onClose();
                     }}
                     type="button"
