@@ -206,6 +206,7 @@ export function MagazineViewer({
   });
 
   // -1 = 閉じた表紙、0..N-1 = 見開き（PCは偶数index起点）/ 単面（モバイル）
+  // /editions/{id}/ のように号を明示して直接開いた場合は表紙を飛ばし 1 ページ目からすぐ読めるようにする
   const [pageCursor, setPageCursor] = useState<number>(() => {
     if (initialArticleSlug) {
       return findEditionAndSheetForSlug(initialArticleSlug).sheetIndex;
@@ -213,7 +214,9 @@ export function MagazineViewer({
     const maxPages =
       publication.latestEdition?.sheets.length ?? publication.sheets.length;
     const p = readInitialPageParam(maxPages);
-    return p !== null ? p - 1 : -1;
+    if (p !== null) return p - 1;
+    if (initialEditionId && maxPages > 0) return 0;
+    return -1;
   });
 
   const [focusedSlug, setFocusedSlug] = useState<string | null>(

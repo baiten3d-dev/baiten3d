@@ -51,10 +51,18 @@ export function syncReaderUrl({
   preserved.delete("p");
 
   let nextPath: string;
+  const currentEditionPath = activeEditionId
+    ? `${pubPrefix}editions/${activeEditionId}/`
+    : null;
   if (articleSlug) {
     nextPath = `${pubPrefix}${articleSlug}/`;
-  } else if (activeEditionId && activeEditionId !== latestEditionId) {
-    nextPath = `${pubPrefix}editions/${activeEditionId}/`;
+  } else if (
+    currentEditionPath &&
+    (activeEditionId !== latestEditionId ||
+      window.location.pathname === currentEditionPath)
+  ) {
+    // 過去号・号外、または既に /editions/{id}/ の固定URL上にいる場合はそのまま維持する
+    nextPath = currentEditionPath;
   } else {
     nextPath = pubPrefix;
   }

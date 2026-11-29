@@ -4,7 +4,6 @@ import {
   cp,
   mkdir,
   readdir,
-  readFile,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -60,7 +59,6 @@ export interface BuildStaticSiteResult {
 interface RuntimeAssets {
   readonly scripts: readonly string[];
   readonly styles: readonly string[];
-  readonly inlineCss: string;
   readonly kioskBg?: string;
   readonly morningBg?: string;
   readonly spreadPlate?: string;
@@ -171,12 +169,24 @@ export async function buildStaticSite(
 
     for (const edition of pub.editions) {
       const editionPath = `/${pub.config.id}/editions/${edition.id}/`;
+      const isSameAsLatest = pub.latestEdition?.id === edition.id;
       await writeHtmlRoute(
         outDir,
         editionPath,
-        renderEditionPage(ctx, pub, edition, editionPath)
+        renderEditionPage(
+          ctx,
+          pub,
+          edition,
+          editionPath,
+          false,
+          isSameAsLatest ? pubPath : undefined
+        )
       );
-      writtenRoutes.push(editionPath);
+      // 最新号と同一内容の /editions/{latestId}/ は HTML 自体は永久URLとして生成しつつ、
+      // sitemap.xml での重複インデックスは避ける（canonical も /{pub}/ へ統一）
+      if (!isSameAsLatest) {
+        writtenRoutes.push(editionPath);
+      }
     }
 
     const articleRouteMap = new Map<string, ArticleRoute>();
@@ -298,7 +308,8 @@ function renderEditionPage(
   pub: ComposedPublication,
   edition: ComposedEdition,
   routePath: string,
-  isLatest = false
+  isLatest = false,
+  canonicalOverride?: string
 ): string {
   const prefix = relativeRootPrefix(routePath);
   // 最新号・過去号は重複インデックス防止のため見出しと冒頭抜粋＋個別記事リンクのみ出力する
@@ -356,20 +367,29 @@ function renderEditionPage(
   </aside>
 </main>`;
 
+  const canonicalRoutePath = canonicalOverride ?? routePath;
   return wrapDocument(ctx, {
     title: pageTitle,
     description,
     routePath,
+    canonicalRoutePath,
     ogType: "website",
     ogImage: edition.leadArticle?.heroImage
       ? `${pub.config.id}/${edition.leadArticle.heroImage}`
       : undefined,
-    jsonLd: [buildCollectionJsonLd(ctx, pageTitle, description, routePath)],
-    initialView: {
-      kind: "edition",
-      publicationId: pub.config.id,
-      editionId: edition.id,
-    },
+    jsonLd: [
+      buildCollectionJsonLd(ctx, pageTitle, description, canonicalRoutePath),
+    ],
+    initialView: isLatest
+      ? {
+          kind: "edition",
+          publicationId: pub.config.id,
+        }
+      : {
+          kind: "edition",
+          publicationId: pub.config.id,
+          editionId: edition.id,
+        },
     body,
   });
 }
@@ -514,6 +534,7 @@ interface DocumentOptions {
   readonly title: string;
   readonly description: string;
   readonly routePath: string;
+  readonly canonicalRoutePath?: string;
   readonly ogType: "website" | "article";
   readonly ogImage?: string;
   readonly jsonLd: readonly Record<string, unknown>[];
@@ -523,8 +544,9 @@ interface DocumentOptions {
 
 function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
   const prefix = relativeRootPrefix(doc.routePath);
+  const canonicalPath = doc.canonicalRoutePath ?? doc.routePath;
   const canonicalUrl = ctx.siteUrl
-    ? new URL(doc.routePath.replace(/^\//, ""), ctx.siteUrl).href
+    ? new URL(canonicalPath.replace(/^\//, ""), ctx.siteUrl).href
     : undefined;
   const ogImageUrl = doc.ogImage
     ? ctx.siteUrl
@@ -570,16 +592,14 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
     doc.initialView.kind === "edition" && ctx.runtimeAssets.spreadPlate
       ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.spreadPlate)}">`
       : "",
-    ctx.runtimeAssets.inlineCss
-      ? `<style>${ctx.runtimeAssets.inlineCss}</style>`
-      : ctx.runtimeAssets.styles.length > 0
-        ? ctx.runtimeAssets.styles
-            .map(
-              (href) =>
-                `<link rel="stylesheet" href="${prefix}${escapeHtml(href)}">`
-            )
-            .join("\n  ")
-        : `<style>body{margin:0;background:#16181C;color:#EFECE4;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;line-height:1.8}main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem}a{color:#E6D7B9}img{max-width:100%;height:auto}.baiten-figure{margin:1.25rem 0;padding:1rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);overflow-x:auto}</style>`,
+    ctx.runtimeAssets.styles.length > 0
+      ? ctx.runtimeAssets.styles
+          .map(
+            (href) =>
+              `<link rel="stylesheet" href="${prefix}${escapeHtml(href)}">`
+          )
+          .join("\n  ")
+      : `<style>body{margin:0;background:#16181C;color:#EFECE4;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;line-height:1.8}main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem}a{color:#E6D7B9}img{max-width:100%;height:auto}.baiten-figure{margin:1.25rem 0;padding:1rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);overflow-x:auto}</style>`,
   ]
     .filter(Boolean)
     .join("\n  ");
@@ -763,12 +783,12 @@ async function copySiteRuntimeIfPresent(
   runtimeDistDir: string | undefined,
   outDir: string
 ): Promise<RuntimeAssets> {
-  if (!runtimeDistDir) return { scripts: [], styles: [], inlineCss: "" };
+  if (!runtimeDistDir) return { scripts: [], styles: [] };
   const assetsDir = join(runtimeDistDir, "assets");
   try {
     await access(assetsDir);
   } catch {
-    return { scripts: [], styles: [], inlineCss: "" };
+    return { scripts: [], styles: [] };
   }
 
   const destAssets = join(outDir, "assets");
@@ -782,13 +802,6 @@ async function copySiteRuntimeIfPresent(
     .filter((file) => file.endsWith(".css"))
     .map((file) => `assets/${file}`);
 
-  // 軽量なランタイム CSS（約 9.8 kB gzip）をインライン化してレンダーブロッキングをゼロにする
-  let inlineCss = "";
-  for (const stylePath of styles) {
-    const raw = await readFile(join(outDir, stylePath), "utf8");
-    inlineCss += raw.replace(/<\/style>/gi, "<\\/style>");
-  }
-
   const findAsset = (prefixName: string): string | undefined => {
     const found = files.find(
       (f) => f.startsWith(prefixName) && f.endsWith(".avif")
@@ -799,7 +812,6 @@ async function copySiteRuntimeIfPresent(
   return {
     scripts,
     styles,
-    inlineCss,
     kioskBg: findAsset("kiosk-bg-"),
     morningBg: findAsset("morning-table-bg-"),
     spreadPlate: findAsset("spread-newsprint-blank-"),
