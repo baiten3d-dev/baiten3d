@@ -1,6 +1,6 @@
 import { type JSX, useEffect, useRef } from "react";
 import type { ComposedSheet } from "../../domain/types";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
 
 export interface NewspaperTurn3DProps {
   /** めくり方向：next=左面を右へめくる（右開き次頁）, prev=右面を左へ戻す */

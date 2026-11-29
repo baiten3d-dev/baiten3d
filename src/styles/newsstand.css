@@ -1080,16 +1080,13 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
 }
 
 .baiten-kiosk-footer.is-stand {
-  position: fixed;
-  right: 16px;
-  bottom: 8px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(18, 20, 24, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 20px 6px;
+  background: rgba(14, 15, 18, 0.84);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .baiten-kiosk-footer.is-list {

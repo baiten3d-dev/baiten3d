@@ -37,13 +37,13 @@ import type {
   PlacedBlock,
   ReadingScene,
 } from "../../domain/types";
-import cafeTableBgUrl from "../../site/art/cafe-table-bg.webp";
-import magazineCoverPlateLtrUrl from "../../site/art/magazine-cover-plate-ltr.webp";
-import magazineCoverPlateRtlUrl from "../../site/art/magazine-cover-plate-rtl.webp";
-import magazineSpreadPerfectUrl from "../../site/art/magazine-spread-perfect.webp";
-import magazineSpreadSaddleUrl from "../../site/art/magazine-spread-saddle.webp";
-import morningTableBgUrl from "../../site/art/morning-table-bg.webp";
-import nightDeskBgUrl from "../../site/art/night-desk-bg.webp";
+import cafeTableBgUrl from "../../site/art/cafe-table-bg.avif";
+import magazineCoverPlateLtrUrl from "../../site/art/magazine-cover-plate-ltr.avif";
+import magazineCoverPlateRtlUrl from "../../site/art/magazine-cover-plate-rtl.avif";
+import magazineSpreadPerfectUrl from "../../site/art/magazine-spread-perfect.avif";
+import magazineSpreadSaddleUrl from "../../site/art/magazine-spread-saddle.avif";
+import morningTableBgUrl from "../../site/art/morning-table-bg.avif";
+import nightDeskBgUrl from "../../site/art/night-desk-bg.avif";
 import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
 import { NewspaperClippingModal } from "./NewspaperClippingModal";

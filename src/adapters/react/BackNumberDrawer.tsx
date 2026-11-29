@@ -1,8 +1,8 @@
 import { X } from "lucide-react";
 import { type JSX, useEffect, useMemo, useState } from "react";
 import type { ComposedEdition, EditionKind } from "../../domain/types";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
-import spreadPlateUrl from "../../site/art/spread-newsprint-blank.webp";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
+import spreadPlateUrl from "../../site/art/spread-newsprint-blank.avif";
 
 export interface BackNumberDrawerProps {
   readonly open: boolean;

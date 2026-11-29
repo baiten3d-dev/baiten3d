@@ -18,7 +18,7 @@ import type {
   ComposedEdition,
   ComposedPublication,
 } from "../../domain/types";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
 
 export interface NewspaperClippingModalProps {
   readonly publication: ComposedPublication;

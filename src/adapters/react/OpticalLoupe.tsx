@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import magnifierFrameUrl from "../../site/art/magnifier-frame.webp";
+import magnifierFrameUrl from "../../site/art/magnifier-frame.avif";
 
 export interface OpticalLoupeProps {
   /** ステージ画面座標でのレンズ中心 X (px) */
@@ -28,7 +28,7 @@ export interface OpticalLoupeProps {
  * 大型光学虫眼鏡（ルーペ）オーバーレイ。
  *
  * Blender Cycles レンダリングのアンティークブロンズ枠＋真鍮口金＋ダークウォールナット柄
- * （magnifier-frame.webp）と、通常の本文として最も読みやすい 12.5〜16px 相当に調整された
+ * （magnifier-frame.avif）と、通常の本文として最も読みやすい 12.5〜16px 相当に調整された
  * 広視野ベクターDOM拡大ビューポートを幾何学的に一致させ、
  * 虫眼鏡を紙面上で滑らせるだけで複数段・多行の縦書き記事を自然に読み進められる。
  *

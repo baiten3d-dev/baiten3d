@@ -33,17 +33,17 @@ import type {
   SiteLink,
   SiteNavigationConfig,
 } from "../../domain/types";
-import foldedPaperUrl from "../../site/art/folded-newsprint-blank.webp";
-import kioskBgUrl from "../../site/art/kiosk-bg.webp";
-import kioskPlaqueUrl from "../../site/art/kiosk-plaque.webp";
-import kioskRackBodyUrl from "../../site/art/kiosk-rack-body.webp";
-import kioskRackWiresUrl from "../../site/art/kiosk-rack-wires.webp";
-import kioskWireSlotUrl from "../../site/art/kiosk-wire-slot.webp";
-import magazineCoverPlateLtrUrl from "../../site/art/magazine-cover-plate-ltr.webp";
-import magazineCoverPlateRtlUrl from "../../site/art/magazine-cover-plate-rtl.webp";
-import magazineRackBodyUrl from "../../site/art/magazine-rack-body.webp";
-import magazineRackGuardUrl from "../../site/art/magazine-rack-guard.webp";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
+import foldedPaperUrl from "../../site/art/folded-newsprint-blank.avif";
+import kioskBgUrl from "../../site/art/kiosk-bg.avif";
+import kioskPlaqueUrl from "../../site/art/kiosk-plaque.avif";
+import kioskRackBodyUrl from "../../site/art/kiosk-rack-body.avif";
+import kioskRackWiresUrl from "../../site/art/kiosk-rack-wires.avif";
+import kioskWireSlotUrl from "../../site/art/kiosk-wire-slot.avif";
+import magazineCoverPlateLtrUrl from "../../site/art/magazine-cover-plate-ltr.avif";
+import magazineCoverPlateRtlUrl from "../../site/art/magazine-cover-plate-rtl.avif";
+import magazineRackBodyUrl from "../../site/art/magazine-rack-body.avif";
+import magazineRackGuardUrl from "../../site/art/magazine-rack-guard.avif";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
 
 export interface NewsstandViewProps {
   readonly site: ComposedSite;

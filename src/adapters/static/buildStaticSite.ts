@@ -791,7 +791,7 @@ async function copySiteRuntimeIfPresent(
 
   const findAsset = (prefixName: string): string | undefined => {
     const found = files.find(
-      (f) => f.startsWith(prefixName) && f.endsWith(".webp")
+      (f) => f.startsWith(prefixName) && f.endsWith(".avif")
     );
     return found ? `assets/${found}` : undefined;
   };

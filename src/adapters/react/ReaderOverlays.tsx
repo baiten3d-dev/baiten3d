@@ -1,7 +1,7 @@
 import { Search, X } from "lucide-react";
 import { type JSX, useEffect, useMemo, useState } from "react";
 import type { Article, ComposedSheet } from "../../domain/types";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
 
 export interface SheetListDrawerProps {
   readonly open: boolean;

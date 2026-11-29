@@ -11,7 +11,7 @@ import {
   parseMarkdownArticle,
 } from "../../src/adapters/markdown/renderMarkdown";
 
-const EXAMPLE_DIR = resolve(import.meta.dirname, "../../examples/newsstand");
+const PROJECT_DIR = resolve(import.meta.dirname, "../..");
 
 describe("Markdown 解析と横組み図表ボックス抽出", () => {
   it("コードブロック・表・Mermaid図・見出しIDを正しく構造化HTMLへ変換する", async () => {
@@ -73,43 +73,45 @@ title: [unclosed
 });
 
 describe("新聞社ディレクトリ読込と号編成", () => {
-  it("サンプル4新聞社・通常号自動押し出し・号外・特集号・参照アセットを読み込める", async () => {
-    const config = await loadBaitenConfig(EXAMPLE_DIR);
+  it("公式ドキュメント兼デモの4新聞＋3雑誌・通常号自動押し出し・号外・特集号・参照アセットを読み込める", async () => {
+    const config = await loadBaitenConfig(PROJECT_DIR);
     expect(config.title).toBe("本日の新聞");
+    expect(config.articlesDir).toBe("docs");
+    expect(config.navigation?.headerLinks?.length).toBeGreaterThan(0);
 
     const { site, assets } = await loadArticlesDirectory(
-      join(EXAMPLE_DIR, "articles"),
+      join(PROJECT_DIR, config.articlesDir ?? "docs"),
       {
         title: config.title,
         description: config.description,
         entryViewOverride: config.entryView,
+        navigation: config.navigation,
       }
     );
 
     expect(site.entryView).toBe("stand");
     expect(site.publications).toHaveLength(7);
 
-    const monthly = site.publications.find(
-      (p) => p.config.id === "monthly-pixel"
+    const gettingStarted = site.publications.find(
+      (p) => p.config.id === "getting-started"
     );
-    expect(monthly?.config.format).toBe("magazine");
-    expect(monthly?.writingMode).toBe("horizontal-tb");
-    expect(monthly?.readingDirection).toBe("ltr");
+    expect(gettingStarted?.config.format).toBe("magazine");
+    expect(gettingStarted?.writingMode).toBe("horizontal-tb");
+    expect(gettingStarted?.readingDirection).toBe("ltr");
 
-    const weekly = site.publications.find(
-      (p) => p.config.id === "weekly-digital"
+    const writingSyntax = site.publications.find(
+      (p) => p.config.id === "writing-syntax"
     );
-    expect(weekly?.config.format).toBe("magazine");
-    expect(weekly?.writingMode).toBe("vertical-rl");
-    expect(weekly?.readingDirection).toBe("rtl");
+    expect(writingSyntax?.config.format).toBe("magazine");
+    expect(writingSyntax?.writingMode).toBe("horizontal-tb");
+    expect(writingSyntax?.readingDirection).toBe("ltr");
 
-    const comic = site.publications.find((p) => p.config.id === "comic-baiten");
-    expect(comic?.config.format).toBe("magazine");
-    expect(comic?.readingDirection).toBe("rtl");
-    expect(comic?.sheets).toHaveLength(4);
-    expect(comic?.sheets.every((s) => s.template === "full-bleed-image")).toBe(
-      true
+    const publishingGuide = site.publications.find(
+      (p) => p.config.id === "publishing-guide"
     );
+    expect(publishingGuide?.config.format).toBe("magazine");
+    expect(publishingGuide?.writingMode).toBe("vertical-rl");
+    expect(publishingGuide?.readingDirection).toBe("rtl");
 
     const itPaper = site.publications.find((p) => p.config.id === "it-news");
     expect(itPaper).toBeDefined();
