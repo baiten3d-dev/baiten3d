@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { clampSafeTierCount } from "../../domain/layout";
 import {
   normalizeOverlayTone,
   publicationStyleToCssVars,
@@ -2407,9 +2408,11 @@ function SheetCanvas({
               const photoRatio = rowSpan <= 4 ? 0.48 : 0.54;
               const photoH = Math.min(blockH * photoRatio, 260);
               const availH = Math.max(62, blockH - photoH - figH - 20);
-              desiredTiers =
-                block.tiers ??
-                Math.max(1, Math.min(3, Math.round(availH / 90)));
+              desiredTiers = clampSafeTierCount({
+                requestedTiers: block.tiers,
+                availableHeightPx: availH,
+                maxTiers: 3,
+              });
             } else {
               const headH = isHorizontalHead
                 ? block.article.subtitle
@@ -2417,15 +2420,19 @@ function SheetCanvas({
                   : 28
                 : 0;
               const photoH = hasPhoto
-                ? Math.min(
-                    (blockH - headH) * 0.4,
-                    block.imageSpan >= 2 ? 156 : 118
-                  )
+                ? rowSpan <= 4
+                  ? 122
+                  : Math.min(
+                      (blockH - headH) * 0.44,
+                      block.imageSpan >= 2 ? 156 : 134
+                    )
                 : 0;
-              const availH = Math.max(62, blockH - headH - photoH - figH - 18);
-              desiredTiers =
-                block.tiers ??
-                Math.max(1, Math.min(4, Math.round(availH / 94)));
+              const availH = Math.max(62, blockH - headH - photoH - figH - 22);
+              desiredTiers = clampSafeTierCount({
+                requestedTiers: block.tiers,
+                availableHeightPx: availH,
+                maxTiers: 4,
+              });
             }
           } else {
             desiredTiers =

@@ -58,7 +58,7 @@ sheets:
         imageSpan: 2
         headlineStyle: ruled
         boxStyle: framed
-        tiers: 2
+        tiers: 1
       - file: 02-column-yuhi.md
         role: column-box
         col: 1
