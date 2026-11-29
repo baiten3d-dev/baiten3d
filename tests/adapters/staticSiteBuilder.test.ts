@@ -101,4 +101,39 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
       await server.close();
     }
   });
+
+  it("サブパス付き siteUrl（/baiten/）でも canonical・sitemap・相対 baiten-root が破綻せず生成される", async () => {
+    const outDir = await mkdtemp(join(tmpdir(), "baiten3d-subpath-test-"));
+    try {
+      await buildStaticSite({
+        projectDir: EXAMPLE_DIR,
+        outDir,
+        siteUrl: "https://example.com/baiten",
+      });
+
+      const rootHtml = await readFile(join(outDir, "index.html"), "utf8");
+      expect(rootHtml).toContain(
+        '<link rel="canonical" href="https://example.com/baiten/">'
+      );
+      expect(rootHtml).toContain('<meta name="baiten-root" content="./">');
+
+      const articleHtml = await readFile(
+        join(outDir, "it-news/webgpu-era/index.html"),
+        "utf8"
+      );
+      expect(articleHtml).toContain(
+        '<link rel="canonical" href="https://example.com/baiten/it-news/webgpu-era/">'
+      );
+      expect(articleHtml).toContain(
+        '<meta name="baiten-root" content="../../">'
+      );
+
+      const sitemap = await readFile(join(outDir, "sitemap.xml"), "utf8");
+      expect(sitemap).toContain(
+        "<loc>https://example.com/baiten/it-news/webgpu-era/</loc>"
+      );
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+    }
+  });
 });

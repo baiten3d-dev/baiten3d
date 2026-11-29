@@ -7,6 +7,7 @@ import type {
   EditionRoute,
   PublicationConfig,
   SiteEntryView,
+  SiteNavigationConfig,
 } from "../domain/types";
 
 export interface PublicationSource {
@@ -18,6 +19,7 @@ export interface ComposeSiteOptions {
   readonly title?: string;
   readonly description?: string;
   readonly entryViewOverride?: SiteEntryView;
+  readonly navigation?: SiteNavigationConfig;
 }
 
 /**
@@ -43,6 +45,7 @@ export function composeSite(
     description: options.description,
     entryView,
     defaultPublicationId: publications[0]?.config.id ?? null,
+    navigation: options.navigation,
     publications,
     routes,
     editionRoutes,

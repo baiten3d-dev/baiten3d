@@ -6,6 +6,7 @@ import {
   composeSite,
   type PublicationSource,
 } from "../../application/composeSite";
+import { isSafeNavigationHref } from "../../domain/rack";
 import type {
   Article,
   BindingStyle,
@@ -28,6 +29,9 @@ import type {
   ReadingDirection,
   ReadingScene,
   SheetSpec,
+  SiteFooterConfig,
+  SiteLink,
+  SiteNavigationConfig,
   TypographyTone,
   WritingMode,
 } from "../../domain/types";
@@ -56,6 +60,7 @@ export interface BaitenConfigFile {
   readonly outDir?: string;
   readonly entryView?: "stand" | "front-page";
   readonly entryZoomAnimation?: boolean | "subtle";
+  readonly navigation?: SiteNavigationConfig;
 }
 
 const VALID_THEMES = new Set<NewspaperTheme>([
@@ -140,7 +145,95 @@ export async function loadBaitenConfig(
       "baiten.yml はキー・値のマップ形式で記述してください"
     );
   }
-  return parsed as BaitenConfigFile;
+  const obj = parsed as Record<string, unknown>;
+  const navigation = parseNavigationConfig(obj.navigation, configPath);
+  return {
+    ...(obj as BaitenConfigFile),
+    navigation,
+  };
+}
+
+function parseSiteLink(
+  raw: unknown,
+  filePath: string,
+  field: string
+): SiteLink {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new MarkdownParseError(
+      filePath,
+      `${field} は { label, href } のオブジェクト形式で指定してください`
+    );
+  }
+  const obj = raw as Record<string, unknown>;
+  const label = typeof obj.label === "string" ? obj.label.trim() : "";
+  const href = typeof obj.href === "string" ? obj.href.trim() : "";
+  if (!label || !href) {
+    throw new MarkdownParseError(
+      filePath,
+      `${field} には label と href の両方が必須です`
+    );
+  }
+  if (!isSafeNavigationHref(href)) {
+    throw new MarkdownParseError(
+      filePath,
+      `${field}.href に安全な URL または相対パスを指定してください: ${href}`
+    );
+  }
+  return {
+    label,
+    href,
+    external: typeof obj.external === "boolean" ? obj.external : undefined,
+  };
+}
+
+function parseNavigationConfig(
+  raw: unknown,
+  filePath: string
+): SiteNavigationConfig | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new MarkdownParseError(
+      filePath,
+      "navigation はオブジェクト形式で指定してください"
+    );
+  }
+  const obj = raw as Record<string, unknown>;
+  const parentLink =
+    obj.parentLink !== undefined && obj.parentLink !== null
+      ? parseSiteLink(obj.parentLink, filePath, "navigation.parentLink")
+      : undefined;
+  const headerLinks = Array.isArray(obj.headerLinks)
+    ? obj.headerLinks.map((item, idx) =>
+        parseSiteLink(item, filePath, `navigation.headerLinks[${idx}]`)
+      )
+    : undefined;
+
+  let footer: SiteFooterConfig | undefined;
+  if (obj.footer !== undefined && obj.footer !== null) {
+    if (typeof obj.footer !== "object" || Array.isArray(obj.footer)) {
+      throw new MarkdownParseError(
+        filePath,
+        "navigation.footer はオブジェクト形式で指定してください"
+      );
+    }
+    const fObj = obj.footer as Record<string, unknown>;
+    footer = {
+      text:
+        typeof fObj.text === "string" && fObj.text.trim()
+          ? fObj.text.trim()
+          : undefined,
+      links: Array.isArray(fObj.links)
+        ? fObj.links.map((item, idx) =>
+            parseSiteLink(item, filePath, `navigation.footer.links[${idx}]`)
+          )
+        : undefined,
+    };
+  }
+
+  if (!parentLink && (!headerLinks || headerLinks.length === 0) && !footer) {
+    return undefined;
+  }
+  return { parentLink, headerLinks, footer };
 }
 
 /**
@@ -347,6 +440,8 @@ async function parsePublicationIndex(
           )
         : undefined,
     cover: parseMagazineCoverSpec(data.cover, indexPath),
+    displayOnRack:
+      typeof data.displayOnRack === "boolean" ? data.displayOnRack : undefined,
     order: typeof data.order === "number" ? data.order : undefined,
     description:
       typeof data.description === "string"
@@ -703,6 +798,8 @@ function parseEditionSpecs(
           : id,
       publishedAt:
         typeof obj.publishedAt === "string" ? obj.publishedAt : "2026-11-28",
+      displayOnRack:
+        typeof obj.displayOnRack === "boolean" ? obj.displayOnRack : undefined,
       articles: Array.isArray(obj.articles)
         ? obj.articles.filter((x): x is string => typeof x === "string")
         : undefined,

@@ -87,6 +87,7 @@ export async function buildStaticSite(
     title: options.title ?? config.title ?? "本日の新聞",
     description: options.description ?? config.description,
     entryViewOverride: config.entryView,
+    navigation: config.navigation,
   });
 
   for (const pub of site.publications) {
@@ -126,6 +127,7 @@ export async function buildStaticSite(
       entryView: site.entryView,
       entryZoomAnimation: config.entryZoomAnimation ?? false,
       defaultPublicationId: site.defaultPublicationId,
+      navigation: site.navigation,
       publications: site.publications,
       routes: site.routes,
       editionRoutes: site.editionRoutes,
@@ -237,15 +239,35 @@ function renderStandHomePage(ctx: RenderContext): string {
     })
     .join("\n");
 
+  const nav = site.navigation;
+  const ssrNavLinks = [
+    ...(nav?.parentLink ? [nav.parentLink] : []),
+    ...(nav?.headerLinks ?? []),
+  ];
+  const ssrNavHtml =
+    ssrNavLinks.length > 0
+      ? `<nav class="baiten-ssr-nav">${ssrNavLinks
+          .map(
+            (l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`
+          )
+          .join(" ")}</nav>`
+      : "";
+  const ssrFooterHtml =
+    nav?.footer?.text || (nav?.footer?.links?.length ?? 0) > 0
+      ? `<footer class="baiten-ssr-footer">${nav?.footer?.text ? `<p>${escapeHtml(nav.footer.text)}</p>` : ""}${(nav?.footer?.links?.length ?? 0) > 0 ? `<nav>${(nav?.footer?.links ?? []).map((l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`).join(" ")}</nav>` : ""}</footer>`
+      : "";
+
   const jsonLd = buildWebSiteJsonLd(ctx);
   const body = `<main class="baiten-ssr-stand">
   <header>
+    ${ssrNavHtml}
     <h1>${escapeHtml(site.title)}</h1>
     ${site.description ? `<p>${escapeHtml(site.description)}</p>` : ""}
   </header>
   <section class="baiten-ssr-rack" aria-label="本日の新聞一覧">
     ${items}
   </section>
+  ${ssrFooterHtml}
 </main>`;
 
   return wrapDocument(ctx, {

@@ -56,9 +56,12 @@ export function SiteApp({
             articleSlug: slug,
           });
         }}
-        onSelectPublication={(pubId) => {
-          window.history.pushState(null, "", `${assetBase}${pubId}/`);
-          setView({ kind: "edition", publicationId: pubId });
+        onSelectPublication={(pubId, editionId) => {
+          const url = editionId
+            ? `${assetBase}${pubId}/editions/${editionId}/`
+            : `${assetBase}${pubId}/`;
+          window.history.pushState(null, "", url);
+          setView({ kind: "edition", publicationId: pubId, editionId });
         }}
         site={site}
       />
