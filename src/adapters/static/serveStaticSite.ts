@@ -48,6 +48,7 @@ export async function serveStaticSite(
     projectDir,
     articlesDir,
     outDir: tempOutDir,
+    skipHeadFile: true,
     liveReload: options.watchFiles !== false,
   });
 
@@ -66,6 +67,7 @@ export async function serveStaticSite(
                 projectDir,
                 articlesDir,
                 outDir: tempOutDir,
+                skipHeadFile: true,
                 liveReload: true,
               });
               for (const res of sseClients) {

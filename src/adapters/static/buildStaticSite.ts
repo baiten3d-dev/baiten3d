@@ -24,6 +24,7 @@ import {
   loadArticlesDirectory,
   loadBaitenConfig,
 } from "../fs/loadArticlesDirectory";
+import { readHeadFile } from "../fs/readHeadFile";
 
 export interface BuildStaticSiteOptions {
   readonly projectDir: string;
@@ -32,6 +33,9 @@ export interface BuildStaticSiteOptions {
   readonly siteUrl?: string;
   readonly title?: string;
   readonly description?: string;
+  readonly headFile?: string;
+  /** ライブプレビュー（serve）時は解析タグ発火を避けるため headFile をスキップする */
+  readonly skipHeadFile?: boolean;
   readonly runtimeDistDir?: string;
   readonly liveReload?: boolean;
 }
@@ -141,11 +145,16 @@ export async function buildStaticSite(
     await writeFile(pubDataPath, JSON.stringify(pubPayload), "utf8");
   }
 
+  const headMarkup = options.skipHeadFile
+    ? ""
+    : await readHeadFile(projectDir, options.headFile ?? config.headFile);
+
   const writtenRoutes: string[] = [];
   const ctx: RenderContext = {
     site,
     siteUrl,
     runtimeAssets,
+    headMarkup,
     liveReload: Boolean(options.liveReload),
   };
 
@@ -234,6 +243,7 @@ interface RenderContext {
   readonly site: ComposedSite;
   readonly siteUrl?: string;
   readonly runtimeAssets: RuntimeAssets;
+  readonly headMarkup: string;
   readonly liveReload: boolean;
 }
 
@@ -560,6 +570,7 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
 
   const metaTags = [
     `<meta charset="UTF-8">`,
+    ctx.headMarkup.trim() ? ctx.headMarkup.trim() : "",
     `<meta name="viewport" content="width=device-width, initial-scale=1.0">`,
     `<title>${escapeHtml(doc.title)}</title>`,
     `<meta name="description" content="${escapeHtml(doc.description)}">`,

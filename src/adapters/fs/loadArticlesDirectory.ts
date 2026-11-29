@@ -56,6 +56,7 @@ export interface BaitenConfigFile {
   readonly title?: string;
   readonly description?: string;
   readonly siteUrl?: string;
+  readonly headFile?: string;
   readonly articlesDir?: string;
   readonly outDir?: string;
   readonly entryView?: "stand" | "front-page";
