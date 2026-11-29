@@ -64,6 +64,21 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
       expect(sitemap).toContain(
         "<loc>https://baiten3d-dev.github.io/baiten3d/it-news/archive/</loc>"
       );
+      // 過去号・号外は sitemap に入り、最新号と重複する editions/{latestId}/ は重複収録しない
+      expect(sitemap).toContain(
+        "<loc>https://baiten3d-dev.github.io/baiten3d/it-news/editions/extra-v1-launch/</loc>"
+      );
+      expect(sitemap).not.toContain(
+        "<loc>https://baiten3d-dev.github.io/baiten3d/writing-syntax/editions/issue-101/</loc>"
+      );
+      // 最新号の editions HTML 自体は生成され、canonical は媒体トップへ統一される
+      const latestEditionHtml = await readFile(
+        join(outDir, "writing-syntax/editions/issue-101/index.html"),
+        "utf8"
+      );
+      expect(latestEditionHtml).toContain(
+        '<link rel="canonical" href="https://baiten3d-dev.github.io/baiten3d/writing-syntax/">'
+      );
 
       const searchJson = JSON.parse(
         await readFile(join(outDir, "search-index.json"), "utf8")
