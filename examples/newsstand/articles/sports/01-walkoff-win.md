@@ -9,8 +9,10 @@ heroCaption: 九回二死から渾身の直球を投げ込む新世代エース
 tags: [プロ野球, 速報]
 layout:
   role: lead
+  col: 2
+  row: 1
   colSpan: 5
-  rowSpan: 4
+  rowSpan: 7
   imageSpan: 3
   imagePlacement: full-bleed
   headlineStyle: photo-overlay
