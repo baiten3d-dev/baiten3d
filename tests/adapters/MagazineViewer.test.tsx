@@ -221,4 +221,89 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
       "newspaper"
     );
   });
+
+  it("横書き雑誌・縦書き週刊誌ともにリッチ Markdown HTML（箇条書き・引用・見出し・コード）を構造維持で描画できる", () => {
+    vi.useFakeTimers();
+    const richBodyHtml =
+      '<p>導入リード</p><h2 id="sec-1">組版の要点</h2><ul><li><strong>網掛け</strong>と二重罫</li></ul><blockquote><p>良い組版は視線を導く</p></blockquote><figure class="baiten-figure baiten-figure--code" data-figure-id="fig-1" data-figure-kind="code" data-language="YAML"><pre><code class="language-yaml">format: magazine</code></pre></figure>';
+    const richArticle = makeArticle({
+      slug: "rich-editorial",
+      file: "01-rich.md",
+      title: "雑誌組版ガイド",
+      bodyHtml: richBodyHtml,
+      figures: [
+        {
+          id: "fig-1",
+          kind: "code",
+          language: "yaml",
+          html: '<figure class="baiten-figure baiten-figure--code" data-figure-id="fig-1" data-figure-kind="code" data-language="YAML"><pre><code class="language-yaml">format: magazine</code></pre></figure>',
+        },
+      ],
+    });
+
+    const ltrPub = composePublication(
+      {
+        id: "handbook",
+        title: "ハンドブック",
+        category: "ガイド",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+      },
+      [richArticle]
+    );
+    const { container: ltrContainer, unmount } = render(
+      <MagazineViewer publication={ltrPub} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "表紙を開く" }));
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(
+      ltrContainer.querySelector(".baiten-mag-prose.is-horizontal ul li")
+    ).not.toBeNull();
+    expect(
+      ltrContainer.querySelector(".baiten-mag-prose.is-horizontal blockquote")
+    ).not.toBeNull();
+    expect(
+      ltrContainer.querySelector(
+        ".baiten-mag-prose.is-horizontal .baiten-figure--code"
+      )
+    ).not.toBeNull();
+    unmount();
+
+    const rtlPub = composePublication(
+      {
+        id: "weekly",
+        title: "週刊バイテン",
+        category: "週刊",
+        format: "magazine",
+        theme: "bold",
+        writingMode: "vertical-rl",
+        readingDirection: "rtl",
+        scene: "night-desk",
+      },
+      [richArticle]
+    );
+    const { container: rtlContainer } = render(
+      <MagazineViewer publication={rtlPub} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "表紙を開く" }));
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(
+      rtlContainer.querySelector(".baiten-mag-prose.is-vertical ul li")
+    ).not.toBeNull();
+    expect(
+      rtlContainer.querySelector(".baiten-mag-prose.is-vertical blockquote")
+    ).not.toBeNull();
+    expect(
+      rtlContainer.querySelector(
+        ".baiten-mag-figures.is-vertical-inset .baiten-mag-fig-box--code"
+      )
+    ).not.toBeNull();
+  });
 });
