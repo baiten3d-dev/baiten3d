@@ -73,7 +73,7 @@ title: [unclosed
 });
 
 describe("新聞社ディレクトリ読込と号編成", () => {
-  it("公式ドキュメント兼デモの4新聞＋3雑誌・通常号自動押し出し・号外・特集号・参照アセットを読み込める", async () => {
+  it("公式ドキュメント兼デモの4新聞＋4雑誌・通常号自動押し出し・号外・特集号・参照アセットを読み込める", async () => {
     const config = await loadBaitenConfig(PROJECT_DIR);
     expect(config.title).toBe("本日の新聞");
     expect(config.articlesDir).toBe("docs");
@@ -90,7 +90,7 @@ describe("新聞社ディレクトリ読込と号編成", () => {
     );
 
     expect(site.entryView).toBe("stand");
-    expect(site.publications).toHaveLength(7);
+    expect(site.publications).toHaveLength(8);
 
     const gettingStarted = site.publications.find(
       (p) => p.config.id === "getting-started"
@@ -113,6 +113,19 @@ describe("新聞社ディレクトリ読込と号編成", () => {
     expect(publishingGuide?.writingMode).toBe("horizontal-tb");
     expect(publishingGuide?.readingDirection).toBe("ltr");
     expect(publishingGuide?.config.binding).toBe("saddle");
+
+    const comicGuide = site.publications.find(
+      (p) => p.config.id === "comic-guide"
+    );
+    expect(comicGuide?.config.format).toBe("magazine");
+    expect(comicGuide?.readingDirection).toBe("rtl");
+    expect(comicGuide?.config.binding).toBe("saddle");
+    expect(comicGuide?.editions[0]?.sheets).toHaveLength(8);
+    expect(
+      comicGuide?.editions[0]?.sheets.every(
+        (sheet) => sheet.template === "full-bleed-image"
+      )
+    ).toBe(true);
 
     const itPaper = site.publications.find((p) => p.config.id === "it-news");
     expect(itPaper).toBeDefined();
