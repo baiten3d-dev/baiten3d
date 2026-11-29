@@ -306,4 +306,54 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
       )
     ).not.toBeNull();
   });
+
+  it("雑誌の文字サイズ切替（小 / 標準 / 大）が CSS 変数と localStorage へ反映され、再表示時に復元される", () => {
+    vi.useFakeTimers();
+    window.localStorage.clear();
+    const pub = composePublication(
+      {
+        id: "handbook-size",
+        title: "ハンドブック",
+        category: "ガイド",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+      },
+      [makeArticle()]
+    );
+
+    const { container, unmount } = render(<MagazineViewer publication={pub} />);
+    fireEvent.click(screen.getByRole("button", { name: "表紙を開く" }));
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+
+    const section = container.querySelector(
+      ".baiten-viewer--magazine"
+    ) as HTMLElement;
+    expect(section).toHaveAttribute("data-text-size", "standard");
+    expect(section.style.getPropertyValue("--baiten-mag-text-scale")).toBe("1");
+
+    fireEvent.click(screen.getByRole("button", { name: "大" }));
+    expect(section).toHaveAttribute("data-text-size", "large");
+    expect(section.style.getPropertyValue("--baiten-mag-text-scale")).toBe(
+      "1.18"
+    );
+    expect(window.localStorage.getItem("baiten3d:magazine-text-size")).toBe(
+      "large"
+    );
+
+    unmount();
+
+    const { container: remounted } = render(
+      <MagazineViewer publication={pub} />
+    );
+    const remountedSection = remounted.querySelector(
+      ".baiten-viewer--magazine"
+    ) as HTMLElement;
+    expect(remountedSection).toHaveAttribute("data-text-size", "large");
+    window.localStorage.clear();
+  });
 });

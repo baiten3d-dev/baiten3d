@@ -104,7 +104,7 @@ export function computeLoupeGeometry(input: LoupeGeometryInput): LoupeGeometry {
         : clamp(11.5 + (stageWidth - 1024) * 0.005, 12.5, 16) /
           NEWSPAPER_LOGICAL_BODY_PX
       : isMobile
-        ? 0.92
+        ? Number(clamp(fitScale * 1.55, 1.25, 1.65).toFixed(2))
         : 1.55;
 
   const overviewX = (stageWidth - logicalWidth * fitScale) / 2;

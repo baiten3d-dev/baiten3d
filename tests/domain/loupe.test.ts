@@ -54,20 +54,20 @@ describe("loupe domain geometry", () => {
     expect(geo.magnifiedScale).toBeGreaterThan(1.5);
   });
 
-  it("モバイル雑誌では単面表示に適した倍率(0.92x)と直径を返す", () => {
+  it("モバイル雑誌では表示倍率に応じた相対拡大倍率(1.25〜1.65x)と直径を返す", () => {
     const geo = computeLoupeGeometry({
       kind: "magazine",
       stageWidth: 390,
       stageHeight: 844,
-      logicalWidth: 720,
-      logicalHeight: 1020,
-      fitScale: 0.52,
+      logicalWidth: 460,
+      logicalHeight: 780,
+      fitScale: 0.82,
       isMobile: true,
-      logicalX: 360,
-      logicalY: 400,
+      logicalX: 230,
+      logicalY: 320,
     });
     expect(geo.diameter).toBeLessThanOrEqual(300);
-    expect(geo.magnifiedScale).toBe(0.92);
+    expect(geo.magnifiedScale).toBeCloseTo(1.27, 2);
   });
 
   it("モバイルタッチの上方リフトは中央で指を避けつつ、紙面下端付近では自動で減衰して最下部まで届く", () => {
