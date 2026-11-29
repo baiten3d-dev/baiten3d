@@ -414,11 +414,15 @@ function parseMagazineCoverSpec(
     );
   }
   const obj = raw as Record<string, unknown>;
-  return {
-    heroImage:
-      typeof obj.heroImage === "string" && obj.heroImage.trim()
+  const imagePath =
+    typeof obj.image === "string" && obj.image.trim()
+      ? obj.image.trim()
+      : typeof obj.heroImage === "string" && obj.heroImage.trim()
         ? obj.heroImage.trim()
-        : undefined,
+        : undefined;
+  return {
+    heroImage: imagePath,
+    overlay: typeof obj.overlay === "boolean" ? obj.overlay : undefined,
     logoStyle:
       obj.logoStyle !== undefined
         ? parseEnum(

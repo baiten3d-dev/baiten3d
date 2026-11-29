@@ -51,7 +51,13 @@ export type CoverLogoStyle =
   | "vertical-stamp";
 
 export interface MagazineCoverSpec {
+  /** 表紙1枚絵のローカル画像パス（`cover.image` でも指定可能） */
   readonly heroImage?: string;
+  /**
+   * 表紙画像の上にタイトル／帯などの HTML テキストを重ねるか。
+   * 表紙1枚絵がある場合の既定は `false`（1枚絵をそのまま表示）。画像未指定時は自動でフォールバック表示。
+   */
+  readonly overlay?: boolean;
   readonly logoStyle?: CoverLogoStyle;
   readonly tagline?: string;
   readonly sublines?: readonly string[];

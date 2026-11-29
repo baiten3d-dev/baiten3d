@@ -61,13 +61,18 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
     expect(pub.writingMode).toBe("horizontal-tb");
     expect(pub.readingDirection).toBe("ltr");
 
-    render(<NewspaperViewer publication={pub} />);
+    const { container } = render(<NewspaperViewer publication={pub} />);
     expect(
       screen.getByRole("button", { name: "MONTHLY PIXELの表紙を開く" })
     ).toBeInTheDocument();
+    // 表紙1枚絵がある場合はデフォルトでHTMLテキストを重ねない
+    expect(container.querySelector(".baiten-mag-cover__inner")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "表紙を開く" }));
+    // 3D表紙開閉ヒンジオーバーレイが起動し、下の見開きも準備される
+    expect(screen.getByTestId("baiten-cover-hinge")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "目次" })).toBeInTheDocument();
+    expect(container.querySelector(".baiten-mag-scroll")).not.toBeNull();
     expect(screen.getAllByText("立体Web組版の美学").length).toBeGreaterThan(0);
   });
 

@@ -1002,100 +1002,127 @@
   right: 18px;
 }
 
-/* ── 雑誌・週刊誌ラック（ブラッシュド金属棚＋フルカラー表紙カード） ── */
+/* ── 雑誌・週刊誌ラック（Blender Cycles 物理ラック本体＋クローム前面ガード＋1枚絵表紙） ── */
 .baiten-rack--magazine {
-  max-width: 1220px;
+  position: relative;
+  max-width: 1320px;
   width: 100%;
-  background: linear-gradient(
-    180deg,
-    rgba(210, 214, 218, 0.14) 0%,
-    rgba(132, 138, 144, 0.92) 22%,
-    rgba(90, 95, 102, 0.97) 72%,
-    rgba(56, 60, 66, 0.99) 100%
-  );
-  border-radius: 14px 14px 4px 4px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow:
-    0 24px 56px rgba(0, 0, 0, 0.56),
-    inset 0 2px 0 rgba(255, 255, 255, 0.36);
-  padding: 20px 32px 18px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 24px 62px 0;
   box-sizing: border-box;
 }
 
+.baiten-rack__body-art--magazine {
+  position: absolute;
+  left: -1.2%;
+  right: -1.2%;
+  bottom: -2px;
+  height: 78%;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position: bottom center;
+  pointer-events: none;
+  z-index: 1;
+  filter: drop-shadow(0 24px 44px rgba(0, 0, 0, 0.62));
+}
+
+.baiten-rack__guard-art {
+  position: absolute;
+  left: 1.4%;
+  right: 1.4%;
+  bottom: 92px;
+  height: 44px;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position: center;
+  pointer-events: none;
+  z-index: 8;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.52));
+}
+
+.baiten-rack--magazine .baiten-slot__ledge {
+  padding: 10px 6px 26px;
+}
+
 .baiten-rack__grid--magazine {
+  position: relative;
+  z-index: 4;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 280px));
-  justify-content: center;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 310px));
+  justify-content: space-evenly;
   gap: 28px;
   align-items: end;
 }
 
-.baiten-slot__pocket--magazine {
-  padding: 12px 6px 0;
+.baiten-slot--magazine {
+  position: relative;
+  z-index: 4;
 }
 
-.baiten-mag-rail-bar {
-  position: absolute;
-  left: -8px;
-  right: -8px;
-  bottom: 7%;
-  height: 7px;
-  border-radius: 999px;
-  background: linear-gradient(
-    180deg,
-    #f6f7f9 0%,
-    #b7bec6 48%,
-    #6c727a 100%
-  );
-  box-shadow:
-    0 4px 10px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  pointer-events: none;
-  z-index: 7;
+.baiten-slot__pocket--magazine {
+  padding: 6px 8px 0;
+  display: flex;
+  justify-content: center;
 }
 
 .baiten-mag-card {
   position: relative;
   width: 100%;
-  aspect-ratio: 3 / 4.05;
+  aspect-ratio: 860 / 1140;
   border: 0;
-  border-radius: 2px 4px 4px 2px;
   padding: 0;
   margin: 0;
-  overflow: hidden;
+  overflow: visible;
   cursor: pointer;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 260ms ease;
+}
+
+.baiten-mag-card:hover,
+.baiten-mag-card:focus-visible {
+  transform: translateY(-14px) scale(1.028);
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.56));
+  outline: none;
+}
+
+.baiten-mag-card__plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Blender 物理プレートの上面（表紙アート領域）へ精密マッピング */
+.baiten-mag-card__face {
+  position: absolute;
+  top: 5.9%;
+  bottom: 6.7%;
+  left: 6.2%;
+  right: 8.1%;
+  display: block;
+  border-radius: 1px 2px 2px 1px;
+  overflow: hidden;
   background: linear-gradient(
     160deg,
     var(--baiten-accent, #1d4ed8) 0%,
     var(--baiten-accent-dark, #132c75) 100%
   );
-  color: #ffffff;
-  text-align: left;
-  box-shadow:
-    4px 0 0 #eceae4,
-    6px 1px 0 #dad6cd,
-    0 18px 34px rgba(0, 0, 0, 0.52);
-  transition:
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms ease;
+  z-index: 2;
 }
 
-.baiten-mag-card[data-reading-direction="rtl"] {
-  border-radius: 4px 2px 2px 4px;
-  box-shadow:
-    -4px 0 0 #eceae4,
-    -6px 1px 0 #dad6cd,
-    0 18px 34px rgba(0, 0, 0, 0.52);
-}
-
-.baiten-mag-card:hover,
-.baiten-mag-card:focus-visible {
-  transform: translateY(-10px) scale(1.02);
-  box-shadow:
-    4px 0 0 #f4f2ec,
-    7px 2px 0 #dedad0,
-    0 26px 46px rgba(0, 0, 0, 0.65);
-  outline: none;
+.baiten-mag-card[data-reading-direction="rtl"] .baiten-mag-card__face {
+  left: 8.1%;
+  right: 6.2%;
+  border-radius: 2px 1px 1px 2px;
 }
 
 .baiten-mag-card__photo {
@@ -1125,9 +1152,10 @@
   inset: 0;
   background: linear-gradient(
     118deg,
-    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.22) 0%,
     rgba(255, 255, 255, 0.04) 24%,
-    transparent 48%
+    transparent 48%,
+    rgba(0, 0, 0, 0.08) 100%
   );
   pointer-events: none;
 }
@@ -1135,9 +1163,10 @@
 .baiten-mag-card[data-paper-finish="glossy"] .baiten-mag-card__sheen {
   background: linear-gradient(
     118deg,
-    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.34) 0%,
     rgba(255, 255, 255, 0.08) 28%,
-    transparent 52%
+    transparent 52%,
+    rgba(0, 0, 0, 0.06) 100%
   );
 }
 
@@ -1146,12 +1175,13 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: 12px;
+  width: 14px;
   background: linear-gradient(
     90deg,
-    rgba(0, 0, 0, 0.38) 0%,
-    rgba(255, 255, 255, 0.18) 38%,
-    rgba(0, 0, 0, 0.14) 68%,
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(255, 255, 255, 0.24) 28%,
+    rgba(0, 0, 0, 0.22) 48%,
+    rgba(255, 255, 255, 0.08) 64%,
     transparent 100%
   );
   pointer-events: none;
@@ -1266,7 +1296,18 @@
     padding: 0 10px;
   }
   .baiten-rack--magazine {
-    padding: 12px 12px 14px;
+    padding: 12px 10px 14px;
+    background: linear-gradient(
+      180deg,
+      rgba(92, 85, 78, 0.72) 0%,
+      rgba(54, 49, 45, 0.94) 100%
+    );
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .baiten-rack__body-art--magazine,
+  .baiten-rack__guard-art {
+    display: none;
   }
   .baiten-rack__grid--magazine {
     grid-template-columns: repeat(2, minmax(0, 1fr));
