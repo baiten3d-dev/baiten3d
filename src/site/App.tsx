@@ -125,13 +125,6 @@ export function SiteApp({
         );
         setView({ kind: "archive", publicationId: pub.config.id });
       }}
-      onSelectArticle={(slug) => {
-        window.history.pushState(
-          null,
-          "",
-          `${assetBase}${pub.config.id}/${slug}/`
-        );
-      }}
       onSelectEdition={(editionId) => {
         const isLatest = pub.latestEdition?.id === editionId;
         const url = isLatest

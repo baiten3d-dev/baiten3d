@@ -179,38 +179,50 @@
 /* 活字印刷レイヤー：実写紙面の内側に端正な余白を残しつつ広く確保し、multiplyで紙質へ馴染ませる */
 .baiten-spread {
   position: absolute;
-  top: 3.4%;
-  bottom: 4.2%;
-  left: 3.0%;
-  right: 4.4%;
+  top: 6.2%;
+  bottom: 5.4%;
+  left: 4.2%;
+  right: 5.2%;
   z-index: 3;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  mix-blend-mode: multiply;
-}
-
-/* スポーツ紙のカラー写真・赤白見出しは鮮やかさを維持 */
-.baiten-broadsheet--sports .baiten-spread {
-  mix-blend-mode: normal;
-  opacity: 0.96;
 }
 
 .baiten-page {
   min-width: 0;
   min-height: 0;
-  padding: 12px 20px 10px;
+  padding: 10px 20px 10px;
   box-sizing: border-box;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  mix-blend-mode: multiply;
+}
+
+/* スポーツ紙のカラー写真・赤白見出しは鮮やかさを維持 */
+.baiten-broadsheet--sports .baiten-page {
+  mix-blend-mode: normal;
+  opacity: 0.96;
 }
 
 .baiten-page--left {
-  padding-right: 30px;
+  padding-right: 34px;
 }
 
 .baiten-page--right {
-  padding-left: 30px;
+  padding-left: 34px;
+}
+
+.baiten-turn-staging {
+  position: absolute;
+  top: 0;
+  left: -99999px !important;
+  right: auto !important;
+  width: 50%;
+  height: 100%;
+  opacity: 1;
+  pointer-events: none;
+  mix-blend-mode: normal;
 }
 
 .baiten-page__continuation {
@@ -769,6 +781,7 @@
 
 .baiten-inner-block {
   box-sizing: border-box;
+  direction: ltr;
   border-bottom: 1px solid rgba(27, 26, 24, 0.36);
   border-left: 1px solid rgba(27, 26, 24, 0.28);
   padding: 4px 4px 6px 8px;
@@ -776,7 +789,7 @@
   min-height: 0;
   overflow: hidden;
   display: flex;
-  flex-direction: row;
+  flex-direction: row-reverse;
   gap: 8px;
 }
 
@@ -997,6 +1010,7 @@
   box-sizing: border-box;
   writing-mode: vertical-rl;
   text-orientation: upright;
+  direction: ltr;
   text-align: justify;
   font-family: var(--baiten-serif);
   font-size: 9.4px;
@@ -1180,92 +1194,140 @@
   font-weight: 600;
 }
 
-/* 図表ライトボックス */
+/* 図表・写真ライトボックス（PC/モバイル共通：全画面はみ出しなし・枠外クリック／タップで即閉） */
 .baiten-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 60;
-  background: rgba(12, 13, 16, 0.8);
-  backdrop-filter: blur(8px);
+  z-index: 64;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 18px;
+  box-sizing: border-box;
+  direction: ltr;
 }
 
+.baiten-lightbox__backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 13, 16, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.baiten-lightbox__card,
 .baiten-lightbox__panel {
-  width: min(920px, 94vw);
-  max-height: 88vh;
+  position: relative;
+  z-index: 1;
+  width: min(940px, 94vw);
+  max-height: 90dvh;
   background: #f2ede2;
   color: #1b1a18;
   border-radius: 6px;
-  border: 1px solid rgba(27, 26, 24, 0.24);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+  border: 1.5px solid rgba(27, 26, 24, 0.34);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   font-family: var(--baiten-sans);
 }
 
+.baiten-lightbox__head,
 .baiten-lightbox__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px;
-  border-bottom: 1px solid rgba(27, 26, 24, 0.16);
+  gap: 12px;
+  padding: 11px 16px;
+  border-bottom: 1px solid rgba(27, 26, 24, 0.18);
+  flex-shrink: 0;
 }
 
+.baiten-lightbox__head h3,
 .baiten-lightbox__title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .baiten-lightbox__actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .baiten-lightbox__btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 12px;
+  padding: 6px 11px;
   border-radius: 999px;
   border: 1px solid rgba(27, 26, 24, 0.24);
   background: #fff;
   color: #1b1a18;
   font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.baiten-lightbox__close {
-  border: 0;
-  background: rgba(27, 26, 24, 0.1);
-  color: #1b1a18;
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+.baiten-lightbox__btn:hover {
+  background: #1b1a18;
+  color: #f6f3eb;
 }
 
 .baiten-lightbox__body {
-  padding: 20px;
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   writing-mode: horizontal-tb;
   text-orientation: mixed;
 }
 
+.baiten-lightbox__img-wrap {
+  margin: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.baiten-lightbox__img-wrap img,
 .baiten-lightbox__img {
   max-width: 100%;
-  max-height: 70vh;
+  max-height: 74dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
   display: block;
   margin: 0 auto;
-  border: 1px solid rgba(27, 26, 24, 0.22);
+  border: 1px solid rgba(27, 26, 24, 0.24);
+  background: #141311;
+}
+
+.baiten-lightbox__img-wrap figcaption {
+  font-size: 12.5px;
+  color: #46423c;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.baiten-lightbox__html {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .baiten-lightbox__html pre {
@@ -1350,6 +1412,11 @@
   }
   .baiten-page--right {
     padding: 10px 14px;
+  }
+  .baiten-turn-staging {
+    width: 100%;
+    left: 0;
+    right: 0;
   }
   .baiten-bottom-pill__hint {
     display: none;
@@ -1640,12 +1707,18 @@
   white-space: nowrap;
 }
 
-/* 3D 紙面めくり WebGL キャンバスオーバーレイ */
+/* 3D 紙面めくり WebGL キャンバスオーバーレイ（.baiten-spread 基準でピクセル完全一致） */
 .baiten-turn3d {
   position: absolute;
-  inset: -4% -2%;
-  z-index: 22;
+  z-index: 24;
   pointer-events: none;
+  mix-blend-mode: normal;
+}
+
+.baiten-turn3d__canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .baiten-turn3d__canvas {
@@ -3183,10 +3256,11 @@
 }
 
 .baiten-sheet--tpl-broadsheet-12dan .baiten-inner-tier {
+  direction: ltr;
   font-size: 8.1px;
   line-height: 1.46;
   letter-spacing: 0.015em;
-  padding: 2.5px 0;
+  padding: 3px 0 4px;
   border-bottom: 0.75px solid rgba(27, 26, 24, 0.34);
 }
 
@@ -3219,6 +3293,11 @@
 
 .baiten-sheet--tpl-broadsheet-12dan .baiten-photo-overlay-stage {
   flex: 0 0 54%;
+  min-height: 0;
+}
+
+.baiten-sheet--tpl-broadsheet-12dan .baiten-photo-overlay-stage--compact {
+  flex: 0 0 48%;
   min-height: 0;
 }
 
@@ -3278,11 +3357,12 @@
 /* 12段組一面：右上3段コンパクト題字ボックス */
 .baiten-12dan-masthead {
   box-sizing: border-box;
+  direction: ltr;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   display: flex;
-  flex-direction: row;
+  flex-direction: row-reverse;
   align-items: stretch;
   justify-content: center;
   gap: 5px;
@@ -3298,13 +3378,11 @@
   border: 2px solid #1b1a18;
   outline: 1px solid #1b1a18;
   outline-offset: -4px;
-  padding: 7px 4px;
+  padding: 8px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  writing-mode: vertical-rl;
-  text-orientation: upright;
   background: rgba(255, 255, 255, 0.3);
 }
 
@@ -3313,6 +3391,7 @@
   border-color: #820c12;
   outline-color: rgba(255, 255, 255, 0.72);
   color: #ffffff;
+  justify-content: center;
 }
 
 .baiten-12dan-masthead--economic .baiten-12dan-masthead__box {
@@ -3329,31 +3408,38 @@
 }
 
 .baiten-12dan-masthead__title {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
   font-family: var(--baiten-serif);
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 900;
   letter-spacing: 0.14em;
-  line-height: 1.08;
+  line-height: 1.05;
 }
 
 .baiten-12dan-masthead--sports .baiten-12dan-masthead__title {
   font-family: var(--baiten-sans);
-  font-size: 18px;
+  font-size: 17.5px;
   letter-spacing: 0.08em;
 }
 
 .baiten-12dan-masthead__page {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
   font-family: var(--baiten-sans);
   font-size: 8.5px;
   font-weight: 800;
   border-top: 1px solid currentColor;
-  padding-top: 4px;
-  letter-spacing: 0.18em;
+  padding-top: 3px;
+  letter-spacing: 0.16em;
+  text-align: center;
+  width: 78%;
 }
 
 .baiten-12dan-masthead__meta {
   writing-mode: vertical-rl;
   text-orientation: upright;
+  direction: ltr;
   font-family: var(--baiten-sans);
   font-size: 7.4px;
   font-weight: 600;
@@ -3473,13 +3559,14 @@
 
 /* 12段組一面最下部：横長2段の1面コラム（天声人語・春秋型） */
 .baiten-12dan-bottom-column {
+  direction: ltr;
   border: 2px solid #1b1a18 !important;
   outline: 1px solid rgba(27, 26, 24, 0.65);
   outline-offset: -4px;
-  padding: 7px 9px !important;
+  padding: 10px 12px !important;
   background: rgba(255, 255, 255, 0.22);
   display: flex;
-  flex-direction: row;
+  flex-direction: row-reverse;
   align-items: stretch;
   gap: 8px;
 }
@@ -3491,6 +3578,7 @@
   padding: 2px 2px 2px 6px;
   writing-mode: vertical-rl;
   text-orientation: upright;
+  direction: ltr;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3522,13 +3610,14 @@
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 0;
+  padding: 2px 0;
   margin: 0;
   writing-mode: vertical-rl;
   text-orientation: upright;
+  direction: ltr;
   text-align: justify;
   font-family: var(--baiten-serif);
-  font-size: 8.2px;
+  font-size: 8.1px;
   line-height: 1.48;
   letter-spacing: 0.015em;
   color: #1c1b18;

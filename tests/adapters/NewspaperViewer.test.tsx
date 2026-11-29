@@ -56,8 +56,8 @@ const publication = composePublication(
 );
 
 describe("NewspaperViewer", () => {
-  it("縦書き右開きの一面を描画し、眺めるボタンを持たず記事クリックでフォーカス拡大へ切り替える", () => {
-    render(<NewspaperViewer publication={publication} />);
+  it("縦書き右開きの一面を描画し、記事クリックで新聞切り抜きライトボックスを開き枠外クリックで閉じられる", () => {
+    const { container } = render(<NewspaperViewer publication={publication} />);
 
     const section = screen.getByRole("region", { name: "IT情報新聞" });
     expect(section).toHaveAttribute("dir", "rtl");
@@ -65,18 +65,31 @@ describe("NewspaperViewer", () => {
     expect(section).toHaveAttribute("data-scene", "morning-table");
     expect(screen.queryByText("眺める")).not.toBeInTheDocument();
 
+    // 記事クリックで切り抜きライトボックスが開き、縦書き／横組み切替も動作する
     fireEvent.click(
       screen.getByRole("button", { name: "次世代Web出版が本格始動" })
     );
+    expect(screen.getByText("新聞切り抜き")).toBeInTheDocument();
     expect(
-      screen.getByText("ここに記事の全文が入ります。")
-    ).toBeInTheDocument();
+      screen.getAllByText("ここに記事の全文が入ります。").length
+    ).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "紙面全体へ戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "縦書き" }));
+    expect(screen.getByRole("button", { name: "縦書き" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // 枠外（背景バックドロップ）クリックで即座に閉じ、紙面へ戻る
+    const backdrop = container.querySelector(
+      ".baiten-clipping-backdrop"
+    ) as HTMLElement;
+    fireEvent.click(backdrop);
+    expect(screen.queryByText("新聞切り抜き")).not.toBeInTheDocument();
     expect(screen.getByText(/1面 \/ 全1面/)).toBeInTheDocument();
   });
 
-  it("虫眼鏡モードで大型ルーペを表示し、クリックで記事フォーカス拡大へ遷移してEscで戻れる", () => {
+  it("虫眼鏡モードで大型ルーペを表示し、クリックで新聞切り抜きライトボックスを開いてEscで閉じられる", () => {
     render(<NewspaperViewer publication={publication} />);
 
     fireEvent.click(screen.getByRole("tab", { name: "虫眼鏡" }));
@@ -84,24 +97,13 @@ describe("NewspaperViewer", () => {
     expect(loupe).toBeInTheDocument();
 
     fireEvent.click(loupe);
-    expect(screen.getByText("130%")).toBeInTheDocument();
-
-    // 倍率調整＋目次開閉
-    fireEvent.click(screen.getByRole("button", { name: "文字を拡大" }));
-    expect(screen.getByText("150%")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "目次" }));
-    expect(screen.getByText("この記事の目次")).toBeInTheDocument();
-
-    // Esc 1回目で目次を閉じ、2回目で全体へ戻る
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByText("この記事の目次")).not.toBeInTheDocument();
+    expect(screen.getByText("新聞切り抜き")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByText("150%")).not.toBeInTheDocument();
+    expect(screen.queryByText("新聞切り抜き")).not.toBeInTheDocument();
   });
 
-  it("ボトムバーは記事拡大中でも常に新聞の紙面めくり専用(次の面へ/前の面へ)であり、12段組の面送りインデックスからも移動できる", () => {
+  it("ボトムバーは常に新聞の紙面めくり専用(次の面へ/前の面へ)であり、12段組の面送りインデックスからも移動できる", () => {
     const fourPagePub = composePublication(
       {
         id: "it-news",
@@ -166,14 +168,8 @@ describe("NewspaperViewer", () => {
       publication.allArticles
     );
 
-    const { container } = render(
-      <NewspaperViewer
-        initialArticleSlug="webgpu-era"
-        publication={fourPagePub}
-      />
-    );
+    const { container } = render(<NewspaperViewer publication={fourPagePub} />);
 
-    // 記事拡大中でもボトムバーは「次の記事へ」ではなく「次の面へ／前の面へ」
     expect(screen.queryByRole("button", { name: /次の記事へ/ })).toBeNull();
     expect(screen.getByRole("button", { name: "次の面へ" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "前の面へ" })).toBeDisabled();
@@ -205,26 +201,32 @@ describe("NewspaperViewer", () => {
     );
   });
 
-  it("initialArticleSlug指定時は最初から記事フォーカス拡大状態で開き、写真クリックでライトボックスが開く", () => {
+  it("写真クリックで図表ライトボックスを開き、枠外クリックおよびEscで閉じられる", () => {
+    const { container } = render(<NewspaperViewer publication={publication} />);
+
+    const img = screen.getByAltText("制作環境");
+    fireEvent.click(img);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    const backdrop = container.querySelector(
+      ".baiten-lightbox__backdrop"
+    ) as HTMLElement;
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // initialArticleSlug 指定時は最初から切り抜きライトボックスが開く
     render(
       <NewspaperViewer
         initialArticleSlug="webgpu-era"
         publication={publication}
       />
     );
-    expect(
-      screen.getByText("ここに記事の全文が入ります。")
-    ).toBeInTheDocument();
-
-    const img = screen.getByAltText("制作環境");
-    fireEvent.click(img);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
+    expect(screen.getByText("新聞切り抜き")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("新聞切り抜き")).not.toBeInTheDocument();
   });
 
-  it("index.mdのcolumns・span・imageSpan・headlineOrientationと実Markdown図表を紙面へ反映し、記事拡大でも同一レイアウトを維持する", () => {
+  it("index.mdのcolumns・span・imageSpan・headlineOrientationと実Markdown図表を紙面へ反映する", () => {
     const customPub = composePublication(
       {
         id: "economy",
@@ -307,50 +309,5 @@ describe("NewspaperViewer", () => {
     const wideBlock = container.querySelector('[data-article-slug="wide"]');
     expect(wideBlock).toHaveClass("is-horizontal-head");
     expect(screen.getByText("1.1秒")).toBeInTheDocument();
-
-    // 記事クリック後も同一の紙面DOMがマウントされたままインプレイス拡大になる
-    const broadsheetBefore = container.querySelector(".baiten-broadsheet");
-    fireEvent.click(screen.getByRole("button", { name: "横見出し特集" }));
-    const broadsheetAfter = container.querySelector(".baiten-broadsheet");
-    expect(broadsheetAfter).toBe(broadsheetBefore);
-    expect(wideBlock).toHaveClass("is-focused-block");
-    expect(tallBlock).toHaveClass("is-dimmed-block");
-
-    // 記事拡大バーの「切り抜きで全文」から新聞切り抜きモーダルを開閉でき、縦書き切替も動く
-    fireEvent.click(screen.getByRole("button", { name: "切り抜きで全文" }));
-    expect(screen.getByText("新聞切り抜き")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "縦書き" }));
-    expect(screen.getByRole("button", { name: "縦書き" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    fireEvent.click(screen.getByRole("button", { name: "紙面へ戻る" }));
-    expect(screen.queryByText("新聞切り抜き")).not.toBeInTheDocument();
-
-    // 記事本文ボタン上からのドラッグでも 2D パン（カメラ移動）が動作する
-    const rig = container.querySelector(".baiten-camera-rig") as HTMLElement;
-    const beforeTransform = rig.style.transform;
-    const bodyBtn = wideBlock?.querySelector(
-      ".baiten-inner-tiers"
-    ) as HTMLElement;
-    fireEvent.pointerDown(bodyBtn, {
-      pointerId: 1,
-      pointerType: "touch",
-      clientX: 200,
-      clientY: 200,
-    });
-    fireEvent.pointerMove(bodyBtn, {
-      pointerId: 1,
-      pointerType: "touch",
-      clientX: 120,
-      clientY: 110,
-    });
-    fireEvent.pointerUp(bodyBtn, {
-      pointerId: 1,
-      pointerType: "touch",
-      clientX: 120,
-      clientY: 110,
-    });
-    expect(rig.style.transform).not.toBe(beforeTransform);
   });
 });

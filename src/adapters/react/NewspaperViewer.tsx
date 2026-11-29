@@ -2,9 +2,7 @@ import {
   ChevronLeft,
   ChevronRight,
   List,
-  Minus,
   Newspaper,
-  Plus,
   Scissors,
   Search,
   Store,
@@ -15,10 +13,11 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
+  type RefObject,
   type TouchEvent,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -33,7 +32,6 @@ import type {
   ReadingScene,
 } from "../../domain/types";
 import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.webp";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
 import spreadPlateUrl from "../../site/art/spread-newsprint-blank.webp";
 import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
@@ -42,20 +40,27 @@ import { NewspaperTurn3D } from "./NewspaperTurn3D";
 import { OpticalLoupe } from "./OpticalLoupe";
 import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
 import { READING_SCENES } from "./scenes";
+import { captureSheetCanvas } from "./sheetInk";
 
-const ZOOM_STEPS = [115, 130, 150, 180, 210] as const;
-const DEFAULT_ZOOM_STEP_IDX = 1; // 既定 130%
 const DESKTOP_LOGICAL_W = 1660;
 const DESKTOP_LOGICAL_H = 1040;
 const MOBILE_LOGICAL_W = 760;
 const MOBILE_LOGICAL_H = 1060;
 const LOGICAL_BODY_PX = 8.4;
 
-interface LogicalRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
+interface ActiveTurnState {
+  readonly direction: "next" | "prev";
+  readonly targetCursor: number;
+  readonly singlePage: boolean;
+  readonly phase: "preparing" | "animating";
+  readonly frontSheet: ComposedSheet | null;
+  readonly backSheet: ComposedSheet | null;
+  readonly stagingSheet: ComposedSheet | null;
+  readonly stagingSide: "left" | "right";
+  readonly frontCanvas: HTMLCanvasElement | null;
+  readonly backCanvas: HTMLCanvasElement | null;
+  readonly spreadWidth: number;
+  readonly spreadHeight: number;
 }
 
 interface ParagraphUnit {
@@ -91,11 +96,12 @@ export interface NewspaperViewerProps {
  * Baiten3D の完全縦書き・右開き 3D 新聞ビューア。
  *
  * - 固定論理紙面キャンバス（PC見開き 1660×1040 / スマホ単面 760×1060）と
- *   6列×6段ブロック割付エンジンにより、一般紙・スポーツ紙・経済紙・カルチャー紙の
- *   本格的な新聞レイアウト（写真重ね縦書き袋文字帯・囲み枠・段罫・はみ出しゼロ）を実現。
- * - 大型光学ルーペは 12.5〜16px 相当の広視野で紙面を滑らせて流し読みでき、
- *   インプレイス拡大は既定 130% で同一レイアウトのままカメラが寄る。
- * - ブロックに収まりきらない長文・全図表は「新聞切り抜き」モーダルで全文熟読できる。
+ *   6列×12段（broadsheet-12dan）組版エンジンにより、実物新聞と同等の紙面密度と
+ *   はみ出しゼロのレイアウトを両立。
+ * - 記事クリックは別ページ遷移させず「新聞切り抜きライトボックス」を紙面上へ展開し、
+ *   写真・図表クリックは「図表ライトボックス」で全体表示（どちらも枠外クリック／タップで即閉）。
+ * - 紙面めくりは実紙面 DOM をキャプチャし、弧長保存の 3D 物理しなりメッシュ＋動的落とし影で
+ *   Grimoire3D 相当のぴったり重なるページめくりを実現。
  */
 export function NewspaperViewer({
   publication,
@@ -164,39 +170,37 @@ export function NewspaperViewer({
   const [sheetCursor, setSheetCursor] = useState(
     () => findEditionAndSheetForSlug(initialArticleSlug ?? null).sheetIndex
   );
-  const [focusedSlug, setFocusedSlug] = useState<string | null>(
-    initialArticleSlug ?? null
-  );
-  const [clippingArticle, setClippingArticle] = useState<Article | null>(null);
+  const [clippingArticle, setClippingArticle] = useState<Article | null>(() => {
+    if (!initialArticleSlug) return null;
+    return (
+      findBlockBySlug(
+        publication.sheets,
+        publication.allArticles,
+        initialArticleSlug
+      )?.article ?? null
+    );
+  });
   const [magnifierOn, setMagnifierOn] = useState(false);
-  const [zoomStepIdx, setZoomStepIdx] = useState(DEFAULT_ZOOM_STEP_IDX); // 既定 130%
-  const [tocOpen, setTocOpen] = useState(false);
   const [backNumbersOpen, setBackNumbersOpen] = useState(false);
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [turning, setTurning] = useState<{
-    readonly direction: "next" | "prev";
-    readonly targetCursor: number;
+  const [turning, setTurning] = useState<ActiveTurnState | null>(null);
+  const [previewCapture, setPreviewCapture] = useState<{
+    readonly frontCanvas: HTMLCanvasElement | null;
+    readonly backCanvas: HTMLCanvasElement | null;
+    readonly spreadWidth: number;
+    readonly spreadHeight: number;
   } | null>(null);
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
 
   const stageRef = useRef<HTMLElement | null>(null);
-  const broadsheetRef = useRef<HTMLDivElement | null>(null);
+  const spreadRef = useRef<HTMLDivElement | null>(null);
+  const leftPageRef = useRef<HTMLDivElement | null>(null);
+  const rightPageRef = useRef<HTMLDivElement | null>(null);
+  const stagingPageRef = useRef<HTMLDivElement | null>(null);
+
   const [stageBox, setStageBox] = useState({ width: 1440, height: 860 });
   const [loupeLogical, setLoupeLogical] = useState({ lx: 1120, ly: 420 });
-  const [focusRect, setFocusRect] = useState<LogicalRect | null>(null);
-  const [panOffset, setPanOffset] = useState({ dx: 0, dy: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-
-  const dragStateRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    baseDx: number;
-    baseDy: number;
-    moved: boolean;
-  } | null>(null);
-  const suppressNextClickRef = useRef(false);
   const touchStartXRef = useRef<number | null>(null);
 
   const isMobile = stageBox.width < 768;
@@ -233,25 +237,21 @@ export function NewspaperViewer({
     return undefined;
   }, [previewTurnProgress]);
 
-  // Escape キーで段階的に閉じる（目次 → ライトボックス → 新聞切り抜き → 記事拡大 → 虫眼鏡）
+  // Escape キーで段階的に閉じる（図表ライトボックス → 新聞切り抜きモーダル → 虫眼鏡）
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (tocOpen) {
-        setTocOpen(false);
-      } else if (lightbox) {
+      if (lightbox) {
         setLightbox(null);
       } else if (clippingArticle) {
         setClippingArticle(null);
-      } else if (focusedSlug) {
-        setFocusedSlug(null);
       } else if (magnifierOn) {
         setMagnifierOn(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [tocOpen, lightbox, clippingArticle, focusedSlug, magnifierOn]);
+  }, [lightbox, clippingArticle, magnifierOn]);
 
   const totalSheets = Math.max(1, sheets.length);
   const safeCursor = Math.max(0, Math.min(sheetCursor, totalSheets - 1));
@@ -264,45 +264,6 @@ export function NewspaperViewer({
     : (sheets[alignedSpreadCursor] ?? null);
   const leftSheet = isMobile ? null : (sheets[alignedSpreadCursor + 1] ?? null);
 
-  const focusedBlock = useMemo(
-    () => findBlockBySlug(sheets, publication.allArticles, focusedSlug),
-    [sheets, publication.allArticles, focusedSlug]
-  );
-
-  useLayoutEffect(() => {
-    if (!focusedSlug || safeCursor < 0) {
-      setFocusRect(null);
-      setPanOffset({ dx: 0, dy: 0 });
-      return;
-    }
-    const root = broadsheetRef.current;
-    if (!root) return;
-    const selector = `[data-article-slug="${escapeAttrValue(focusedSlug)}"]`;
-    const target = root.querySelector(selector) as HTMLElement | null;
-    if (!target) {
-      setFocusRect({
-        x: isMobile ? 36 : logicalW * 0.45,
-        y: 40,
-        width: isMobile ? logicalW - 72 : logicalW * 0.5,
-        height: logicalH * 0.85,
-      });
-      setPanOffset({ dx: 0, dy: 0 });
-      return;
-    }
-    const rect = measureLogicalOffsetRect(target, root);
-    if (rect.width > 0 && rect.height > 0) {
-      setFocusRect(rect);
-    } else {
-      setFocusRect({
-        x: isMobile ? 36 : logicalW * 0.45,
-        y: 40,
-        width: isMobile ? logicalW - 72 : logicalW * 0.5,
-        height: logicalH * 0.85,
-      });
-    }
-    setPanOffset({ dx: 0, dy: 0 });
-  }, [focusedSlug, safeCursor, logicalW, logicalH, isMobile]);
-
   const sceneKey = sceneOverride ?? publication.config.scene;
   const scenePreset = READING_SCENES[sceneKey];
 
@@ -313,24 +274,215 @@ export function NewspaperViewer({
 
   const triggerTurn = useCallback(
     (direction: "next" | "prev") => {
-      if (turning || clippingArticle) return;
+      if (turning) return;
       const targetCursor =
         direction === "next"
           ? Math.min(totalSheets - 1, currentAnchor + pageStep)
           : Math.max(0, currentAnchor - pageStep);
       if (targetCursor === currentAnchor) return;
-      setFocusedSlug(null);
-      setTocOpen(false);
+
+      setClippingArticle(null);
+      setLightbox(null);
       setMagnifierOn(false);
-      // モバイル単面は即時軽快に切替、PC見開きは3D Cカーブ紙面めくりを再生
+
+      const spreadEl = spreadRef.current;
+      const fallbackW = isMobile
+        ? Math.round(MOBILE_LOGICAL_W * 0.84)
+        : Math.round(DESKTOP_LOGICAL_W * 0.89);
+      const fallbackH = isMobile
+        ? Math.round(MOBILE_LOGICAL_H * 0.82)
+        : Math.round(DESKTOP_LOGICAL_H * 0.84);
+      const spreadWidth = spreadEl?.clientWidth || fallbackW;
+      const spreadHeight = spreadEl?.clientHeight || fallbackH;
+
       if (isMobile) {
-        setSheetCursor(targetCursor);
-      } else {
-        setTurning({ direction, targetCursor });
+        // 単面モード：next は現在面を左→右へめくって次面を現す、prev は前面を右から戻す
+        const frontSheet =
+          direction === "next"
+            ? (sheets[safeCursor] ?? null)
+            : (sheets[targetCursor] ?? null);
+        setTurning({
+          direction,
+          targetCursor,
+          singlePage: true,
+          phase: "preparing",
+          frontSheet,
+          backSheet: null,
+          stagingSheet: direction === "prev" ? frontSheet : null,
+          stagingSide: "right",
+          frontCanvas: null,
+          backCanvas: null,
+          spreadWidth,
+          spreadHeight,
+        });
+        return;
       }
+
+      // PC 見開きモード：next は左面(2面)→右面(3面)の表裏同一シート、prev は右面(3面)→左面(2面)
+      const frontSheet =
+        direction === "next"
+          ? (sheets[alignedSpreadCursor + 1] ?? null)
+          : (sheets[targetCursor + 1] ?? null);
+      const backSheet =
+        direction === "next"
+          ? (sheets[targetCursor] ?? null)
+          : (sheets[alignedSpreadCursor] ?? null);
+      const stagingSheet = direction === "next" ? backSheet : frontSheet;
+      const stagingSide = direction === "next" ? "right" : "left";
+
+      setTurning({
+        direction,
+        targetCursor,
+        singlePage: false,
+        phase: "preparing",
+        frontSheet,
+        backSheet,
+        stagingSheet,
+        stagingSide,
+        frontCanvas: null,
+        backCanvas: null,
+        spreadWidth,
+        spreadHeight,
+      });
     },
-    [turning, clippingArticle, totalSheets, currentAnchor, pageStep, isMobile]
+    [
+      turning,
+      totalSheets,
+      currentAnchor,
+      pageStep,
+      isMobile,
+      sheets,
+      safeCursor,
+      alignedSpreadCursor,
+    ]
   );
+
+  // preparing フェーズ：実紙面 DOM とオフスクリーン対向面を並列キャプチャして即座に 3D めくり開始
+  useEffect(() => {
+    if (turning?.phase !== "preparing") return;
+    let cancelled = false;
+
+    const prepare = async () => {
+      const spreadEl = spreadRef.current;
+      const spreadWidth = spreadEl?.clientWidth || turning.spreadWidth;
+      const spreadHeight = spreadEl?.clientHeight || turning.spreadHeight;
+
+      if (turning.singlePage) {
+        const sourceEl =
+          turning.direction === "next"
+            ? rightPageRef.current
+            : stagingPageRef.current;
+        const frontCanvas = sourceEl
+          ? await captureSheetCanvas(
+              sourceEl,
+              publication.config.theme,
+              "right"
+            )
+          : null;
+        if (cancelled) return;
+        setTurning((curr) =>
+          curr && curr.phase === "preparing"
+            ? {
+                ...curr,
+                phase: "animating",
+                frontCanvas,
+                backCanvas: null,
+                spreadWidth,
+                spreadHeight,
+              }
+            : curr
+        );
+        return;
+      }
+
+      const liveEl =
+        turning.direction === "next"
+          ? leftPageRef.current
+          : rightPageRef.current;
+      const liveSide = turning.direction === "next" ? "left" : "right";
+      const stagingEl = stagingPageRef.current;
+
+      const [liveCanvas, stagingCanvas] = await Promise.all([
+        liveEl
+          ? captureSheetCanvas(liveEl, publication.config.theme, liveSide)
+          : Promise.resolve(null),
+        stagingEl
+          ? captureSheetCanvas(
+              stagingEl,
+              publication.config.theme,
+              turning.stagingSide
+            )
+          : Promise.resolve(null),
+      ]);
+
+      if (cancelled) return;
+      const frontCanvas =
+        turning.direction === "next" ? liveCanvas : stagingCanvas;
+      const backCanvas =
+        turning.direction === "next" ? stagingCanvas : liveCanvas;
+
+      setTurning((curr) =>
+        curr && curr.phase === "preparing"
+          ? {
+              ...curr,
+              phase: "animating",
+              frontCanvas,
+              backCanvas,
+              spreadWidth,
+              spreadHeight,
+            }
+          : curr
+      );
+    };
+
+    void prepare();
+    return () => {
+      cancelled = true;
+    };
+  }, [turning, publication.config.theme]);
+
+  // ?previewTurn=0.42 等の静的プレビューでも実紙面 DOM キャプチャを使う
+  useEffect(() => {
+    if (resolvedPreviewTurn === undefined) {
+      setPreviewCapture(null);
+      return;
+    }
+    let cancelled = false;
+    const capturePreview = async () => {
+      const spreadEl = spreadRef.current;
+      const spreadWidth =
+        spreadEl?.clientWidth || Math.round(DESKTOP_LOGICAL_W * 0.89);
+      const spreadHeight =
+        spreadEl?.clientHeight || Math.round(DESKTOP_LOGICAL_H * 0.84);
+      const [frontCanvas, backCanvas] = await Promise.all([
+        leftPageRef.current
+          ? captureSheetCanvas(
+              leftPageRef.current,
+              publication.config.theme,
+              "left"
+            )
+          : Promise.resolve(null),
+        stagingPageRef.current
+          ? captureSheetCanvas(
+              stagingPageRef.current,
+              publication.config.theme,
+              "right"
+            )
+          : Promise.resolve(null),
+      ]);
+      if (cancelled) return;
+      setPreviewCapture({
+        frontCanvas,
+        backCanvas,
+        spreadWidth,
+        spreadHeight,
+      });
+    };
+    void capturePreview();
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedPreviewTurn, publication.config.theme]);
 
   const handleTurnComplete = useCallback(() => {
     setTurning((current) => {
@@ -343,7 +495,6 @@ export function NewspaperViewer({
 
   useEffect(() => {
     if (
-      focusedSlug ||
       clippingArticle ||
       backNumbersOpen ||
       sheetListOpen ||
@@ -362,7 +513,6 @@ export function NewspaperViewer({
     window.addEventListener("keydown", onArrow);
     return () => window.removeEventListener("keydown", onArrow);
   }, [
-    focusedSlug,
     clippingArticle,
     backNumbersOpen,
     sheetListOpen,
@@ -371,27 +521,13 @@ export function NewspaperViewer({
     triggerTurn,
   ]);
 
-  useEffect(() => {
-    const stageEl = stageRef.current;
-    if (!stageEl || !focusedSlug || clippingArticle) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      setPanOffset((prev) => ({
-        dx: prev.dx - event.deltaX,
-        dy: prev.dy - event.deltaY,
-      }));
-    };
-    stageEl.addEventListener("wheel", onWheel, { passive: false });
-    return () => stageEl.removeEventListener("wheel", onWheel);
-  }, [focusedSlug, clippingArticle]);
-
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (focusedSlug || clippingArticle) return;
+    if (clippingArticle || lightbox) return;
     touchStartXRef.current = event.touches[0]?.clientX ?? null;
   };
 
   const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
-    if (focusedSlug || clippingArticle) return;
+    if (clippingArticle || lightbox) return;
     const startX = touchStartXRef.current;
     const endX = event.changedTouches[0]?.clientX ?? null;
     touchStartXRef.current = null;
@@ -409,9 +545,7 @@ export function NewspaperViewer({
     ? `${rightSheet?.page ?? 1}–${leftSheet.page}面 / 全${totalSheets}面`
     : `${rightSheet?.page ?? 1}面 / 全${totalSheets}面`;
 
-  const zoomPercent = ZOOM_STEPS[zoomStepIdx] ?? 130;
-
-  // カメラフィット＆インプレイス拡大幾何計算（既定 130% で前後関係を残した自然な読みやすさ）
+  // 紙面全体フィット幾何計算
   const padX = isMobile ? 12 : 28;
   const padY = isMobile ? 8 : 14;
   const fitScale = Math.max(
@@ -423,66 +557,6 @@ export function NewspaperViewer({
   );
   const overviewX = (stageBox.width - logicalW * fitScale) / 2;
   const overviewY = (stageBox.height - logicalH * fitScale) / 2;
-
-  const focusScale = isMobile
-    ? Math.max(fitScale * (zoomPercent / 100), 1.18 * (zoomPercent / 130))
-    : Math.max(fitScale * (zoomPercent / 100), 1.24 * (zoomPercent / 130));
-
-  const camera = useMemo(() => {
-    if (!focusedSlug || !focusRect) {
-      return {
-        scale: fitScale,
-        x: overviewX,
-        y: overviewY,
-      };
-    }
-
-    const scaledW = focusRect.width * focusScale;
-    const scaledH = focusRect.height * focusScale;
-    const marginX = isMobile ? 16 : 44;
-    const marginY = isMobile ? 16 : 26;
-
-    const baseTx =
-      scaledW <= stageBox.width - marginX * 2
-        ? stageBox.width / 2 - (focusRect.x + focusRect.width / 2) * focusScale
-        : stageBox.width -
-          marginX -
-          (focusRect.x + focusRect.width) * focusScale;
-
-    const baseTy =
-      scaledH <= stageBox.height - marginY * 2
-        ? stageBox.height / 2 -
-          (focusRect.y + focusRect.height / 2) * focusScale
-        : marginY - focusRect.y * focusScale;
-
-    const rawX = baseTx + panOffset.dx;
-    const rawY = baseTy + panOffset.dy;
-
-    const minX = stageBox.width - logicalW * focusScale - 64;
-    const maxX = 64;
-    const minY = stageBox.height - logicalH * focusScale - 64;
-    const maxY = 64;
-
-    return {
-      scale: focusScale,
-      x: Math.max(minX, Math.min(maxX, rawX)),
-      y: Math.max(minY, Math.min(maxY, rawY)),
-    };
-  }, [
-    focusedSlug,
-    focusRect,
-    fitScale,
-    overviewX,
-    overviewY,
-    focusScale,
-    stageBox.width,
-    stageBox.height,
-    isMobile,
-    panOffset.dx,
-    panOffset.dy,
-    logicalW,
-    logicalH,
-  ]);
 
   // 大型ルーペの直径（広視野レンズ）＆ 12.5〜16px 相当の最適本文倍率
   const loupeDiameter = Math.round(
@@ -497,12 +571,9 @@ export function NewspaperViewer({
   const loupeScreenX = overviewX + loupeLogical.lx * fitScale;
   const loupeScreenY = overviewY + loupeLogical.ly * fitScale;
 
+  // 記事クリック：別ページ遷移せず「新聞切り抜きライトボックス」を紙面上へ展開（枠外クリック／タップで即閉）
   const handleOpenArticle = useCallback(
     (slug: string) => {
-      if (suppressNextClickRef.current) {
-        suppressNextClickRef.current = false;
-        return;
-      }
       const inCurrent = sheets.some((sheet) =>
         sheet.blocks.some((block) => block.article.slug === slug)
       );
@@ -515,102 +586,71 @@ export function NewspaperViewer({
         }
         setSheetCursor(located.sheetIndex);
       }
+      const found = findBlockBySlug(sheets, publication.allArticles, slug);
       setMagnifierOn(false);
-      setTocOpen(false);
-      setFocusedSlug(slug);
+      if (found) {
+        setClippingArticle(found.article);
+      }
       onSelectArticle?.(slug);
     },
-    [sheets, findSheetIndexForSlug, findEditionAndSheetForSlug, onSelectArticle]
+    [
+      sheets,
+      publication.allArticles,
+      findSheetIndexForSlug,
+      findEditionAndSheetForSlug,
+      onSelectArticle,
+    ]
   );
 
   const handleJumpToSheet = useCallback(
     (sheetIdx: number) => {
       const clamped = Math.max(0, Math.min(totalSheets - 1, sheetIdx));
-      setFocusedSlug(null);
       setMagnifierOn(false);
-      setTocOpen(false);
+      setClippingArticle(null);
       setSheetCursor(clamped);
     },
     [totalSheets]
   );
 
   const handleOpenClipping = useCallback((article: Article) => {
-    if (suppressNextClickRef.current) {
-      suppressNextClickRef.current = false;
-      return;
-    }
     setMagnifierOn(false);
-    setTocOpen(false);
     setClippingArticle(article);
   }, []);
 
   const handleStagePointerMove = (event: PointerEvent<HTMLElement>) => {
-    if (magnifierOn && !focusedSlug && stageRef.current) {
+    if (magnifierOn && !clippingArticle && stageRef.current) {
       const rect = stageRef.current.getBoundingClientRect();
       const sx = event.clientX - rect.left;
       const sy = event.clientY - rect.top;
       const lx = Math.max(0, Math.min(logicalW, (sx - overviewX) / fitScale));
       const ly = Math.max(0, Math.min(logicalH, (sy - overviewY) / fitScale));
       setLoupeLogical({ lx, ly });
-      return;
-    }
-
-    const drag = dragStateRef.current;
-    if (drag && drag.pointerId === event.pointerId && focusedSlug) {
-      const dx = event.clientX - drag.startX;
-      const dy = event.clientY - drag.startY;
-      if (!drag.moved && Math.hypot(dx, dy) > 6) {
-        drag.moved = true;
-        setIsDragging(true);
-        try {
-          stageRef.current?.setPointerCapture(event.pointerId);
-        } catch {
-          // テスト環境・未サポートブラウザでは無視
-        }
-      }
-      if (drag.moved) {
-        event.preventDefault();
-        setPanOffset({
-          dx: drag.baseDx + dx,
-          dy: drag.baseDy + dy,
-        });
-      }
     }
   };
 
-  const handleStagePointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (!focusedSlug || clippingArticle) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest(".baiten-toc-popover, .baiten-clip-trigger, a")) return;
-    dragStateRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      baseDx: panOffset.dx,
-      baseDy: panOffset.dy,
-      moved: false,
-    };
-  };
+  const openFigureFromElement = (
+    figureEl: HTMLElement,
+    articleTitle: string
+  ) => {
+    const kindAttr = figureEl.getAttribute("data-figure-kind");
+    const kind =
+      kindAttr === "code" ||
+      kindAttr === "table" ||
+      kindAttr === "mermaid" ||
+      kindAttr === "image"
+        ? kindAttr
+        : "image";
+    const imgEl = figureEl.querySelector("img");
+    const codeEl = figureEl.querySelector("code");
 
-  const handleStagePointerUp = (event: PointerEvent<HTMLElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (drag.moved) {
-      suppressNextClickRef.current = true;
-      window.setTimeout(() => {
-        suppressNextClickRef.current = false;
-      }, 120);
-      try {
-        if (stageRef.current?.hasPointerCapture(event.pointerId)) {
-          stageRef.current.releasePointerCapture(event.pointerId);
-        }
-      } catch {
-        // 無視
-      }
-    }
-    dragStateRef.current = null;
-    setIsDragging(false);
+    setLightbox({
+      kind,
+      title: `${articleTitle} — 図表拡大`,
+      src: imgEl?.getAttribute("src") ?? undefined,
+      alt: imgEl?.getAttribute("alt") ?? undefined,
+      html: imgEl ? undefined : figureEl.innerHTML,
+      copyText: codeEl?.textContent ?? undefined,
+    });
   };
 
   const handleLoupeActivate = (clientX: number, clientY: number) => {
@@ -621,17 +661,6 @@ export function NewspaperViewer({
     ) {
       const elements = document.elementsFromPoint(clientX, clientY);
       for (const el of elements) {
-        const clipBtn = (el as HTMLElement).closest?.(
-          "[data-clipping-slug]"
-        ) as HTMLElement | null;
-        if (clipBtn) {
-          const slug = clipBtn.getAttribute("data-clipping-slug");
-          const found = findBlockBySlug(sheets, publication.allArticles, slug);
-          if (found) {
-            handleOpenClipping(found.article);
-            return;
-          }
-        }
         const fig = (el as HTMLElement).closest?.(
           ".baiten-figure"
         ) as HTMLElement | null;
@@ -662,36 +691,10 @@ export function NewspaperViewer({
     }
   };
 
-  const openFigureFromElement = (
-    figureEl: HTMLElement,
-    articleTitle: string
-  ) => {
-    const kindAttr = figureEl.getAttribute("data-figure-kind");
-    const kind =
-      kindAttr === "code" ||
-      kindAttr === "table" ||
-      kindAttr === "mermaid" ||
-      kindAttr === "image"
-        ? kindAttr
-        : "image";
-    const imgEl = figureEl.querySelector("img");
-    const codeEl = figureEl.querySelector("code");
-
-    setLightbox({
-      kind,
-      title: `${articleTitle} — 図表拡大`,
-      src: imgEl?.getAttribute("src") ?? undefined,
-      alt: imgEl?.getAttribute("alt") ?? undefined,
-      html: imgEl ? undefined : figureEl.innerHTML,
-      copyText: codeEl?.textContent ?? undefined,
-    });
-  };
-
   const handleFigureClick = (
     event: MouseEvent<HTMLElement>,
     articleTitle: string
   ) => {
-    if (suppressNextClickRef.current) return;
     const target = event.target as HTMLElement | null;
     const figureEl = target?.closest(".baiten-figure") as HTMLElement | null;
     if (!figureEl) return;
@@ -712,41 +715,92 @@ export function NewspaperViewer({
     openFigureFromElement(figureEl, articleTitle);
   };
 
-  const focusedHeadings = useMemo(() => {
-    const article = focusedBlock?.article;
-    if (!article) return [];
-    if (article.headings && article.headings.length > 0) {
-      return article.headings;
-    }
-    return [];
-  }, [focusedBlock]);
+  // めくりアニメーション中（または previewTurn 中）はめくれ上がる下の次紙面を即座に露出させる
+  const isAnimatingTurn = turning?.phase === "animating";
+  const displayLeftSheet = isMobile
+    ? null
+    : isAnimatingTurn && turning.direction === "next"
+      ? (sheets[turning.targetCursor + 1] ?? null)
+      : resolvedPreviewTurn !== undefined && previewCapture
+        ? (sheets[alignedSpreadCursor + 3] ?? null)
+        : leftSheet;
+  const displayRightSheet = isMobile
+    ? isAnimatingTurn && turning.direction === "next"
+      ? (sheets[turning.targetCursor] ?? null)
+      : rightSheet
+    : isAnimatingTurn && turning.direction === "prev"
+      ? (sheets[turning.targetCursor] ?? null)
+      : rightSheet;
 
-  const handleJumpHeading = (headingId: string) => {
-    const root = broadsheetRef.current;
-    if (root && focusedSlug) {
-      const headingEl = root.querySelector(
-        `[data-article-slug="${escapeAttrValue(focusedSlug)}"] [data-heading-id="${escapeAttrValue(headingId)}"]`
-      ) as HTMLElement | null;
-      if (headingEl && focusRect) {
-        const hRect = measureLogicalOffsetRect(headingEl, root);
-        const targetDx =
-          (focusRect.x + focusRect.width / 2 - (hRect.x + hRect.width / 2)) *
-          focusScale;
-        const targetDy = (focusRect.y + 80 - hRect.y) * focusScale;
-        setPanOffset({ dx: targetDx, dy: targetDy });
-      } else if (focusedBlock) {
-        setClippingArticle(focusedBlock.article);
-      }
-    }
-    setTocOpen(false);
-  };
+  // オフスクリーンで反対側の印刷面を事前レンダリングして実DOMキャプチャに使う
+  const stagingSheetForCapture =
+    turning?.phase === "preparing"
+      ? turning.stagingSheet
+      : resolvedPreviewTurn !== undefined && !previewCapture
+        ? (sheets[alignedSpreadCursor + 2] ?? null)
+        : null;
+  const stagingSideForCapture =
+    turning?.phase === "preparing" ? turning.stagingSide : "right";
+
+  const turnOverlay = isAnimatingTurn ? (
+    <NewspaperTurn3D
+      backCanvas={turning.backCanvas}
+      backSheet={turning.backSheet}
+      direction={turning.direction}
+      frontCanvas={turning.frontCanvas}
+      frontSheet={turning.frontSheet}
+      onComplete={handleTurnComplete}
+      publicationTitle={publication.config.title}
+      singlePage={turning.singlePage}
+      spreadHeight={turning.spreadHeight}
+      spreadWidth={turning.spreadWidth}
+      theme={publication.config.theme}
+    />
+  ) : resolvedPreviewTurn !== undefined && previewCapture ? (
+    <NewspaperTurn3D
+      backCanvas={previewCapture.backCanvas}
+      backSheet={sheets[alignedSpreadCursor + 2] ?? leftSheet}
+      direction="next"
+      frontCanvas={previewCapture.frontCanvas}
+      frontSheet={leftSheet ?? rightSheet}
+      onComplete={handleTurnComplete}
+      publicationTitle={publication.config.title}
+      singlePage={isMobile}
+      spreadHeight={previewCapture.spreadHeight}
+      spreadWidth={previewCapture.spreadWidth}
+      staticProgress={resolvedPreviewTurn}
+      theme={publication.config.theme}
+    />
+  ) : null;
 
   const spreadContent = (
     <BroadsheetSpreadContent
       activeEdition={activeEdition}
       allSheets={sheets}
       assetBase={assetBase}
-      focusedSlug={focusedSlug}
+      leftPageRef={leftPageRef}
+      leftSheet={displayLeftSheet}
+      onFigureClick={handleFigureClick}
+      onFigureKeyDown={handleFigureKeyDown}
+      onJumpToSheet={handleJumpToSheet}
+      onOpenClipping={handleOpenClipping}
+      onSelectArticle={handleOpenArticle}
+      publication={publication}
+      rightPageRef={rightPageRef}
+      rightSheet={displayRightSheet}
+      spreadOverlay={turnOverlay}
+      spreadRef={spreadRef}
+      stagingPageRef={stagingPageRef}
+      stagingSheet={stagingSheetForCapture}
+      stagingSide={stagingSideForCapture}
+    />
+  );
+
+  const loupeSpreadContent = (
+    <BroadsheetSpreadContent
+      activeEdition={activeEdition}
+      allSheets={sheets}
+      assetBase={assetBase}
       leftSheet={leftSheet}
       onFigureClick={handleFigureClick}
       onFigureKeyDown={handleFigureKeyDown}
@@ -780,31 +834,20 @@ export function NewspaperViewer({
       {/* 単一読書モードのトップバー */}
       <header className="baiten-reader-topbar" dir="ltr">
         <div className="baiten-reader-topbar__left">
-          {focusedBlock ? (
-            <button
-              className="baiten-glass-btn"
-              onClick={() => setFocusedSlug(null)}
-              type="button"
-            >
-              <ChevronLeft aria-hidden="true" size={16} />
-              <span>紙面全体へ戻る</span>
-            </button>
-          ) : (
-            <button
-              className="baiten-glass-btn"
-              onClick={() => {
-                if (onBackToStand) {
-                  onBackToStand();
-                } else {
-                  window.location.href = assetBase;
-                }
-              }}
-              type="button"
-            >
-              <Store aria-hidden="true" size={16} />
-              <span>売店へ戻る</span>
-            </button>
-          )}
+          <button
+            className="baiten-glass-btn"
+            onClick={() => {
+              if (onBackToStand) {
+                onBackToStand();
+              } else {
+                window.location.href = assetBase;
+              }
+            }}
+            type="button"
+          >
+            <Store aria-hidden="true" size={16} />
+            <span>売店へ戻る</span>
+          </button>
         </div>
 
         <div className="baiten-reader-topbar__center">
@@ -814,177 +857,94 @@ export function NewspaperViewer({
             role="tablist"
           >
             <button
-              aria-selected={!magnifierOn && !focusedBlock}
-              className={`baiten-segmented__btn${!magnifierOn && !focusedBlock ? " is-active" : ""}`}
-              onClick={() => {
-                setFocusedSlug(null);
-                setMagnifierOn(false);
-              }}
+              aria-selected={!magnifierOn}
+              className={`baiten-segmented__btn${!magnifierOn ? " is-active" : ""}`}
+              onClick={() => setMagnifierOn(false)}
               role="tab"
               type="button"
             >
               全体
             </button>
             <button
-              aria-selected={magnifierOn && !focusedBlock}
-              className={`baiten-segmented__btn${magnifierOn && !focusedBlock ? " is-active" : ""}`}
-              onClick={() => {
-                setFocusedSlug(null);
-                setMagnifierOn(true);
-              }}
+              aria-selected={magnifierOn}
+              className={`baiten-segmented__btn${magnifierOn ? " is-active" : ""}`}
+              onClick={() => setMagnifierOn(true)}
               role="tab"
               type="button"
             >
               虫眼鏡
             </button>
-            {focusedBlock ? (
-              <button
-                aria-selected={true}
-                className="baiten-segmented__btn is-active"
-                role="tab"
-                type="button"
-              >
-                記事拡大
-              </button>
-            ) : null}
           </div>
         </div>
 
         <div className="baiten-reader-topbar__right">
-          {focusedBlock ? (
-            <>
-              <button
-                className="baiten-glass-btn"
-                onClick={() => handleOpenClipping(focusedBlock.article)}
-                type="button"
-              >
-                <Scissors aria-hidden="true" size={14} />
-                <span className="baiten-glass-btn__clip-label">
-                  切り抜きで全文
-                </span>
-              </button>
-              <fieldset
-                aria-label="拡大倍率調整"
-                className="baiten-zoom-stepper"
-              >
-                <button
-                  aria-label="文字を縮小"
-                  className="baiten-zoom-stepper__btn"
-                  disabled={zoomStepIdx === 0}
-                  onClick={() => setZoomStepIdx((idx) => Math.max(0, idx - 1))}
-                  type="button"
-                >
-                  <Minus aria-hidden="true" size={14} />
-                </button>
-                <span className="baiten-zoom-stepper__value">
-                  {zoomPercent}%
-                </span>
-                <button
-                  aria-label="文字を拡大"
-                  className="baiten-zoom-stepper__btn"
-                  disabled={zoomStepIdx === ZOOM_STEPS.length - 1}
-                  onClick={() =>
-                    setZoomStepIdx((idx) =>
-                      Math.min(ZOOM_STEPS.length - 1, idx + 1)
-                    )
-                  }
-                  type="button"
-                >
-                  <Plus aria-hidden="true" size={14} />
-                </button>
-              </fieldset>
-              <button
-                aria-expanded={tocOpen}
-                aria-label="目次"
-                className="baiten-glass-btn"
-                onClick={() => setTocOpen((open) => !open)}
-                type="button"
-              >
-                <List aria-hidden="true" size={15} />
-                <span className="baiten-glass-btn__label">目次</span>
-              </button>
-            </>
-          ) : (
-            <>
-              {publication.editions.length > 0 ? (
-                <button
-                  aria-expanded={backNumbersOpen}
-                  className={`baiten-glass-btn${backNumbersOpen ? " is-highlighted" : ""}`}
-                  onClick={() => {
-                    if (onOpenBackNumbers) {
-                      onOpenBackNumbers();
-                    } else {
-                      setBackNumbersOpen(true);
-                    }
-                  }}
-                  type="button"
-                >
-                  <Newspaper aria-hidden="true" size={15} />
-                  <span>バックナンバー</span>
-                </button>
-              ) : null}
-              <button
-                aria-label="検索"
-                className="baiten-glass-btn"
-                onClick={() => {
-                  if (onOpenSearch) {
-                    onOpenSearch();
-                  } else {
-                    setSearchOpen(true);
-                  }
-                }}
-                type="button"
-              >
-                <Search aria-hidden="true" size={15} />
-                <span className="baiten-glass-btn__label">検索</span>
-              </button>
-              <button
-                className="baiten-glass-btn baiten-glass-btn--desktop-only"
-                onClick={() => {
-                  if (onOpenSheetList) {
-                    onOpenSheetList();
-                  } else {
-                    setSheetListOpen(true);
-                  }
-                }}
-                type="button"
-              >
-                <List aria-hidden="true" size={15} />
-                <span>紙面一覧</span>
-              </button>
-            </>
-          )}
+          {publication.editions.length > 0 ? (
+            <button
+              aria-expanded={backNumbersOpen}
+              className={`baiten-glass-btn${backNumbersOpen ? " is-highlighted" : ""}`}
+              onClick={() => {
+                if (onOpenBackNumbers) {
+                  onOpenBackNumbers();
+                } else {
+                  setBackNumbersOpen(true);
+                }
+              }}
+              type="button"
+            >
+              <Newspaper aria-hidden="true" size={15} />
+              <span>バックナンバー</span>
+            </button>
+          ) : null}
+          <button
+            aria-label="検索"
+            className="baiten-glass-btn"
+            onClick={() => {
+              if (onOpenSearch) {
+                onOpenSearch();
+              } else {
+                setSearchOpen(true);
+              }
+            }}
+            type="button"
+          >
+            <Search aria-hidden="true" size={15} />
+            <span className="baiten-glass-btn__label">検索</span>
+          </button>
+          <button
+            className="baiten-glass-btn baiten-glass-btn--desktop-only"
+            onClick={() => {
+              if (onOpenSheetList) {
+                onOpenSheetList();
+              } else {
+                setSheetListOpen(true);
+              }
+            }}
+            type="button"
+          >
+            <List aria-hidden="true" size={15} />
+            <span>紙面一覧</span>
+          </button>
         </div>
       </header>
 
       <main
-        className={`baiten-stage${focusedBlock ? " is-focused" : ""}${isDragging ? " is-dragging" : ""}`}
+        className="baiten-stage"
         data-entry-animation={entryZoomAnimation}
-        data-mode={
-          focusedBlock
-            ? "article-focus"
-            : magnifierOn
-              ? "magnifier"
-              : "overview"
-        }
-        data-zoom={focusedBlock ? zoomPercent : 100}
-        onPointerCancel={handleStagePointerUp}
-        onPointerDown={handleStagePointerDown}
+        data-mode={magnifierOn ? "magnifier" : "overview"}
+        data-zoom={100}
         onPointerMove={handleStagePointerMove}
-        onPointerUp={handleStagePointerUp}
         ref={stageRef}
       >
         <div
-          className={`baiten-camera-rig${isDragging ? " is-dragging" : ""}`}
+          className="baiten-camera-rig"
           style={{
-            transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
+            transform: `translate3d(${overviewX}px, ${overviewY}px, 0) scale(${fitScale})`,
           }}
         >
           <div
-            className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}${magnifierOn ? " is-magnifier-active" : ""}${focusedBlock ? " is-article-focused" : ""}`}
+            className={`baiten-broadsheet baiten-broadsheet--${publication.config.theme} baiten-broadsheet--scene-${sceneKey}${magnifierOn ? " is-magnifier-active" : ""}`}
             onTouchEnd={handleTouchEnd}
             onTouchStart={handleTouchStart}
-            ref={broadsheetRef}
             style={{
               width: `${logicalW}px`,
               height: `${logicalH}px`,
@@ -992,7 +952,7 @@ export function NewspaperViewer({
           >
             {spreadContent}
 
-            {canGoNext && !magnifierOn && !focusedBlock ? (
+            {canGoNext && !magnifierOn && !turning ? (
               <button
                 aria-label="左端をクリックして次の面へめくる"
                 className="baiten-edge-turn baiten-edge-turn--left"
@@ -1000,7 +960,7 @@ export function NewspaperViewer({
                 type="button"
               />
             ) : null}
-            {canGoPrev && !magnifierOn && !focusedBlock ? (
+            {canGoPrev && !magnifierOn && !turning ? (
               <button
                 aria-label="右端をクリックして前の面へ戻す"
                 className="baiten-edge-turn baiten-edge-turn--right"
@@ -1008,26 +968,11 @@ export function NewspaperViewer({
                 type="button"
               />
             ) : null}
-
-            {turning || resolvedPreviewTurn !== undefined ? (
-              <NewspaperTurn3D
-                backSheet={
-                  sheets[
-                    turning ? turning.targetCursor : alignedSpreadCursor + 2
-                  ] ?? leftSheet
-                }
-                direction={turning?.direction ?? "next"}
-                frontSheet={leftSheet ?? rightSheet}
-                onComplete={handleTurnComplete}
-                publicationTitle={publication.config.title}
-                staticProgress={resolvedPreviewTurn}
-              />
-            ) : null}
           </div>
         </div>
 
         {/* 大型光学虫眼鏡（12.5〜16px 相当の自然な本文サイズで広視野を滑らせて読む） */}
-        {magnifierOn && !focusedBlock && !isMobile ? (
+        {magnifierOn && !clippingArticle && !isMobile ? (
           <OpticalLoupe
             diameter={loupeDiameter}
             logicalHeight={logicalH}
@@ -1046,54 +991,13 @@ export function NewspaperViewer({
                 height: `${logicalH}px`,
               }}
             >
-              {spreadContent}
+              {loupeSpreadContent}
             </div>
           </OpticalLoupe>
         ) : null}
-
-        {/* 目次ジャンプポップオーバー */}
-        {focusedBlock && tocOpen ? (
-          <nav
-            aria-label="記事の目次"
-            className="baiten-toc-popover"
-            dir="ltr"
-            style={{ backgroundImage: `url(${newsprintTileUrl})` }}
-          >
-            <div className="baiten-toc-popover__head">
-              <span>この記事の目次</span>
-              <button
-                aria-label="目次を閉じる"
-                className="baiten-toc-popover__close"
-                onClick={() => setTocOpen(false)}
-                type="button"
-              >
-                ×
-              </button>
-            </div>
-            {focusedHeadings.length === 0 ? (
-              <p className="baiten-toc-popover__empty">見出しはありません</p>
-            ) : (
-              <ol className="baiten-toc-popover__list">
-                {focusedHeadings.map((h) => (
-                  <li
-                    className={`baiten-toc-popover__item is-lv-${h.level}`}
-                    key={h.id}
-                  >
-                    <button
-                      onClick={() => handleJumpHeading(h.id)}
-                      type="button"
-                    >
-                      {h.text}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </nav>
-        ) : null}
       </main>
 
-      {/* 下部ナビゲーション：常に「新聞の紙面めくり操作」専用（拡大中でも次の面／前の面へめくれる） */}
+      {/* 下部ナビゲーション：常に「新聞の紙面めくり操作」専用 */}
       <footer className="baiten-reader-bottombar" dir="ltr">
         <div className="baiten-bottom-pill">
           <button
@@ -1120,7 +1024,7 @@ export function NewspaperViewer({
                       ? turning.targetCursor
                       : alignedSpreadCursor + 2;
                     const tRight = sheets[nextIdx];
-                    const tLeft = sheets[nextIdx + 1];
+                    const tLeft = isMobile ? null : sheets[nextIdx + 1];
                     const fromLabel = leftSheet
                       ? `${rightSheet?.page ?? 1}–${leftSheet.page}面`
                       : `${rightSheet?.page ?? 1}面`;
@@ -1164,7 +1068,6 @@ export function NewspaperViewer({
         onSelectEdition={(editionId) => {
           setSelectedEditionId(editionId);
           setSheetCursor(0);
-          setFocusedSlug(null);
           setClippingArticle(null);
           onSelectEdition?.(editionId);
         }}
@@ -1176,7 +1079,7 @@ export function NewspaperViewer({
         activeSpreadIndex={activeSpreadIndex}
         onClose={() => setSheetListOpen(false)}
         onJumpToSpread={(idx) => {
-          setFocusedSlug(null);
+          setClippingArticle(null);
           setSheetCursor(isMobile ? idx : idx * 2);
         }}
         onSelectArticle={handleOpenArticle}
@@ -1214,8 +1117,14 @@ function BroadsheetSpreadContent({
   allSheets,
   leftSheet,
   rightSheet,
-  focusedSlug,
   assetBase,
+  spreadRef,
+  leftPageRef,
+  rightPageRef,
+  stagingPageRef,
+  stagingSheet,
+  stagingSide = "right",
+  spreadOverlay,
   onJumpToSheet,
   onSelectArticle,
   onOpenClipping,
@@ -1227,8 +1136,14 @@ function BroadsheetSpreadContent({
   readonly allSheets: readonly ComposedSheet[];
   readonly leftSheet: ComposedSheet | null;
   readonly rightSheet: ComposedSheet | null;
-  readonly focusedSlug: string | null;
   readonly assetBase: string;
+  readonly spreadRef?: RefObject<HTMLDivElement | null>;
+  readonly leftPageRef?: RefObject<HTMLDivElement | null>;
+  readonly rightPageRef?: RefObject<HTMLDivElement | null>;
+  readonly stagingPageRef?: RefObject<HTMLDivElement | null>;
+  readonly stagingSheet?: ComposedSheet | null;
+  readonly stagingSide?: "left" | "right";
+  readonly spreadOverlay?: ReactNode;
   readonly onJumpToSheet: (sheetIdx: number) => void;
   readonly onSelectArticle: (slug: string) => void;
   readonly onOpenClipping: (article: Article) => void;
@@ -1253,14 +1168,14 @@ function BroadsheetSpreadContent({
         className="baiten-broadsheet__plate baiten-broadsheet__plate--mobile"
         style={{ backgroundImage: `url(${mobileSheetPlateUrl})` }}
       />
-      <div className="baiten-spread" dir="ltr">
-        <div className="baiten-page baiten-page--left">
+      <div className="baiten-spread" dir="ltr" ref={spreadRef}>
+        <div className="baiten-page baiten-page--left" ref={leftPageRef}>
           {leftSheet ? (
             <SheetCanvas
               allSheets={allSheets}
               assetBase={assetBase}
               edition={activeEdition}
-              focusedSlug={focusedSlug}
+              focusedSlug={null}
               onFigureClick={onFigureClick}
               onFigureKeyDown={onFigureKeyDown}
               onJumpToSheet={onJumpToSheet}
@@ -1279,13 +1194,13 @@ function BroadsheetSpreadContent({
             </div>
           )}
         </div>
-        <div className="baiten-page baiten-page--right">
+        <div className="baiten-page baiten-page--right" ref={rightPageRef}>
           {rightSheet ? (
             <SheetCanvas
               allSheets={allSheets}
               assetBase={assetBase}
               edition={activeEdition}
-              focusedSlug={focusedSlug}
+              focusedSlug={null}
               onFigureClick={onFigureClick}
               onFigureKeyDown={onFigureKeyDown}
               onJumpToSheet={onJumpToSheet}
@@ -1297,6 +1212,32 @@ function BroadsheetSpreadContent({
             />
           ) : null}
         </div>
+
+        {/* めくり裏面キャプチャ用の非表示ステージング面（めくり開始直前のみ描画） */}
+        {stagingSheet ? (
+          <div
+            aria-hidden="true"
+            className={`baiten-page baiten-page--${stagingSide} baiten-turn-staging`}
+            ref={stagingPageRef}
+          >
+            <SheetCanvas
+              allSheets={allSheets}
+              assetBase={assetBase}
+              edition={activeEdition}
+              focusedSlug={null}
+              onFigureClick={onFigureClick}
+              onFigureKeyDown={onFigureKeyDown}
+              onJumpToSheet={onJumpToSheet}
+              onOpenClipping={onOpenClipping}
+              onSelectArticle={onSelectArticle}
+              publication={publication}
+              sheet={stagingSheet}
+              side={stagingSide}
+            />
+          </div>
+        ) : null}
+
+        {spreadOverlay}
       </div>
     </>
   );
@@ -1874,9 +1815,11 @@ function SheetCanvas({
           const isDimmed = Boolean(focusedSlug && !isFocused);
 
           const maxFigures = is12Dan
-            ? widthRatio >= 0.45 && heightRatio >= 0.3
-              ? 1
-              : 0
+            ? isPhotoOverlay && rowSpan <= 4
+              ? 0
+              : widthRatio >= 0.45 && heightRatio >= 0.3
+                ? 1
+                : 0
             : widthRatio >= 0.65 && heightRatio >= 0.45
               ? 2
               : 1;
@@ -1888,76 +1831,77 @@ function SheetCanvas({
             Boolean(block.article.heroImage) &&
             block.imagePlacement !== "none";
 
-          // ブロック面積（モバイル単面 690×950 基準）から 12段組の段数・文字予算を厳密算出し、はみ出しゼロと高密度組版を両立
+          // ブロック面積から 12段組の段数・文字予算を算出し、空白過多とはみ出しの双方を防ぐ
           const rawUnits = extractArticleUnits(block.article);
           let charBudget: number;
           let desiredTiers: number;
 
           if (is12Dan) {
-            const blockW = colSpan * (690 / sheetCols) - 10;
-            const blockH = rowSpan * (950 / sheetRows) - 8;
+            const blockW = colSpan * (716 / sheetCols) - 8;
+            const blockH = rowSpan * (860 / sheetRows) - 8;
 
             if (isHorizontalColumnBox) {
               const availW = Math.max(120, blockW - 44);
-              const availH = Math.max(84, blockH - 18);
+              const availH = Math.max(78, blockH - 22);
               const charsPerLine = Math.max(8, Math.floor(availH / 8.5));
-              const linesCount = Math.max(8, Math.floor(availW / 12.2));
+              const linesCount = Math.max(8, Math.floor(availW / 11.6));
               desiredTiers = 1;
               charBudget = Math.max(
-                180,
-                Math.min(620, Math.round(charsPerLine * linesCount * 0.8))
+                220,
+                Math.min(680, Math.round(charsPerLine * linesCount * 0.86))
               );
             } else if (isPhotoOverlay) {
-              const photoH = Math.min(blockH * 0.54, 280);
+              const photoRatio = rowSpan <= 4 ? 0.48 : 0.54;
+              const photoH = Math.min(blockH * photoRatio, 260);
               const figH = figures.length > 0 ? 78 : 0;
               const availW = Math.max(100, blockW - 14);
-              const availH = Math.max(66, blockH - photoH - figH - 22);
+              const availH = Math.max(62, blockH - photoH - figH - 24);
               desiredTiers =
                 block.tiers ??
-                Math.max(1, Math.min(3, Math.round(availH / 88)));
+                Math.max(1, Math.min(3, Math.round(availH / 86)));
               const tierH = availH / desiredTiers;
-              const charsPerLine = Math.max(5, Math.floor((tierH - 8) / 8.5));
-              const linesPerTier = Math.max(4, Math.floor((availW - 8) / 12.0));
+              const charsPerLine = Math.max(5, Math.floor((tierH - 10) / 8.6));
+              const linesPerTier = Math.max(4, Math.floor((availW - 8) / 11.5));
               charBudget = Math.max(
-                90,
+                100,
                 Math.min(
-                  540,
-                  Math.round(desiredTiers * charsPerLine * linesPerTier * 0.76)
+                  620,
+                  Math.round(desiredTiers * charsPerLine * linesPerTier * 0.86)
                 )
               );
             } else {
               const headW = isHorizontalHead
                 ? 0
                 : block.role === "lead" || colSpan >= 3
-                  ? 54
+                  ? 52
                   : colSpan === 2
-                    ? 42
-                    : 30;
+                    ? 40
+                    : 28;
               const headH = isHorizontalHead
                 ? block.article.subtitle
-                  ? 44
-                  : 30
+                  ? 42
+                  : 28
                 : 0;
               const photoH = hasPhoto
                 ? Math.min(
-                    (blockH - headH) * 0.42,
-                    block.imageSpan >= 2 ? 170 : 124
+                    (blockH - headH) * 0.4,
+                    block.imageSpan >= 2 ? 156 : 118
                   )
                 : 0;
-              const figH = figures.length > 0 ? 84 : 0;
-              const availW = Math.max(62, blockW - headW - 14);
+              const figH = figures.length > 0 ? 78 : 0;
+              const availW = Math.max(64, blockW - headW - 12);
               const availH = Math.max(62, blockH - headH - photoH - figH - 22);
               desiredTiers =
                 block.tiers ??
-                Math.max(1, Math.min(4, Math.round(availH / 94)));
+                Math.max(1, Math.min(4, Math.round(availH / 90)));
               const tierH = availH / desiredTiers;
-              const charsPerLine = Math.max(5, Math.floor((tierH - 8) / 8.5));
-              const linesPerTier = Math.max(3, Math.floor((availW - 8) / 12.0));
+              const charsPerLine = Math.max(5, Math.floor((tierH - 10) / 8.6));
+              const linesPerTier = Math.max(3, Math.floor((availW - 6) / 11.5));
               charBudget = Math.max(
-                70,
+                90,
                 Math.min(
-                  780,
-                  Math.round(desiredTiers * charsPerLine * linesPerTier * 0.76)
+                  920,
+                  Math.round(desiredTiers * charsPerLine * linesPerTier * 0.88)
                 )
               );
             }
@@ -1976,9 +1920,7 @@ function SheetCanvas({
             rawUnits,
             charBudget
           );
-          const hasExtraFigures =
-            (block.article.figures?.length ?? 0) > figures.length;
-          const showClippingLink = truncated || hasExtraFigures;
+          const showClippingLink = truncated;
 
           const tiers = splitUnitsIntoTiers(
             trimmedUnits,
@@ -2558,30 +2500,6 @@ function splitUnitsIntoTiers(
     });
   }
   return result;
-}
-
-function measureLogicalOffsetRect(
-  el: HTMLElement,
-  ancestor: HTMLElement
-): LogicalRect {
-  let x = 0;
-  let y = 0;
-  let node: HTMLElement | null = el;
-  while (node && node !== ancestor) {
-    x += node.offsetLeft;
-    y += node.offsetTop;
-    node = node.offsetParent as HTMLElement | null;
-  }
-  return {
-    x,
-    y,
-    width: el.offsetWidth,
-    height: el.offsetHeight,
-  };
-}
-
-function escapeAttrValue(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 function rewriteFigureImgs(html: string, basePrefix: string): string {
