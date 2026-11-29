@@ -877,18 +877,20 @@
     var(--baiten-accent-dark, #181715) 0%,
     var(--baiten-accent, #181715) 100%
   );
-  color: #f6f3eb;
+  color: #f3eee2;
   padding: 5px 8px;
   border-bottom: 0;
+  box-shadow: inset 0 0 0 1px rgba(27, 26, 24, 0.24);
+  mix-blend-mode: multiply;
 }
 
 .baiten-headstyle--horizontal-banner .baiten-inner-block__kicker,
 .baiten-headstyle--horizontal-banner .baiten-inner-block__subtitle {
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(243, 238, 226, 0.88);
 }
 
 .baiten-headstyle--horizontal-banner .baiten-inner-block__title {
-  color: #ffffff !important;
+  color: #f6f1e5 !important;
 }
 
 .baiten-inner-block__head {
@@ -1191,8 +1193,9 @@
 }
 
 .baiten-viewer[data-masthead-variant="solid-banner"] .baiten-figure th {
-  background: var(--baiten-accent, #1b1a18);
-  color: #ffffff;
+  background: #23211e;
+  color: #f3eee2;
+  border-bottom: 1.5px solid var(--baiten-accent, #8e2629);
 }
 
 /* ボトムナビゲーションピル（全画面読書に溶け込むホバー表示すりガラスオーバーレイ） */
@@ -3545,6 +3548,7 @@
   background: var(--baiten-masthead-bg, rgba(44, 70, 99, 0.13));
   color: var(--baiten-masthead-fg, #141b22);
   overflow: hidden;
+  mix-blend-mode: multiply;
 }
 
 .baiten-12dan-masthead[data-masthead-variant="minimal-rule"]

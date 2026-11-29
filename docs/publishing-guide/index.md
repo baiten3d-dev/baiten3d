@@ -4,17 +4,17 @@ category: 公開・運用
 format: magazine
 theme: editorial
 scene: night-desk
-writingMode: vertical-rl
-readingDirection: rtl
+writingMode: horizontal-tb
+readingDirection: ltr
 paperFinish: uncoated
 binding: saddle
 displayOnRack: true
 order: 7
-accentColor: "#c71a22"
+accentColor: "#9c2529"
 paperTint: "#f7f3e8"
 headlineFont: serif
 photoTreatment: color
-description: 静的ビルド・GitHub Pages公開・サブパス配置・displayOnRack陳列制御・バックナンバー＆SEO運用を縦書き右開き週刊誌で徹底解説
+description: 静的ビルド・GitHub Pages公開・サブパス配置・displayOnRack陳列制御・バックナンバー＆SEO運用を中綴じ週刊ビジネス誌スタイルで徹底解説
 cover:
   image: images/cover.avif
   overlay: false

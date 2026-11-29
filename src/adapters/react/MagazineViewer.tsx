@@ -438,14 +438,27 @@ export function MagazineViewer({
       ? DESKTOP_COVER_H
       : DESKTOP_SPREAD_H;
 
-  // 画面いっぱい最大化（上下HUDがオーバーレイ化されたため余白を最小限に抑える）
+  // 画面いっぱい最大化（Blender物理プレート外周の透過シャドウ余白を差し引き、本本体を上下いっぱいへ配置）
   const baseScale = useMemo(() => {
-    const padX = isMobile ? 8 : 14;
-    const padY = isMobile ? 10 : 12;
+    const padX = isMobile ? 8 : 12;
+    const padY = isMobile ? 10 : 14;
     const availW = Math.max(240, stageBox.width - padX);
     const availH = Math.max(240, stageBox.height - padY);
-    return Math.min(availW / logicalW, availH / logicalH, 1.45);
-  }, [isMobile, logicalH, logicalW, stageBox.height, stageBox.width]);
+    const visibleFactorW = isMobile ? 1 : isCoverView ? 0.89 : 0.9;
+    const visibleFactorH = isMobile ? 1 : isCoverView ? 0.9 : 0.895;
+    return Math.min(
+      availW / (logicalW * visibleFactorW),
+      availH / (logicalH * visibleFactorH),
+      1.65
+    );
+  }, [
+    isCoverView,
+    isMobile,
+    logicalH,
+    logicalW,
+    stageBox.height,
+    stageBox.width,
+  ]);
 
   // 記事フォーカス拡大時の対象矩形を計測
   // biome-ignore lint/correctness/useExhaustiveDependencies: ページ移動・画面幅切替時に座標を再計測する
