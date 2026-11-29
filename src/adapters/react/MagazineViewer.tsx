@@ -139,7 +139,7 @@ interface TurnState {
 interface CoverTransitionState {
   readonly direction: "open" | "close";
   /**
-   * 2段階可逆アニメーション（Grimoire3D travel ⇔ hinge 準拠）
+   * 2段階可逆アニメーション（travel ⇔ hinge）
    * - open:  travel（中央→2P側半面へスライド）→ hinge（背を軸に3Dで開く）
    * - close: hinge（3Dでパタンと閉じる）→ travel（2P側半面→中央へ逆スライド）
    */
@@ -162,7 +162,7 @@ interface FocusRect {
  * - 表紙 ⇔ 見開きは左開き・右開き両対応の 3D ヒンジ開閉アニメーションで遷移する。
  * - 2ページ目以降のページ送りおよび目次リンククリックは、常に現在位置から目的方向へ
  *   弧長保存 3D めくりアニメーション（紙質別ニュートラル照明・全面画像直接描画）で移動する。
- * - 1ページ内の長文は Grimoire3D と同様に自然なページ内スクロールで全文そのまま読める。
+ * - 1ページ内の長文は自然なページ内スクロールで全文そのまま読める。
  * - 上下 HUD は全画面読書を妨げないホバー透過オーバーレイとし、MacBook 等でも本を画面いっぱいへ展開する。
  */
 export function MagazineViewer({
@@ -762,7 +762,7 @@ export function MagazineViewer({
         return;
       }
 
-      // 見開き2面（Grimoire3D planPageTurn と同等の4面整合を LTR / RTL 両対応で算出）
+      // 見開き2面の4面整合を LTR / RTL 両対応で算出
       // - physicalDir === "next"（左→右）: 表＝現在左面、裏＝遷移先右面（stagingSide="right"）
       // - physicalDir === "prev"（右→左）: 表＝遷移先左面（stagingSide="left"）、裏＝現在右面
       const targetFirst = sheets[targetCursor] ?? null;
@@ -1355,7 +1355,7 @@ export function MagazineViewer({
     onSelectEdition?.(editionId);
   };
 
-  // 目次クリックも瞬間移動せず、常に目的方向へ 3D ページめくりで移動（Grimoire3D 準拠）
+  // 目次クリックも瞬間移動せず、常に目的方向へ 3D ページめくりで移動
   const handleJumpToSheet = useCallback(
     (sheetIdx: number) => {
       setSheetListOpen(false);
@@ -2108,7 +2108,7 @@ function CoverTravelOverlay({
 }
 
 /**
- * 表紙 ⇔ 最初の見開きの 3D ヒンジ開閉オーバーレイ（Grimoire3D BookTransition 準拠・LTR/RTL両対応）。
+ * 表紙 ⇔ 最初の見開きの 3D ヒンジ開閉オーバーレイ（LTR/RTL両対応）。
  */
 function CoverHingeOverlay({
   publication,

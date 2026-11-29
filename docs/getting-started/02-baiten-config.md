@@ -42,7 +42,7 @@ outDir: dist-site
 # canonical・OGP url・sitemap.xml・JSON-LD すべてに反映される
 siteUrl: https://example.com/baiten/
 
-# Google Tag Manager やサイト所有権確認タグを全ページ <head> へ追記する HTML フラグメント（Grimoire3D 互換）
+# Google Tag Manager やサイト所有権確認タグを全ページ <head> へ追記する HTML フラグメント
 # プロジェクトディレクトリ配下の相対パスで指定（`serve` プレビュー時は自動スキップ）
 headFile: head.html
 
@@ -57,7 +57,7 @@ entryZoomAnimation: subtle
 navigation:
   # 親サイト（ブログ・3D空間・トップページ等）へ戻る動線。売店ヘッダー左端に表示
   parentLink:
-    label: ホームへ戻る          # 表示ラベル（例: "別荘へ戻る" / "トップへ"）
+    label: ホームへ戻る          # 表示ラベル（例: "ポータルへ戻る" / "トップへ"）
     href: /                      # 絶対URL・ルート相対（/）・相対パス（../）が使用可能
     external: false              # true にすると target="_blank" で新規タブ表示
 
@@ -88,7 +88,7 @@ navigation:
 | `articlesDir` | `articles` | 媒体ディレクトリ群の親フォルダ |
 | `outDir` | `dist` | 静的サイト出力先 |
 | `siteUrl` | なし | サブパス含む公開ベース URL |
-| `headFile` | なし | 全ページ `<head>` へ追記する HTML フラグメントの相対パス（Grimoire3D 互換） |
+| `headFile` | なし | 全ページ `<head>` へ追記する HTML フラグメントの相対パス |
 | `entryView` | 自動判定 | `stand` または `front-page` |
 | `navigation.parentLink` | なし | 親サイト戻りピル（未設定時は非表示） |
 | `navigation.headerLinks` | なし | ヘッダー補助リンク配列 |
@@ -96,7 +96,7 @@ navigation:
 
 ## Google Tag Manager や追加の head タグ（`headFile`）
 
-売店トップ・各媒体・各号・個別記事・アーカイブの全ページ `<head>` へ同じタグを差し込むには、`baiten.yml` に `headFile` を指定します（Grimoire3D の `headFile` と同一仕様です）。
+売店トップ・各媒体・各号・個別記事・アーカイブの全ページ `<head>` へ同じタグを差し込むには、`baiten.yml` に `headFile` を指定します。
 
 ```yaml
 headFile: head.html

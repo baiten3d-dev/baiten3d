@@ -3,7 +3,7 @@ title: サブパス配置も親サイト往復も設定数行で完全攻略
 subtitle: 既存ブログや3D空間配下の `/baiten/` に置いても壊れない相対ルート解決
 kicker: 導入レポート
 publishedAt: "2026-11-29"
-summary: 個人サイトや3D別荘の一角へBaiten3Dをサブパス配置し、ヘッダー左端の親サイト戻り動線とフッターを宣言だけで整える構成を解説。
+summary: 既存ブログやポートフォリオのサブパスへBaiten3Dを配置し、ヘッダー左端の親サイト戻り動線とフッターを宣言だけで整える構成を解説。
 tags: [サブパス, navigation, 親サイト動線]
 ---
 
@@ -15,4 +15,4 @@ Baiten3Dはビルド時に全HTMLの `<head>` へ階層に応じた `<meta name=
 
 ## 親サイトと安全に行き来する navigation 宣言
 
-さらに `baiten.yml` の `navigation.parentLink` に `label: "別荘へ戻る"` と `href: "/"` を書くだけで、売店ヘッダー左端へ自然なすりガラスピルが出現する。すべてのリンクURLはドメイン層の `isSafeNavigationHref()` で `http:` / `https:` / 相対パスのみへ厳格検証されるため、`javascript:` 等の危険なプロトコル混入も構造的に防がれている。未設定時はボタン自体が非表示となり単体運用の見た目も損なわない。
+さらに `baiten.yml` の `navigation.parentLink` に `label: "ホームへ戻る"` と `href: "/"` を書くだけで、売店ヘッダー左端へ自然なすりガラスピルが出現する。すべてのリンクURLはドメイン層の `isSafeNavigationHref()` で `http:` / `https:` / 相対パスのみへ厳格検証されるため、`javascript:` 等の危険なプロトコル混入も構造的に防がれている。未設定時はボタン自体が非表示となり単体運用の見た目も損なわない。

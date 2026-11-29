@@ -85,7 +85,7 @@ siteUrl: https://example.com/baiten/
 headFile: head.html
 ```
 
-Google Tag Manager や Search Console の所有権確認タグを全ページへ差し込むには、`baiten.yml` と同じディレクトリに `head.html` を置きます（[Grimoire3D](https://github.com/kkm-horikawa/grimoire3d) の `headFile` と同一仕様）。
+Google Tag Manager や Search Console の所有権確認タグを全ページへ差し込むには、`baiten.yml` と同じディレクトリに `head.html` を置きます。
 
 ```html
 <!-- Google Tag Manager の head スニペットを貼り付け -->

@@ -33,14 +33,14 @@ const FOV_DEG = 24;
 const TURN_DURATION_MS = 640;
 
 /**
- * Grimoire3D 相当の「ピクセル完全一致・弧長保存」3D 紙面めくりオーバーレイ（Three.js 遅延読込）。
+ * 「ピクセル完全一致・弧長保存」の 3D 紙面めくりオーバーレイ（Three.js 遅延読込）。
  *
  * - カメラ距離を `canvasH / (2 * tan(fov / 2))` で厳密解くことで、静止面 `z = 0` 上の
  *   1 ワールド単位を `.baiten-spread` の 1 論理ピクセルへ完全一致させ、サイズズレを 0px に抑える。
  * - 紙の背（ノド）から外端まで弧長を保存しながら接線角を積分する物理 C/S カーブ変形と、
  *   下端コーナー先行の対角しなり（ラグ）により、新聞紙特有の軽くしなやかなめくり感を再現。
  * - 実紙面 DOM のライブキャプチャ（frontCanvas / backCanvas）を表裏へ貼り、
- *   Grimoire3D と同様にめくれる外端エッジ 9 点から下紙面への柔らかな曲面落とし影・折り目遮蔽を描く。
+ *   めくれる外端エッジ 9 点から下紙面への柔らかな曲面落とし影・折り目遮蔽を描く。
  */
 export function NewspaperTurn3D({
   direction,
@@ -179,7 +179,7 @@ export function NewspaperTurn3D({
         const leafH = safeH;
         const spineX = singlePage ? safeW / 2 : 0;
 
-        // 下紙面へ落ちるリアルタイム曲面落とし影＆ノド遮蔽シェーダー（Grimoire3D paperShadow 方式）
+        // 下紙面へ落ちるリアルタイム曲面落とし影＆ノド遮蔽シェーダー
         const edgeSamples = Array.from(
           { length: EDGE_SAMPLE_COUNT },
           () => new THREE.Vector3(spineX - leafW, 0, 0)

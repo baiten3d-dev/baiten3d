@@ -21,7 +21,7 @@ Baiten3D はドメインルート（`/`）専用ではありません。たと�
 
 ## 親サイトと行き来する `navigation` 設定
 
-既存ブログやポートフォリオ、3D 別荘の一角に置いたオブジェクトから売店へ遷移させる運用では、`baiten.yml` の `navigation` に戻る動線を宣言しておきます。
+既存ブログやポートフォリオ、コーポレートサイトから売店へ遷移させる運用では、`baiten.yml` の `navigation` に戻る動線を宣言しておきます。
 
 ```yaml
 siteUrl: https://example.com/baiten/
