@@ -3133,6 +3133,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  width: 100%;
   font-family: var(--baiten-serif);
 }
 
@@ -3197,6 +3199,8 @@
 
 .baiten-clipping-hero img {
   width: 100%;
+  max-width: 100%;
+  height: auto;
   max-height: 340px;
   object-fit: cover;
   border: 1px solid rgba(27, 26, 24, 0.36);
@@ -3211,10 +3215,20 @@
 }
 
 .baiten-clipping-prose {
+  min-width: 0;
+  max-width: 100%;
   font-size: 15.5px;
   line-height: 1.92;
   letter-spacing: 0.03em;
   color: #1c1b18;
+  overflow-wrap: anywhere;
+}
+
+.baiten-clipping-prose img,
+.baiten-clipping-prose svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }
 
 .baiten-clipping-prose > :first-child {
@@ -3250,6 +3264,43 @@
   padding: 12px 14px;
   font-size: 13px;
   background: rgba(255, 255, 255, 0.48);
+  max-width: 100%;
+  box-sizing: border-box;
+  cursor: zoom-in;
+}
+
+.baiten-clipping-prose .baiten-figure--image img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: min(60vh, 520px);
+  height: auto;
+  object-fit: contain;
+  margin: 0 auto;
+  border-radius: 3px;
+}
+
+.baiten-clipping-prose .baiten-figure figcaption {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #46423c;
+  margin-top: 6px;
+  text-align: center;
+}
+
+.baiten-clipping-sheet.is-vertical .baiten-clipping-prose .baiten-figure {
+  writing-mode: horizontal-tb;
+  max-width: min(100%, 420px);
+  max-height: 100%;
+  overflow: auto;
+}
+
+.baiten-clipping-sheet.is-vertical
+  .baiten-clipping-prose
+  .baiten-figure--image
+  img {
+  max-height: 360px;
 }
 
 .baiten-clipping-prose .baiten-figure pre {

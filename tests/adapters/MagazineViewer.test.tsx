@@ -812,4 +812,88 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
       window.history.replaceState({}, "", origPath);
     }
   });
+
+  it("全文リーダー内で本文テキストをクリックしても二重モーダルが出ず、画像・図表クリック時のみライトボックスが開く", () => {
+    const pub = composePublication(
+      {
+        id: "clipping-click-mag",
+        title: "全文リーダー検証誌",
+        category: "特集",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+      },
+      [
+        makeArticle({
+          slug: "diagram-article",
+          file: "01-diagram.md",
+          title: "図版入り解説記事",
+          heroImage: undefined,
+          body: "本文テキスト段落です。",
+          bodyHtml: [
+            "<p>本文テキスト段落です。</p>",
+            '<figure class="baiten-figure baiten-figure--image" data-figure-kind="image">',
+            '<img src="images/diagram.avif" alt="仕組み図" />',
+            "<figcaption>仕組み図</figcaption>",
+            "</figure>",
+            '<figure class="baiten-figure baiten-figure--table" data-figure-kind="table">',
+            "<table><thead><tr><th>項目</th></tr></thead><tbody><tr><td>値</td></tr></tbody></table>",
+            "</figure>",
+          ].join(""),
+        }),
+      ]
+    );
+
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
+
+    try {
+      render(
+        <MagazineViewer
+          initialArticleSlug="diagram-article"
+          publication={pub}
+        />
+      );
+      fireEvent.click(screen.getByRole("button", { name: "全文リーダー" }));
+
+      const readerDialog = screen.getByRole("dialog", {
+        name: /図版入り解説記事 — 記事リーダー/,
+      });
+
+      // 本文段落やタイトルをクリックしてもライトボックス（2つ目の dialog）は開かない
+      fireEvent.click(within(readerDialog).getByText("本文テキスト段落です。"));
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+
+      // 記事見出し上での Space / Enter もライトボックスを誤発火しない
+      fireEvent.keyDown(
+        within(readerDialog).getByText("本文テキスト段落です。"),
+        { key: " " }
+      );
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+
+      // 画像図表をクリックした場合は画像ライトボックスが開く
+      fireEvent.click(within(readerDialog).getByAltText("仕組み図"));
+      expect(screen.getAllByRole("dialog")).toHaveLength(2);
+      const lightbox = screen.getByRole("dialog", { name: "図版入り解説記事" });
+      expect(within(lightbox).getByAltText("仕組み図")).toBeInTheDocument();
+
+      // 閉じたあと、表をクリックした場合は表ライトボックスが開く
+      fireEvent.click(within(lightbox).getByRole("button", { name: "閉じる" }));
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      fireEvent.click(within(readerDialog).getByText("項目"));
+      expect(screen.getAllByRole("dialog")).toHaveLength(2);
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+    }
+  });
 });
