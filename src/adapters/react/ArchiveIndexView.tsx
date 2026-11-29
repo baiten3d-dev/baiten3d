@@ -6,8 +6,8 @@ import type {
   ComposedPublication,
   EditionKind,
 } from "../../domain/types";
-import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.webp";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
+import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.avif";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
 import { READING_SCENES } from "./scenes";
 
 export interface ArchiveIndexViewProps {

@@ -1,7 +1,7 @@
 import type { ReadingScene } from "../../domain/types";
-import cafeTableBgUrl from "../../site/art/cafe-table-bg.webp";
-import morningTableBgUrl from "../../site/art/morning-table-bg.webp";
-import nightDeskBgUrl from "../../site/art/night-desk-bg.webp";
+import cafeTableBgUrl from "../../site/art/cafe-table-bg.avif";
+import morningTableBgUrl from "../../site/art/morning-table-bg.avif";
+import nightDeskBgUrl from "../../site/art/night-desk-bg.avif";
 
 export interface SceneVisualPreset {
   readonly id: ReadingScene;

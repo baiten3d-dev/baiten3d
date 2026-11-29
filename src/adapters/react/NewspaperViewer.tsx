@@ -39,9 +39,9 @@ import type {
   PlacedBlock,
   ReadingScene,
 } from "../../domain/types";
-import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.webp";
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
-import spreadPlateUrl from "../../site/art/spread-newsprint-blank.webp";
+import mobileSheetPlateUrl from "../../site/art/mobile-sheet-blank.avif";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
+import spreadPlateUrl from "../../site/art/spread-newsprint-blank.avif";
 import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
 import { MagazineViewer } from "./MagazineViewer";

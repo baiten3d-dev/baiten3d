@@ -1,4 +1,4 @@
-import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
+import newsprintTileUrl from "../../site/art/newsprint-grain-tile.avif";
 
 export type SheetSurfaceKind = "newsprint" | "magazine";
 
