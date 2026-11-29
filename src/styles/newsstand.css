@@ -13,9 +13,18 @@
     system-ui, sans-serif;
 }
 
+/* フルスクリーン表示時にブラウザ既定の body margin(8px) による白余白を確実に排除 */
+html:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page),
+body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
+  margin: 0;
+  padding: 0;
+  background-color: #141518;
+}
+
 .baiten-kiosk {
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
   box-sizing: border-box;
   background-color: #1c1d20;
@@ -36,82 +45,78 @@
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(16, 18, 22, 0.18) 0%,
-    rgba(16, 18, 22, 0.08) 42%,
-    rgba(14, 15, 18, 0.36) 76%,
+    rgba(16, 18, 22, 0.28) 0%,
+    rgba(16, 18, 22, 0.08) 38%,
+    rgba(14, 15, 18, 0.34) 76%,
     rgba(10, 11, 14, 0.68) 100%
   );
   pointer-events: none;
 }
 
+/* 上部1行統合バー（左：駅売店ブランド / 中央：ラック切替 / 右：検索＋売店・一覧切替） */
 .baiten-kiosk__topbar {
   position: relative;
-  z-index: 4;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 24px 6px;
+}
+
+.baiten-kiosk__topbar-left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 20px 28px 0;
+}
+
+.baiten-kiosk__topbar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
 }
 
 .baiten-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 18px;
+  margin: 0;
+  padding: 8px 16px;
   border-radius: 999px;
   background: var(--baiten-glass-bg);
   border: 1px solid var(--baiten-glass-border);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   color: #f6f3ec;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
-}
-
-.baiten-kiosk__hero {
-  position: relative;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: -18px;
-  padding: 0 20px 14px;
-  gap: 13px;
-}
-
-.baiten-kiosk__title {
-  margin: 0;
   font-family: var(--baiten-serif);
-  font-size: clamp(2.2rem, 3.5vw, 3.45rem);
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #fffdf8;
-  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.65), 0 1px 4px rgba(0, 0, 0, 0.85);
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
 }
 
 .baiten-kiosk__controls {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 11px;
-  width: 100%;
-  max-width: 440px;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .baiten-search {
   position: relative;
   display: flex;
   align-items: center;
-  width: 100%;
+  width: clamp(200px, 22vw, 310px);
   border-radius: 999px;
   background: rgba(24, 26, 30, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  padding: 0 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  padding: 0 12px;
 }
 
 .baiten-search__icon {
@@ -124,8 +129,8 @@
   border: 0;
   background: transparent;
   color: #fffdf8;
-  font-size: 15px;
-  padding: 11px 10px;
+  font-size: 13.5px;
+  padding: 9px 8px;
   outline: none;
   font-family: var(--baiten-sans);
 }
@@ -138,8 +143,8 @@
   border: 0;
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -149,13 +154,14 @@
 
 .baiten-segmented {
   display: inline-flex;
-  padding: 4px;
+  padding: 3px;
   border-radius: 999px;
   background: rgba(24, 26, 30, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.22);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  flex-shrink: 0;
 }
 
 .baiten-segmented__btn {
@@ -163,10 +169,11 @@
   background: transparent;
   color: rgba(244, 241, 234, 0.88);
   font-family: var(--baiten-sans);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 7px 22px;
+  padding: 6px 16px;
   border-radius: 999px;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease;
 }
@@ -177,11 +184,19 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
+.baiten-kiosk__status-row {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  padding: 4px 16px 0;
+}
+
 .baiten-kiosk__status {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   color: #f4f1ea;
-  background: rgba(18, 20, 24, 0.72);
+  background: rgba(18, 20, 24, 0.74);
   padding: 4px 14px;
   border-radius: 999px;
 }
@@ -191,15 +206,16 @@
   position: relative;
   z-index: 4;
   flex: 1;
+  min-height: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 10px 24px 0;
+  padding: 4px 20px 0;
 }
 
 .baiten-rack {
   position: relative;
-  width: min(1760px, 94vw);
+  width: min(1560px, 195vh, 94vw);
   margin: 0 auto;
   padding: 0 2.6% 0;
   box-sizing: border-box;
@@ -793,18 +809,14 @@
 /* ノートPC (1280x720) 密度最適化 */
 @media (max-width: 1366px) and (min-width: 768px) {
   .baiten-kiosk__topbar {
-    padding: 14px 20px 0;
+    padding: 10px 18px 4px;
+    gap: 10px;
   }
-  .baiten-kiosk__hero {
-    margin-top: -12px;
-    gap: 9px;
-    padding-bottom: 8px;
-  }
-  .baiten-kiosk__title {
-    font-size: 2.2rem;
+  .baiten-search {
+    width: clamp(175px, 19vw, 250px);
   }
   .baiten-rack {
-    width: 96vw;
+    width: min(1220px, 178vh, 95vw);
   }
   .baiten-slot__ledge {
     padding: 8px 4px 10px;
@@ -820,18 +832,31 @@
 /* スマートフォン (390x844) 2列x2段 金属売店ラック */
 @media (max-width: 767px) {
   .baiten-kiosk__topbar {
-    padding: 14px 16px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px 8px;
+    gap: 8px;
   }
-  .baiten-kiosk__hero {
-    margin-top: 4px;
-    gap: 9px;
-    padding: 0 16px 12px;
-  }
-  .baiten-kiosk__title {
-    font-size: 1.95rem;
+  .baiten-kiosk__topbar-left {
+    order: 1;
   }
   .baiten-kiosk__controls {
-    max-width: 100%;
+    order: 2;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .baiten-search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .baiten-kiosk__topbar-center {
+    order: 3;
+    flex: 1 1 100%;
+    justify-content: center;
   }
   .baiten-rack-stage {
     padding: 8px 10px 0;
@@ -909,24 +934,27 @@
 .baiten-bay-pills {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 4px;
+  gap: 4px;
+  margin-top: 0;
+  padding: 3px;
   border-radius: 999px;
-  background: rgba(18, 17, 15, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(10px);
+  background: rgba(24, 26, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
 }
 
 .baiten-bay-pill {
   border: 0;
   background: transparent;
-  color: rgba(244, 241, 234, 0.8);
+  color: rgba(244, 241, 234, 0.85);
   font-family: var(--baiten-sans);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   padding: 6px 16px;
   border-radius: 999px;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background 160ms ease,
@@ -934,15 +962,16 @@
 }
 
 .baiten-bay-pill.is-active {
-  background: #f5f2eb;
-  color: #1a1917;
+  background: #f2e5cb;
+  color: #1c1b19;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
 .baiten-bay-viewport {
   position: relative;
   width: 100%;
   overflow: hidden;
-  padding: 0 0 8px;
+  padding: 0;
 }
 
 .baiten-bay-track {
@@ -1005,12 +1034,12 @@
 /* ── 雑誌・週刊誌ラック（Blender Cycles 物理ラック本体＋クローム前面ガード＋1枚絵表紙） ── */
 .baiten-rack--magazine {
   position: relative;
-  max-width: 1320px;
+  max-width: min(1260px, 162vh, 94vw);
   width: 100%;
   background: transparent;
   border: 0;
   box-shadow: none;
-  padding: 24px 62px 0;
+  padding: 16px 52px 0;
   box-sizing: border-box;
 }
 
@@ -1018,7 +1047,7 @@
   position: absolute;
   left: -1.2%;
   right: -1.2%;
-  bottom: -2px;
+  bottom: 0;
   height: 78%;
   background-size: 100% 100%;
   background-repeat: no-repeat;
@@ -1032,8 +1061,8 @@
   position: absolute;
   left: 1.4%;
   right: 1.4%;
-  bottom: 92px;
-  height: 44px;
+  bottom: 72px;
+  height: 40px;
   background-size: 100% 100%;
   background-repeat: no-repeat;
   background-position: center;
@@ -1043,16 +1072,16 @@
 }
 
 .baiten-rack--magazine .baiten-slot__ledge {
-  padding: 10px 6px 26px;
+  padding: 8px 6px 14px;
 }
 
 .baiten-rack__grid--magazine {
   position: relative;
   z-index: 4;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 310px));
+  grid-template-columns: repeat(auto-fit, minmax(200px, min(296px, 34vh)));
   justify-content: space-evenly;
-  gap: 28px;
+  gap: 24px;
   align-items: end;
 }
 
