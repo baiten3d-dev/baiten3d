@@ -16,9 +16,11 @@ import type {
 } from "./types";
 
 const DEFAULT_BLOCKS_PER_SHEET = 4;
-const DEFAULT_ARTICLES_PER_EDITION = 8;
+const DEFAULT_ARTICLES_PER_EDITION = 16;
 const DEFAULT_BLOCK_GRID_COLS = 6;
 const DEFAULT_BLOCK_GRID_ROWS = 6;
+const DEFAULT_12DAN_COLS = 6;
+const DEFAULT_12DAN_ROWS = 12;
 
 /**
  * 媒体設定と記事一覧から、複数号（通常号の自動押し出し＋特集号・号外）と
@@ -77,6 +79,13 @@ export function composePublication(
   };
 }
 
+export interface ReservedCellRect {
+  readonly col: number; // 1-indexed from right
+  readonly row: number; // 1-indexed from top
+  readonly colSpan: number;
+  readonly rowSpan: number;
+}
+
 /**
  * 1紙面のブロック群を 2D グリッド（列×段）へ決定論的に割り付け、
  * 列幅・段数超過や明示座標の衝突、ページ容量超過を検出・安全補正する。
@@ -86,7 +95,8 @@ export function validateAndPackSheetBlocks(
   page: number,
   columns: number,
   rows: number,
-  blocks: readonly PlacedBlock[]
+  blocks: readonly PlacedBlock[],
+  reservedRects: readonly ReservedCellRect[] = []
 ): {
   readonly placed: PlacedBlock[];
   readonly overflow: PlacedBlock[];
@@ -97,6 +107,13 @@ export function validateAndPackSheetBlocks(
   const occupied: boolean[][] = Array.from({ length: safeRows }, () =>
     Array.from({ length: safeCols }, () => false)
   );
+  for (const res of reservedRects) {
+    const c0 = Math.max(0, Math.round(res.col) - 1);
+    const r0 = Math.max(0, Math.round(res.row) - 1);
+    const cw = Math.min(safeCols - c0, Math.max(1, Math.round(res.colSpan)));
+    const rh = Math.min(safeRows - r0, Math.max(1, Math.round(res.rowSpan)));
+    markRect(occupied, c0, r0, cw, rh);
+  }
   const placed: PlacedBlock[] = [];
   const overflow: PlacedBlock[] = [];
   const warnings: LayoutWarning[] = [];
@@ -464,12 +481,18 @@ function composeSheets(
     if (isGridValidated) {
       const cols = resolveSheetColumns(sheetSpec, template);
       const rows = resolveSheetRows(sheetSpec, template, cols, rawBlocks);
+      // 12段組みの1面は右上 (col 1, rows 1..6) を題字＋きょうの紙面案内枠として事前確保する
+      const reserved: ReservedCellRect[] =
+        template === "broadsheet-12dan" && sheetSpec.page === 1
+          ? [{ col: 1, row: 1, colSpan: 1, rowSpan: 6 }]
+          : [];
       const packed = validateAndPackSheetBlocks(
         publicationId,
         sheetSpec.page,
         cols,
         rows,
-        rawBlocks
+        rawBlocks,
+        reserved
       );
       warnings.push(...packed.warnings);
       sheets.push({
@@ -506,6 +529,7 @@ function composeSheets(
 
 function resolveSheetColumns(sheetSpec: SheetSpec, template: string): number {
   if (sheetSpec.columns !== undefined) return sheetSpec.columns;
+  if (template === "broadsheet-12dan") return DEFAULT_12DAN_COLS;
   if (template === "block-grid") return DEFAULT_BLOCK_GRID_COLS;
   if (template === "multi-column") return 3;
   return 2;
@@ -518,6 +542,7 @@ function resolveSheetRows(
   blocks: readonly PlacedBlock[]
 ): number {
   if (sheetSpec.rows !== undefined) return sheetSpec.rows;
+  if (template === "broadsheet-12dan") return DEFAULT_12DAN_ROWS;
   if (template === "block-grid") return DEFAULT_BLOCK_GRID_ROWS;
   const maxRowSpec = blocks.reduce(
     (max, b) => Math.max(max, (b.rowStart ? b.rowStart - 1 : 0) + b.rowSpan),

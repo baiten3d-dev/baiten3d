@@ -101,15 +101,90 @@ describe("NewspaperViewer", () => {
     expect(screen.queryByText("150%")).not.toBeInTheDocument();
   });
 
-  it("記事フォーカス拡大で次の記事へ移動できる", () => {
-    render(
+  it("ボトムバーは記事拡大中でも常に新聞の紙面めくり専用(次の面へ/前の面へ)であり、12段組の面送りインデックスからも移動できる", () => {
+    const fourPagePub = composePublication(
+      {
+        id: "it-news",
+        title: "IT情報新聞",
+        category: "IT・技術",
+        format: "newspaper",
+        theme: "it-broadsheet",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "webgpu-era.md",
+                role: "lead",
+                col: 2,
+                row: 1,
+                colSpan: 5,
+                rowSpan: 10,
+              },
+              {
+                file: "cwv-design.md",
+                role: "column-box",
+                col: 1,
+                row: 11,
+                colSpan: 6,
+                rowSpan: 2,
+              },
+            ],
+          },
+          {
+            page: 2,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "seo-vertical.md",
+                role: "feature",
+                col: 1,
+                row: 1,
+                colSpan: 6,
+                rowSpan: 12,
+              },
+            ],
+          },
+          {
+            page: 3,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "page3-story.md",
+                role: "feature",
+                col: 1,
+                row: 1,
+                colSpan: 6,
+                rowSpan: 12,
+              },
+            ],
+          },
+        ],
+      },
+      publication.allArticles
+    );
+
+    const { container } = render(
       <NewspaperViewer
         initialArticleSlug="webgpu-era"
-        publication={publication}
+        publication={fourPagePub}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /次の記事へ/ }));
-    expect(screen.getByText("2面の記事本文です。")).toBeInTheDocument();
+
+    // 記事拡大中でもボトムバーは「次の記事へ」ではなく「次の面へ／前の面へ」
+    expect(screen.queryByRole("button", { name: /次の記事へ/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "次の面へ" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "前の面へ" })).toBeDisabled();
+
+    // 1面の横長2段コラムと「きょうの紙面」インデックスが描画され、3面へ直接ジャンプできる
+    expect(
+      container.querySelector(".baiten-12dan-bottom-column")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "3面へ移動" }));
+    expect(screen.getByText(/3面 \/ 全3面/)).toBeInTheDocument();
+    expect(screen.getByText("三面の本文。")).toBeInTheDocument();
   });
 
   it("sceneOverrideで喫茶店・夜のデスク背景へ切り替えられる", () => {

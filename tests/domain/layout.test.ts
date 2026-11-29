@@ -199,4 +199,56 @@ describe("紙面ブロック組版とサイト編成", () => {
     expect(block?.overlayBadge).toBe("日本シリーズ第4戦");
     expect(block?.colSpan).toBe(5);
   });
+
+  it("broadsheet-12dan一面では右上6セル(題字・きょうの紙面)を予約し、記事ブロックの衝突を自動で回避する", () => {
+    const baseArticle = sampleArticles[0];
+    if (!baseArticle) throw new Error("sampleArticles[0] missing");
+
+    const composed = composePublication(
+      {
+        id: "it-news",
+        title: "IT情報新聞",
+        category: "IT・技術",
+        format: "newspaper",
+        theme: "it-broadsheet",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "webgpu-era.md",
+                role: "lead",
+                col: 1, // 予約済み題字エリア(1,1,1x6)と衝突 -> 空き領域へ自動配置
+                row: 1,
+                colSpan: 3,
+                rowSpan: 6,
+              },
+              {
+                file: "column-denno.md",
+                role: "column-box",
+                col: 1,
+                row: 11,
+                colSpan: 4,
+                rowSpan: 2,
+              },
+            ],
+          },
+        ],
+      },
+      sampleArticles
+    );
+
+    const sheet1 = composed.sheets[0];
+    expect(sheet1?.columns).toBe(6);
+    expect(sheet1?.rows).toBe(12);
+    expect(sheet1?.blocks[0]?.colStart).toBe(2);
+    expect(sheet1?.blocks[0]?.rowStart).toBe(1);
+    expect(sheet1?.blocks[1]?.colStart).toBe(1);
+    expect(sheet1?.blocks[1]?.rowStart).toBe(11);
+    expect(
+      composed.layoutWarnings.some((w) => w.code === "CELL_COLLISION")
+    ).toBe(true);
+  });
 });
