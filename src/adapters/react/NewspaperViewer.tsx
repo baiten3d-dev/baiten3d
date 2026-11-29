@@ -25,6 +25,11 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  normalizeOverlayTone,
+  publicationStyleToCssVars,
+  resolvePublicationStyle,
+} from "../../domain/publicationStyle";
 import type {
   Article,
   ArticleFigure,
@@ -229,6 +234,14 @@ export function NewspaperViewer({
   const isMobile = stageBox.width < 768;
   const logicalW = isMobile ? MOBILE_LOGICAL_W : DESKTOP_LOGICAL_W;
   const logicalH = isMobile ? MOBILE_LOGICAL_H : DESKTOP_LOGICAL_H;
+  const pubStyle = useMemo(
+    () => resolvePublicationStyle(publication.config),
+    [publication.config]
+  );
+  const styleVars = useMemo(
+    () => publicationStyleToCssVars(pubStyle),
+    [pubStyle]
+  );
 
   useEffect(() => {
     const el = stageRef.current;
@@ -441,11 +454,7 @@ export function NewspaperViewer({
             ? rightPageRef.current
             : stagingPageRef.current;
         const frontCanvas = sourceEl
-          ? await captureSheetCanvas(
-              sourceEl,
-              publication.config.theme,
-              "right"
-            )
+          ? await captureSheetCanvas(sourceEl, pubStyle.paperTint, "right")
           : null;
         if (cancelled) return;
         setTurning((curr) =>
@@ -472,12 +481,12 @@ export function NewspaperViewer({
 
       const [liveCanvas, stagingCanvas] = await Promise.all([
         liveEl
-          ? captureSheetCanvas(liveEl, publication.config.theme, liveSide)
+          ? captureSheetCanvas(liveEl, pubStyle.paperTint, liveSide)
           : Promise.resolve(null),
         stagingEl
           ? captureSheetCanvas(
               stagingEl,
-              publication.config.theme,
+              pubStyle.paperTint,
               turning.stagingSide
             )
           : Promise.resolve(null),
@@ -507,7 +516,7 @@ export function NewspaperViewer({
     return () => {
       cancelled = true;
     };
-  }, [turning, publication.config.theme]);
+  }, [turning, pubStyle.paperTint]);
 
   // ?previewTurn=0.42 等の静的プレビューでも実紙面 DOM キャプチャを使う
   useEffect(() => {
@@ -524,16 +533,12 @@ export function NewspaperViewer({
         spreadEl?.clientHeight || Math.round(DESKTOP_LOGICAL_H * 0.84);
       const [frontCanvas, backCanvas] = await Promise.all([
         leftPageRef.current
-          ? captureSheetCanvas(
-              leftPageRef.current,
-              publication.config.theme,
-              "left"
-            )
+          ? captureSheetCanvas(leftPageRef.current, pubStyle.paperTint, "left")
           : Promise.resolve(null),
         stagingPageRef.current
           ? captureSheetCanvas(
               stagingPageRef.current,
-              publication.config.theme,
+              pubStyle.paperTint,
               "right"
             )
           : Promise.resolve(null),
@@ -550,7 +555,7 @@ export function NewspaperViewer({
     return () => {
       cancelled = true;
     };
-  }, [resolvedPreviewTurn, publication.config.theme]);
+  }, [resolvedPreviewTurn, pubStyle.paperTint]);
 
   const handleTurnComplete = useCallback(() => {
     setTurning((current) => {
@@ -1032,11 +1037,11 @@ export function NewspaperViewer({
       frontCanvas={turning.frontCanvas}
       frontSheet={turning.frontSheet}
       onComplete={handleTurnComplete}
+      paperTint={pubStyle.paperTint}
       publicationTitle={publication.config.title}
       singlePage={turning.singlePage}
       spreadHeight={turning.spreadHeight}
       spreadWidth={turning.spreadWidth}
-      theme={publication.config.theme}
     />
   ) : resolvedPreviewTurn !== undefined && previewCapture ? (
     <NewspaperTurn3D
@@ -1046,12 +1051,12 @@ export function NewspaperViewer({
       frontCanvas={previewCapture.frontCanvas}
       frontSheet={leftSheet ?? rightSheet}
       onComplete={handleTurnComplete}
+      paperTint={pubStyle.paperTint}
       publicationTitle={publication.config.title}
       singlePage={isMobile}
       spreadHeight={previewCapture.spreadHeight}
       spreadWidth={previewCapture.spreadWidth}
       staticProgress={resolvedPreviewTurn}
-      theme={publication.config.theme}
     />
   ) : null;
 
@@ -1099,15 +1104,22 @@ export function NewspaperViewer({
   return (
     <section
       aria-label={publication.config.title}
-      className={`baiten-viewer baiten-viewer--${publication.config.theme}`}
+      className="baiten-viewer"
+      data-headline-font={pubStyle.headlineFont}
+      data-masthead-pattern={pubStyle.masthead.pattern}
+      data-masthead-variant={pubStyle.masthead.variant}
+      data-photo-treatment={pubStyle.photoTreatment}
       data-scene={sceneKey}
       data-theme={publication.config.theme}
       data-writing-mode={publication.writingMode}
       dir={publication.readingDirection}
-      style={{
-        backgroundColor: scenePreset.fallbackColor,
-        backgroundImage: `url(${scenePreset.backgroundUrl})`,
-      }}
+      style={
+        {
+          ...styleVars,
+          backgroundColor: scenePreset.fallbackColor,
+          backgroundImage: `url(${scenePreset.backgroundUrl})`,
+        } as CSSProperties
+      }
     >
       <div
         aria-hidden="true"
@@ -1712,13 +1724,13 @@ function SheetCanvas({
 }: SheetCanvasProps): JSX.Element {
   const { config } = publication;
   const is12Dan = sheet.template === "broadsheet-12dan";
+  const pubStyle = useMemo(() => resolvePublicationStyle(config), [config]);
   const isFrontPage =
     sheet.page === 1 &&
     !is12Dan &&
     sheet.template !== "standard-grid" &&
     sheet.template !== "multi-column" &&
     sheet.template !== "block-grid";
-  const isSports = config.theme === "sports";
   const leadBlock =
     sheet.blocks.find((b) => b.role === "lead") ?? sheet.blocks[0];
   const columnBox = sheet.blocks.find((b) => b.role === "column-box");
@@ -1728,16 +1740,11 @@ function SheetCanvas({
 
   if (isFrontPage && leadBlock) {
     const isPhotoOverlay =
-      (leadBlock.headlineStyle === "photo-overlay" ||
-        (isSports && leadBlock.headlineStyle === undefined)) &&
+      leadBlock.headlineStyle === "photo-overlay" &&
       Boolean(leadBlock.article.heroImage);
     const allUnits = extractArticleUnits(leadBlock.article);
     const hasTopIntro =
-      !isPhotoOverlay &&
-      !isSports &&
-      config.theme !== "culture" &&
-      leadBlock.imageSpan < 3 &&
-      allUnits.length >= 2;
+      !isPhotoOverlay && leadBlock.imageSpan < 3 && allUnits.length >= 2;
     const inlineFigures = selectSheetFigures(leadBlock.article, 1);
     const charBudget = isPhotoOverlay
       ? 420
@@ -1792,12 +1799,14 @@ function SheetCanvas({
           <div className="baiten-front-right-rail">
             <div className="baiten-masthead-group">
               <div
-                className={`baiten-masthead-box baiten-masthead-box--${config.theme}`}
+                className="baiten-masthead-box"
+                data-masthead-pattern={pubStyle.masthead.pattern}
+                data-masthead-variant={pubStyle.masthead.variant}
               >
                 <span className="baiten-masthead-box__title">
                   {config.title}
                 </span>
-                {!isSports ? (
+                {pubStyle.masthead.showPageLabel ? (
                   <span className="baiten-masthead-box__page">
                     {edition?.kind === "extra"
                       ? "号外"
@@ -1860,9 +1869,9 @@ function SheetCanvas({
           >
             {isPhotoOverlay && leadBlock.article.heroImage ? (
               <div className="baiten-photo-overlay-lead">
-                {/* 写真の上へ縦書き袋文字大見出し・肩赤帯・黒地黄文字帯を豪快に重ねる */}
+                {/* 写真の上へ縦書き見出し帯・アクセント帯を重ねる */}
                 <div
-                  className={`baiten-photo-overlay-stage baiten-photo-overlay-stage--${leadBlock.overlayPosition ?? "right"} baiten-photo-overlay-stage--${leadBlock.overlayTone ?? "sports-impact"}`}
+                  className={`baiten-photo-overlay-stage baiten-photo-overlay-stage--${leadBlock.overlayPosition ?? "right"} baiten-photo-overlay-stage--${normalizeOverlayTone(leadBlock.overlayTone)}`}
                 >
                   <figure
                     className="baiten-figure baiten-figure--image baiten-photo-overlay__photo"
@@ -2165,20 +2174,20 @@ function SheetCanvas({
         className={`baiten-inner-grid${is12Dan ? " baiten-inner-grid--12dan" : ""}`}
         style={gridStyle}
       >
-        {/* 12段組一面：右上3段にコンパクト題字、その直下3段に「きょうの紙面」面送りインデックス */}
+        {/* 12段組一面：右上4段ぶち抜き題字、直下2段に「きょうの紙面」面送りインデックス（全ジャンル統一ルール） */}
         {is12DanFront ? (
           <>
             <div
-              className={`baiten-12dan-masthead baiten-12dan-masthead--${config.theme}`}
-              style={{ gridColumn: "1 / span 1", gridRow: "1 / span 3" }}
+              className="baiten-12dan-masthead"
+              data-masthead-pattern={pubStyle.masthead.pattern}
+              data-masthead-variant={pubStyle.masthead.variant}
+              style={{ gridColumn: "1 / span 1", gridRow: "1 / span 4" }}
             >
-              <div
-                className={`baiten-12dan-masthead__box baiten-masthead-box--${config.theme}`}
-              >
+              <div className="baiten-12dan-masthead__box">
                 <span className="baiten-12dan-masthead__title">
                   {config.title}
                 </span>
-                {!isSports ? (
+                {pubStyle.masthead.showPageLabel ? (
                   <span className="baiten-12dan-masthead__page">
                     {edition?.kind === "extra"
                       ? "号外"
@@ -2188,17 +2197,13 @@ function SheetCanvas({
                   </span>
                 ) : null}
               </div>
-              <div className="baiten-12dan-masthead__meta">
-                <span>{frontDate}</span>
-                <span>{edition?.label ?? "最新号"}</span>
-              </div>
             </div>
 
             <nav
               aria-label="きょうの紙面"
               className="baiten-12dan-index"
               dir="ltr"
-              style={{ gridColumn: "1 / span 1", gridRow: "4 / span 3" }}
+              style={{ gridColumn: "1 / span 1", gridRow: "5 / span 2" }}
             >
               <div className="baiten-12dan-index__head">きょうの紙面</div>
               <ul className="baiten-12dan-index__list">
@@ -2372,28 +2377,27 @@ function SheetCanvas({
             >
               {isPhotoOverlay && block.article.heroImage ? (
                 <div className="baiten-inner-overlay-wrap">
-                  {isSports &&
-                  colSpan >= 3 &&
+                  {colSpan >= 3 &&
                   rowSpan >= 5 &&
                   (block.overlayBadge || block.article.kicker) ? (
                     <button
                       aria-label={block.article.title}
-                      className="baiten-sports-tbar"
+                      className="baiten-overlay-tbar"
                       onClick={() => onSelectArticle(block.article.slug)}
                       type="button"
                     >
-                      <span className="baiten-sports-tbar__badge">
+                      <span className="baiten-overlay-tbar__badge">
                         {block.overlayBadge ?? block.article.kicker}
                       </span>
                       {block.article.subtitle ? (
-                        <span className="baiten-sports-tbar__text">
+                        <span className="baiten-overlay-tbar__text">
                           {block.article.subtitle}
                         </span>
                       ) : null}
                     </button>
                   ) : null}
                   <div
-                    className={`baiten-photo-overlay-stage${rowSpan >= 6 ? "" : " baiten-photo-overlay-stage--compact"} baiten-photo-overlay-stage--${block.overlayPosition ?? "right"} baiten-photo-overlay-stage--${block.overlayTone ?? "sports-impact"}`}
+                    className={`baiten-photo-overlay-stage${rowSpan >= 6 ? "" : " baiten-photo-overlay-stage--compact"} baiten-photo-overlay-stage--${block.overlayPosition ?? "right"} baiten-photo-overlay-stage--${normalizeOverlayTone(block.overlayTone)}`}
                   >
                     <figure
                       className="baiten-figure baiten-figure--image baiten-photo-overlay__photo"
@@ -2419,7 +2423,7 @@ function SheetCanvas({
                       onClick={() => onSelectArticle(block.article.slug)}
                       type="button"
                     >
-                      {(!isSports || colSpan < 3 || rowSpan < 5) &&
+                      {(colSpan < 3 || rowSpan < 5) &&
                       (block.overlayBadge ?? block.article.kicker) ? (
                         <span className="baiten-photo-overlay__badge">
                           {block.overlayBadge ?? block.article.kicker}

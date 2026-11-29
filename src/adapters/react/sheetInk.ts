@@ -1,12 +1,4 @@
-import type { NewspaperTheme } from "../../domain/types";
 import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
-
-const THEME_PAPER_TINT: Record<NewspaperTheme, string> = {
-  "it-broadsheet": "#ece7dc",
-  sports: "#ede8dd",
-  economic: "#f2ebd8",
-  culture: "#eae4d6",
-};
 
 let cachedTilePromise: Promise<HTMLImageElement | null> | null = null;
 
@@ -34,7 +26,7 @@ function loadPaperTile(): Promise<HTMLImageElement | null> {
  */
 export async function captureSheetCanvas(
   pageEl: HTMLElement,
-  theme: NewspaperTheme,
+  paperTint: string,
   side: "left" | "right"
 ): Promise<HTMLCanvasElement | null> {
   if (typeof document === "undefined") return null;
@@ -82,8 +74,8 @@ export async function captureSheetCanvas(
     const ctx = out.getContext("2d");
     if (!ctx) return null;
 
-    // 1. テーマ紙色の古紙ベース
-    ctx.fillStyle = THEME_PAPER_TINT[theme] ?? "#ece7dc";
+    // 1. 紙色の古紙ベース
+    ctx.fillStyle = paperTint || "#ece7dc";
     ctx.fillRect(0, 0, out.width, out.height);
 
     // 2. 実写新聞繊維タイルを自然な濃度で合成

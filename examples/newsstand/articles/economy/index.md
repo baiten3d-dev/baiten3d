@@ -2,9 +2,19 @@
 title: 日刊設計経済
 category: 経済・設計
 format: newspaper
-theme: economic
+theme: ledger
 scene: night-desk
 order: 3
+accentColor: "#1f4d35"
+paperTint: "#f2ebd8"
+photoTreatment: monochrome
+headlineFont: serif
+kioskPreview: ledger
+masthead:
+  variant: classic-frame
+  pattern: dots
+  font: serif
+  showPageLabel: true
 description: システム設計・AI投資・Web基盤の競争力を端正な12段組み経済紙面で読み解く専門紙
 startingIssueNumber: 142
 articlesPerEdition: 16

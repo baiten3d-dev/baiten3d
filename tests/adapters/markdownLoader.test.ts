@@ -91,7 +91,10 @@ describe("新聞社ディレクトリ読込と号編成", () => {
 
     const itPaper = site.publications.find((p) => p.config.id === "it-news");
     expect(itPaper).toBeDefined();
-    expect(itPaper?.config.theme).toBe("it-broadsheet");
+    expect(itPaper?.config.theme).toBe("classic");
+    expect(itPaper?.config.accentColor).toBe("#2c4663");
+    expect(itPaper?.config.masthead?.variant).toBe("classic-frame");
+    expect(itPaper?.config.masthead?.pattern).toBe("diagonal");
 
     // 通常号(第142号・押し出し第141号) + 号外 + 特集号 = 4号
     const kinds = itPaper?.editions.map((e) => e.kind) ?? [];

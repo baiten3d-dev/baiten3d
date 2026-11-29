@@ -2,9 +2,19 @@
 title: 夕刊くらし新報
 category: カルチャー
 format: newspaper
-theme: culture
+theme: editorial
 scene: cafe-table
 order: 4
+accentColor: "#2c345a"
+paperTint: "#eae4d6"
+photoTreatment: warm
+headlineFont: serif
+kioskPreview: broadsheet
+masthead:
+  variant: solid-banner
+  pattern: lattice
+  font: serif
+  showPageLabel: true
 description: 喫茶店・本・手仕事・週末の過ごし方を静かな12段組み夕刊紙面で味わうカルチャー紙
 startingIssueNumber: 142
 articlesPerEdition: 16

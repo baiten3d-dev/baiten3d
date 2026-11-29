@@ -6,11 +6,40 @@ export type WritingMode = "vertical-rl" | "horizontal-tb";
 
 export type ReadingDirection = "rtl" | "ltr";
 
+/**
+ * 紙面の基本スタイルプリセット（任意。どのジャンルでも `accentColor` / `paperTint` /
+ * `masthead` / `photoTreatment` で個別に上書きして表現できる）。
+ * 旧ジャンル名（`it-broadsheet` / `sports` / `economic` / `culture`）は互換エイリアスとして維持。
+ */
 export type NewspaperTheme =
+  | "classic"
+  | "bold"
+  | "ledger"
+  | "editorial"
   | "it-broadsheet"
   | "sports"
   | "economic"
   | "culture";
+
+export type MastheadVariant = "classic-frame" | "solid-banner" | "minimal-rule";
+
+export type MastheadPattern = "none" | "diagonal" | "dots" | "lattice";
+
+export type PhotoTreatment = "monochrome" | "color" | "warm";
+
+export type KioskPreviewVariant = "broadsheet" | "impact" | "ledger";
+
+export type TypographyTone = "serif" | "sans";
+
+export interface MastheadSpec {
+  readonly variant?: MastheadVariant;
+  readonly pattern?: MastheadPattern;
+  readonly font?: TypographyTone;
+  readonly showPageLabel?: boolean;
+  readonly backgroundColor?: string;
+  readonly textColor?: string;
+  readonly borderColor?: string;
+}
 
 export type ReadingScene = "morning-table" | "cafe-table" | "night-desk";
 
@@ -27,7 +56,13 @@ export type HeadlineStyle =
 
 export type OverlayPosition = "right" | "left" | "top-ribbon";
 
-export type OverlayTone = "sports-impact" | "sports-yellow" | "ink" | "paper";
+export type OverlayTone =
+  | "accent"
+  | "highlight"
+  | "ink"
+  | "paper"
+  | "sports-impact"
+  | "sports-yellow";
 
 export type BoxStyle = "none" | "framed" | "double-frame" | "tinted";
 
@@ -129,6 +164,10 @@ export interface PublicationConfig {
   readonly description?: string;
   readonly accentColor?: string;
   readonly paperTint?: string;
+  readonly masthead?: MastheadSpec;
+  readonly photoTreatment?: PhotoTreatment;
+  readonly headlineFont?: TypographyTone;
+  readonly kioskPreview?: KioskPreviewVariant;
   readonly startingIssueNumber?: number;
   readonly articlesPerEdition?: number;
   readonly sheets?: readonly SheetSpec[];

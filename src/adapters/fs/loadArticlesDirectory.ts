@@ -13,11 +13,17 @@ import type {
   ComposedSite,
   EditionKind,
   EditionSpec,
+  KioskPreviewVariant,
+  MastheadPattern,
+  MastheadSpec,
+  MastheadVariant,
   NewspaperTheme,
+  PhotoTreatment,
   PublicationConfig,
   PublicationFormat,
   ReadingScene,
   SheetSpec,
+  TypographyTone,
 } from "../../domain/types";
 import {
   MarkdownParseError,
@@ -47,10 +53,36 @@ export interface BaitenConfigFile {
 }
 
 const VALID_THEMES = new Set<NewspaperTheme>([
+  "classic",
+  "bold",
+  "ledger",
+  "editorial",
   "it-broadsheet",
   "sports",
   "economic",
   "culture",
+]);
+const VALID_MASTHEAD_VARIANTS = new Set<MastheadVariant>([
+  "classic-frame",
+  "solid-banner",
+  "minimal-rule",
+]);
+const VALID_MASTHEAD_PATTERNS = new Set<MastheadPattern>([
+  "none",
+  "diagonal",
+  "dots",
+  "lattice",
+]);
+const VALID_PHOTO_TREATMENTS = new Set<PhotoTreatment>([
+  "monochrome",
+  "color",
+  "warm",
+]);
+const VALID_TYPOGRAPHY_TONES = new Set<TypographyTone>(["serif", "sans"]);
+const VALID_KIOSK_PREVIEWS = new Set<KioskPreviewVariant>([
+  "broadsheet",
+  "impact",
+  "ledger",
 ]);
 const VALID_SCENES = new Set<ReadingScene>([
   "morning-table",
@@ -247,6 +279,37 @@ async function parsePublicationIndex(
         : undefined,
     paperTint:
       typeof data.paperTint === "string" ? data.paperTint.trim() : undefined,
+    masthead: parseMastheadSpec(data.masthead, indexPath),
+    photoTreatment:
+      data.photoTreatment !== undefined
+        ? parseEnum(
+            data.photoTreatment,
+            VALID_PHOTO_TREATMENTS,
+            "monochrome",
+            indexPath,
+            "photoTreatment"
+          )
+        : undefined,
+    headlineFont:
+      data.headlineFont !== undefined
+        ? parseEnum(
+            data.headlineFont,
+            VALID_TYPOGRAPHY_TONES,
+            "serif",
+            indexPath,
+            "headlineFont"
+          )
+        : undefined,
+    kioskPreview:
+      data.kioskPreview !== undefined
+        ? parseEnum(
+            data.kioskPreview,
+            VALID_KIOSK_PREVIEWS,
+            "broadsheet",
+            indexPath,
+            "kioskPreview"
+          )
+        : undefined,
     startingIssueNumber:
       typeof data.startingIssueNumber === "number"
         ? data.startingIssueNumber
@@ -257,6 +320,62 @@ async function parsePublicationIndex(
         : undefined,
     sheets: parseSheetSpecs(data.sheets, indexPath),
     editions: parseEditionSpecs(data.editions, indexPath),
+  };
+}
+
+function parseMastheadSpec(
+  raw: unknown,
+  filePath: string
+): MastheadSpec | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new MarkdownParseError(
+      filePath,
+      "masthead はオブジェクト形式で記述してください"
+    );
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    variant:
+      obj.variant !== undefined
+        ? parseEnum(
+            obj.variant,
+            VALID_MASTHEAD_VARIANTS,
+            "classic-frame",
+            filePath,
+            "masthead.variant"
+          )
+        : undefined,
+    pattern:
+      obj.pattern !== undefined
+        ? parseEnum(
+            obj.pattern,
+            VALID_MASTHEAD_PATTERNS,
+            "none",
+            filePath,
+            "masthead.pattern"
+          )
+        : undefined,
+    font:
+      obj.font !== undefined
+        ? parseEnum(
+            obj.font,
+            VALID_TYPOGRAPHY_TONES,
+            "serif",
+            filePath,
+            "masthead.font"
+          )
+        : undefined,
+    showPageLabel:
+      typeof obj.showPageLabel === "boolean" ? obj.showPageLabel : undefined,
+    backgroundColor:
+      typeof obj.backgroundColor === "string"
+        ? obj.backgroundColor.trim()
+        : undefined,
+    textColor:
+      typeof obj.textColor === "string" ? obj.textColor.trim() : undefined,
+    borderColor:
+      typeof obj.borderColor === "string" ? obj.borderColor.trim() : undefined,
   };
 }
 
@@ -368,6 +487,8 @@ function parseBlockSpec(
       ? obj.overlayPosition
       : undefined;
   const overlayTone =
+    obj.overlayTone === "accent" ||
+    obj.overlayTone === "highlight" ||
     obj.overlayTone === "sports-impact" ||
     obj.overlayTone === "sports-yellow" ||
     obj.overlayTone === "ink" ||
