@@ -69,6 +69,7 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
+    "html-to-image": "^1.11.13",
     "lucide-react": "^1.76.0",
     "mime-types": "^3.0.2",
     "rehype-highlight": "^7.0.2",
