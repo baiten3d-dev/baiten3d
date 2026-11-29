@@ -16,7 +16,7 @@ headlineFont: sans
 photoTreatment: color
 description: 媒体定義 index.md、新聞12段組みと統一トークン、雑誌・週刊誌の横書き/縦書きと H2 改ページ、表紙1枚絵と1P1画像、図表・コード・Mermaid記法の完全リファレンス
 cover:
-  image: images/cover.webp
+  image: images/cover.avif
   overlay: false
   badge: 文法・トークン完全収録
   tagline: 新聞12段組みから雑誌・1P1画像まで

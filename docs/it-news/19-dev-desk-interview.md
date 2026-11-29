@@ -4,7 +4,7 @@ subtitle: 「一覧する喜び」をWebへ取り戻す試み
 kicker: インタビュー
 author: 聞き手・編集部
 publishedAt: "2026-11-28"
-heroImage: images/studio-desk.webp
+heroImage: images/studio-desk.avif
 heroCaption: 紙面レイアウト検証を行う開発デスク
 tags: [インタビュー, UX]
 ---

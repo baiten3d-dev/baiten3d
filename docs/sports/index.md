@@ -1,6 +1,6 @@
 ---
-title: グリモアスポーツ
-category: スポーツ・速報
+title: バイテン速報
+category: 速報・性能
 format: newspaper
 theme: bold
 scene: morning-table
@@ -15,8 +15,8 @@ masthead:
   pattern: none
   font: sans
   showPageLabel: false
-description: 速報・試合結果・データ分析を迫力の見出しとカラー写真で届けるスポーツ紙
-startingIssueNumber: 142
+description: Baiten3D の初回リリース速報・AVIF軽量化・ビルド速度・テスト全勝記録を豪快なスポーツ紙面で届ける公式速報紙
+startingIssueNumber: 1
 articlesPerEdition: 16
 sheets:
   - page: 1
@@ -34,7 +34,7 @@ sheets:
         headlineStyle: photo-overlay
         overlayPosition: right
         overlayTone: sports-impact
-        overlayBadge: 日本シリーズ第4戦
+        overlayBadge: Baiten3D v0.1 初回リリース
         tiers: 2
       - file: 06-boxscore-flash.md
         role: standard
@@ -71,12 +71,8 @@ sheets:
         row: 1
         colSpan: 6
         rowSpan: 6
-        imageSpan: 2
-        headlineStyle: photo-overlay
-        overlayPosition: left
-        overlayTone: sports-yellow
-        overlayBadge: 監督激白
-        tiers: 1
+        headlineStyle: horizontal-banner
+        tiers: 2
       - file: 04-bullpen-relay.md
         role: standard
         col: 1
@@ -129,7 +125,7 @@ sheets:
         colSpan: 3
         rowSpan: 6
         headlineStyle: ruled
-        tiers: 3
+        tiers: 2
   - page: 4
     template: broadsheet-12dan
     columns: 6
@@ -139,32 +135,32 @@ sheets:
         role: feature
         col: 1
         row: 1
-        colSpan: 3
-        rowSpan: 7
-        headlineStyle: solid
-        tiers: 3
+        colSpan: 4
+        rowSpan: 6
+        headlineStyle: horizontal-banner
+        tiers: 2
       - file: 13-catcher-lead-notes.md
         role: standard
-        col: 4
+        col: 5
         row: 1
-        colSpan: 3
-        rowSpan: 7
-        headlineStyle: ruled
-        tiers: 3
+        colSpan: 2
+        rowSpan: 6
+        boxStyle: tinted
+        tiers: 2
       - file: 14-season-standings.md
         role: standard
         col: 1
-        row: 8
-        colSpan: 4
-        rowSpan: 5
-        boxStyle: framed
-        tiers: 1
+        row: 7
+        colSpan: 3
+        rowSpan: 6
+        boxStyle: double-frame
+        tiers: 2
       - file: 15-stadium-gourmet.md
         role: standard
-        col: 5
-        row: 8
-        colSpan: 2
-        rowSpan: 5
-        boxStyle: tinted
+        col: 4
+        row: 7
+        colSpan: 3
+        rowSpan: 6
+        headlineStyle: ruled
         tiers: 2
 ---

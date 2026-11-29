@@ -1,6 +1,6 @@
 ---
-title: 日刊設計経済
-category: 経済・設計
+title: 日刊バイテン経済
+category: SEO・構造
 format: newspaper
 theme: ledger
 scene: night-desk
@@ -15,8 +15,8 @@ masthead:
   pattern: dots
   font: serif
   showPageLabel: true
-description: システム設計・AI投資・Web基盤の競争力を端正な12段組み経済紙面で読み解く専門紙
-startingIssueNumber: 142
+description: 永久記事URL・JSON-LD・サブパス設計・AVIF配信効率・静的運用コストを端正な12段組み経済紙面で読み解く専門紙
+startingIssueNumber: 1
 articlesPerEdition: 16
 sheets:
   - page: 1
@@ -122,49 +122,41 @@ sheets:
         rowSpan: 6
         headlineStyle: ruled
         tiers: 3
-      - file: 12-global-dev-hub.md
+      - file: 12-edge-cache-roi.md
         role: standard
         col: 1
         row: 7
         colSpan: 3
         rowSpan: 6
         boxStyle: framed
-        tiers: 3
-      - file: 13-vendor-lockin-hedge.md
+        tiers: 2
+      - file: 13-docs-conversion.md
         role: standard
         col: 4
         row: 7
         colSpan: 3
         rowSpan: 6
         boxStyle: tinted
-        tiers: 3
+        tiers: 2
   - page: 4
     template: broadsheet-12dan
     columns: 6
     rows: 12
     blocks:
-      - file: 14-quarterly-index.md
+      - file: 14-quarterly-outlook.md
         role: feature
         col: 1
         row: 1
-        colSpan: 6
-        rowSpan: 5
-        headlineStyle: horizontal-banner
-        tiers: 1
-      - file: 15-longterm-capital.md
-        role: standard
-        col: 1
-        row: 6
         colSpan: 4
-        rowSpan: 7
-        headlineStyle: ruled
+        rowSpan: 12
+        headlineStyle: horizontal-banner
         tiers: 3
-      - file: 16-econ-bookshelf.md
+      - file: 15-editorial-briefs.md
         role: standard
         col: 5
-        row: 6
+        row: 1
         colSpan: 2
-        rowSpan: 7
-        boxStyle: double-frame
+        rowSpan: 12
+        boxStyle: framed
         tiers: 3
 ---

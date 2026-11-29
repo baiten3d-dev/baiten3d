@@ -91,7 +91,9 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
       expect(rootRes.headers.get("content-type")).toContain("text/html");
       const rootHtml = await rootRes.text();
       expect(rootHtml).toContain("バイテン開発新報");
-      expect(rootHtml).toContain("グリモアスポーツ");
+      expect(rootHtml).toContain("バイテン速報");
+      expect(rootHtml).toContain("日刊バイテン経済");
+      expect(rootHtml).toContain("夕刊バイテン");
 
       const articleRes = await fetch(`${server.url}it-news/webgpu-era/`);
       expect(articleRes.status).toBe(200);

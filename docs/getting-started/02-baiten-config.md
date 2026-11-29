@@ -1,40 +1,77 @@
 ---
 title: baiten.yml 設定と親サイト動線
-subtitle: サブパス配置や既存サイト（ブログ・3D空間）からの行き来を宣言的に定義する
+subtitle: 最小構成から全項目コメント付きのフル設定まで、サブパス配置と親サイト往復を網羅する
 kicker: CONFIGURATION
 publishedAt: "2026-11-29"
 author: Baiten3D 公式ドキュメント
-summary: プロジェクト直下の baiten.yml でサイトタイトル・ディレクトリ・サブパス付き siteUrl・親サイトへの戻り動線（navigation）を一元管理できる。
+summary: プロジェクト直下の baiten.yml の最小構成と全項目コメント付きフル設定例、サブパス配置と親サイト戻り動線（navigation）を解説する。
 tags:
   - baiten.yml
   - ナビゲーション
   - サブパス
 ---
 
-## baiten.yml の基本設定
+## 最小構成（まずはこれだけで動く）
 
-プロジェクトルートに `baiten.yml` を置くと、`serve` と `build` の両方が自動で読み込みます。すべての項目は任意で、未指定時は安全な既定値が使われます。
+`baiten.yml` 自体を省略しても動作しますが、公開 URL とサイト名を明示する最小構成は次の 3 行です。
 
 ```yaml
 title: 本日の新聞
-description: ニュース・技術記事・特集誌を3D売店で読むメディアサイト
 articlesDir: docs
-outDir: dist-site
 siteUrl: https://example.com/baiten/
+```
+
+## 全項目コメント付きフル設定例
+
+すべての設定キーと役割を一覧できるフル版です。不要な項目はそのまま削って構いません。
+
+```yaml
+# サイト全体の名称（HTML <title>、JSON-LD、単一ラック時の見出しに使用）
+title: 本日の新聞
+
+# サイト説明文（meta description / OGP description に出力）
+description: Markdownから3D駅売店・新聞・雑誌・週刊誌を生成する出版サイト
+
+# 媒体フォルダ（index.md と記事群）を格納するディレクトリ（既定: articles）
+articlesDir: docs
+
+# `baiten3d build` の静的サイト出力先ディレクトリ（既定: dist）
+outDir: dist-site
+
+# 公開ベース URL（サブパス配置時は必ずサブパスまで含める。末尾 `/` は自動補完）
+# canonical・OGP url・sitemap.xml・JSON-LD すべてに反映される
+siteUrl: https://example.com/baiten/
+
+# 入口ビューの指定（未指定時は 1媒体なら front-page、2媒体以上なら stand）
+# stand: 駅売店から開始 / front-page: 先頭媒体を直接開く
 entryView: stand
 
+# 売店から紙面へ入るときの演出（false | true | subtle、既定: false）
+entryZoomAnimation: subtle
+
+# 親サイトや外部リンクとの行き来を定義する汎用ナビゲーション（未設定時は完全非表示）
 navigation:
+  # 親サイト（ブログ・3D空間・トップページ等）へ戻る動線。売店ヘッダー左端に表示
   parentLink:
-    label: ホームへ戻る
-    href: /
+    label: ホームへ戻る          # 表示ラベル（例: "別荘へ戻る" / "トップへ"）
+    href: /                      # 絶対URL・ルート相対（/）・相対パス（../）が使用可能
+    external: false              # true にすると target="_blank" で新規タブ表示
+
+  # 売店ヘッダー右側に並べる補助リンク配列（1〜3件程度を推奨）
   headerLinks:
+    - label: 書庫
+      href: /library/
     - label: GitHub
       href: https://github.com/baiten3d-dev/baiten3d
       external: true
+
+  # 任意フッター（売店下端の控えめな帯、一覧ビュー、SSR HTML へ出力）
   footer:
-    text: "© 2026 Example"
+    text: "© 2026 Example Publishing"
     links:
-      - label: プライバシー
+      - label: サイトトップ
+        href: /
+      - label: プライバシーポリシー
         href: /privacy/
 ```
 
@@ -42,16 +79,12 @@ navigation:
 
 | キー | 既定値 | 説明 |
 | --- | --- | --- |
-| `title` | `本日の新聞` | サイト名。単一ベイやHTML `<title>`・JSON-LD に使用 |
+| `title` | `本日の新聞` | サイト名（`<title>`・JSON-LD・単一ベイ見出し） |
 | `description` | なし | メタ説明文と OGP 説明文 |
-| `articlesDir` | `articles` | 媒体フォルダを格納するディレクトリ（例: `docs`） |
-| `outDir` | `dist` | 静的サイトの出力先ディレクトリ（例: `dist-site`） |
-| `siteUrl` | なし | 公開ベース URL。サブパス（`/baiten/` 等）を含めると canonical・sitemap へ自動反映 |
-| `entryView` | 自動判定 | `stand`（駅売店）または `front-page`（先頭媒体を直開き） |
-| `navigation.parentLink` | なし | 親サイトへ戻る動線。売店ヘッダー左端に表示（未設定時は非表示） |
-| `navigation.headerLinks` | なし | 売店ヘッダー右の補助リンク配列（`external: true` で新規タブ） |
-| `navigation.footer` | なし | 任意フッター（`text` と `links`）。売店では右下控えめピル、一覧・SSR ではフッター帯として描画 |
-
-## ドメインルート以外（サブパス）での利用
-
-既存ブログやポートフォリオ、3D 空間サイト配下の `/baiten/` や GitHub Pages の `/<repo>/` に置く場合でも、HTML 内の `<meta name="baiten-root">` が相対パス（`./` / `../../`）で自動解決されるため、コード変更は不要です。`navigation.parentLink` に `{ label: "トップへ戻る", href: "/" }` を設定しておけば、売店へ入った読者が迷わず元のサイトへ帰還できます。
+| `articlesDir` | `articles` | 媒体ディレクトリ群の親フォルダ |
+| `outDir` | `dist` | 静的サイト出力先 |
+| `siteUrl` | なし | サブパス含む公開ベース URL |
+| `entryView` | 自動判定 | `stand` または `front-page` |
+| `navigation.parentLink` | なし | 親サイト戻りピル（未設定時は非表示） |
+| `navigation.headerLinks` | なし | ヘッダー補助リンク配列 |
+| `navigation.footer` | なし | フッターテキストとリンク配列 |

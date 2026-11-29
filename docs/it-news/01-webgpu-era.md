@@ -4,7 +4,7 @@ subtitle: Markdownから新聞・雑誌・週刊誌を自動組版
 kicker: リリースノート v0.1
 author: Baiten3D 開発チーム
 publishedAt: "2026-11-29"
-heroImage: images/studio-desk.webp
+heroImage: images/studio-desk.avif
 heroCaption: 駅売店・12段組み新聞・雑誌/週刊誌を一貫生成する制作環境
 tags: [リリースノート, Baiten3D, 3D出版, SEO]
 ---

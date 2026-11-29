@@ -4,7 +4,7 @@ subtitle: npx baiten3d build ひと叩きで任意の静的ホスティングへ
 kicker: 徹底攻略
 publishedAt: "2026-11-29"
 author: Baiten3D 公式ドキュメント
-heroImage: images/engineers-office.webp
+heroImage: images/engineers-office.avif
 heroCaption: サーバーサイド実行環境を一切必要とせず、純粋な静的ファイル群として高速配信できる
 summary: baiten3d build が生成するディレクトリ構造と、GitHub Actions を使って GitHub Pages や Cloudflare Pages へ自動公開する実践手順を解説する。
 tags:
@@ -23,7 +23,7 @@ dist-site/
 ├── site-data.json              # 全媒体・全号の組版マニフェスト
 ├── search-index.json           # クライアント横断検索インデックス
 ├── sitemap.xml                 # 全記事・全アーカイブのサイトマップ
-├── assets/                     # バンドル済みJS・WebP物理プレート
+├── assets/                     # バンドル済みJS・AVIF物理プレート
 └── <publication-id>/
     ├── index.html              # 最新号（見出し＋抜粋＋記事リンク）
     ├── archive/index.html      # 全記事アーカイブ索引

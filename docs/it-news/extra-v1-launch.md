@@ -6,7 +6,7 @@ author: 編集部
 publishedAt: "2026-11-25"
 editionKind: extra
 editionId: extra-v1-launch
-heroImage: images/studio-desk.webp
+heroImage: images/studio-desk.avif
 heroCaption: 駅売店と朝の食卓を再現した新体験
 tags: [号外, リリース]
 ---

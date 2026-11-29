@@ -1,6 +1,6 @@
 ---
-title: 夕刊くらし新報
-category: カルチャー
+title: 夕刊バイテン
+category: 読書・思想
 format: newspaper
 theme: editorial
 scene: cafe-table
@@ -15,8 +15,8 @@ masthead:
   pattern: lattice
   font: serif
   showPageLabel: true
-description: 喫茶店・本・手仕事・週末の過ごし方を静かな12段組み夕刊紙面で味わうカルチャー紙
-startingIssueNumber: 142
+description: 紙の器・光の質感・縦書きと横書きの呼吸・没入UIの思想を静かな12段組み夕刊紙面で味わう公式エッセイ紙
+startingIssueNumber: 1
 articlesPerEdition: 16
 sheets:
   - page: 1
@@ -122,7 +122,7 @@ sheets:
         row: 1
         colSpan: 3
         rowSpan: 7
-        headlineStyle: ruled
+        boxStyle: framed
         tiers: 3
       - file: 12-seasonal-bread-table.md
         role: standard
@@ -130,7 +130,7 @@ sheets:
         row: 8
         colSpan: 6
         rowSpan: 5
-        boxStyle: framed
+        headlineStyle: horizontal-banner
         tiers: 2
   - page: 4
     template: broadsheet-12dan
@@ -143,22 +143,22 @@ sheets:
         row: 1
         colSpan: 4
         rowSpan: 6
-        headlineStyle: horizontal-banner
+        headlineStyle: ruled
         tiers: 2
       - file: 14-exhibition-calendar.md
         role: standard
         col: 5
         row: 1
         colSpan: 2
-        rowSpan: 12
-        boxStyle: double-frame
-        tiers: 4
+        rowSpan: 6
+        boxStyle: tinted
+        tiers: 2
       - file: 15-readers-postcards.md
         role: standard
         col: 1
         row: 7
-        colSpan: 4
+        colSpan: 6
         rowSpan: 6
-        boxStyle: tinted
+        boxStyle: double-frame
         tiers: 2
 ---

@@ -16,7 +16,7 @@ headlineFont: sans
 photoTreatment: color
 description: Baiten3D のインストール、最短5分クイックスタート、ディレクトリ構成、baiten.yml 設定、React 組み込みをまとめた公式スタートガイド
 cover:
-  image: images/cover.webp
+  image: images/cover.avif
   overlay: false
   badge: 公式ガイド Vol.1
   tagline: 最短5分で始める立体売店＆出版構築

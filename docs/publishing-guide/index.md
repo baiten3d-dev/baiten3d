@@ -16,7 +16,7 @@ headlineFont: serif
 photoTreatment: color
 description: 静的ビルド・GitHub Pages公開・サブパス配置・displayOnRack陳列制御・バックナンバー＆SEO運用を縦書き右開き週刊誌で徹底解説
 cover:
-  image: images/cover.webp
+  image: images/cover.avif
   overlay: false
   badge: 公開・運用特大号
   tagline: GitHub Pages公開・サブパス＆SEO設計
