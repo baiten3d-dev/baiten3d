@@ -42,6 +42,10 @@ outDir: dist-site
 # canonical・OGP url・sitemap.xml・JSON-LD すべてに反映される
 siteUrl: https://example.com/baiten/
 
+# Google Tag Manager やサイト所有権確認タグを全ページ <head> へ追記する HTML フラグメント（Grimoire3D 互換）
+# プロジェクトディレクトリ配下の相対パスで指定（`serve` プレビュー時は自動スキップ）
+headFile: head.html
+
 # 入口ビューの指定（未指定時は 1媒体なら front-page、2媒体以上なら stand）
 # stand: 駅売店から開始 / front-page: 先頭媒体を直接開く
 entryView: stand
@@ -84,7 +88,27 @@ navigation:
 | `articlesDir` | `articles` | 媒体ディレクトリ群の親フォルダ |
 | `outDir` | `dist` | 静的サイト出力先 |
 | `siteUrl` | なし | サブパス含む公開ベース URL |
+| `headFile` | なし | 全ページ `<head>` へ追記する HTML フラグメントの相対パス（Grimoire3D 互換） |
 | `entryView` | 自動判定 | `stand` または `front-page` |
 | `navigation.parentLink` | なし | 親サイト戻りピル（未設定時は非表示） |
 | `navigation.headerLinks` | なし | ヘッダー補助リンク配列 |
 | `navigation.footer` | なし | フッターテキストとリンク配列 |
+
+## Google Tag Manager や追加の head タグ（`headFile`）
+
+売店トップ・各媒体・各号・個別記事・アーカイブの全ページ `<head>` へ同じタグを差し込むには、`baiten.yml` に `headFile` を指定します（Grimoire3D の `headFile` と同一仕様です）。
+
+```yaml
+headFile: head.html
+```
+
+`baiten.yml` と同じディレクトリに `head.html` を置きます。
+
+```html
+<!-- Google Tag Manager の head スニペットを貼り付け -->
+<!-- <meta name="google-site-verification" content="your-token"> -->
+```
+
+- 許可される要素は `<script>`・`<meta>`・`<link>`・`<style>`（および HTML コメント）です。
+- `<title>`・`<base>`・`<link rel="canonical">`・`<link rel="icon">`・`<meta name="description">`・OGP タグなど Baiten3D が管理するタグはビルド時に自動で検出・拒否されます。
+- `npx baiten3d serve` のローカルプレビュー時は、執筆中のアクセスが解析へ飛ばないよう `headFile` を自動スキップします。本番相当の差し込み確認は `npx baiten3d build` の出力を配信して行います。
