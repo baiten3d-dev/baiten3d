@@ -59,6 +59,7 @@ import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
 import { readInitialPageParam, syncReaderUrl } from "./readerUrl";
 import { READING_SCENES } from "./scenes";
 import { captureSheetCanvas } from "./sheetInk";
+import { isInsideHorizontallyScrollable } from "./touchScrollGuard";
 
 const ZOOM_STEPS = [115, 130, 150, 180, 210] as const;
 const DEFAULT_ZOOM_STEP_IDX = 1; // 既定 130%
@@ -638,6 +639,10 @@ function BroadsheetNewspaperViewer({
 
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     if (focusedSlug || clippingArticle || lightbox || magnifierOn) return;
+    if (isInsideHorizontallyScrollable(event.target, event.currentTarget)) {
+      touchStartXRef.current = null;
+      return;
+    }
     touchStartXRef.current = event.touches[0]?.clientX ?? null;
   };
 

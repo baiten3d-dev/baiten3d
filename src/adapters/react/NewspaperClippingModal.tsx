@@ -63,6 +63,14 @@ export function NewspaperClippingModal({
     setVerticalMode(defaultVertical);
   }, [article, defaultVertical]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 記事切替・縦横切替のたびにスクロール位置を先頭へ戻す
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !article) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+  }, [article, verticalMode]);
+
   // 縦書きリーダー時、縦ホイールでも右→左へ自然に進めるようにする
   useEffect(() => {
     const el = bodyRef.current;

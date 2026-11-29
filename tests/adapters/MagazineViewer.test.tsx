@@ -356,4 +356,160 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
     expect(remountedSection).toHaveAttribute("data-text-size", "large");
     window.localStorage.clear();
   });
+
+  it("途中までスクロールして別ページへ移動したとき、移動先ページのスクロール位置が先頭(0)へリセットされる", async () => {
+    const multiPagePub = composePublication(
+      {
+        id: "scroll-reset-guide",
+        title: "スクロール検証誌",
+        category: "ガイド",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "magazine-feature",
+            blocks: [{ file: "01-a.md" }],
+          },
+          {
+            page: 2,
+            template: "magazine-feature",
+            blocks: [{ file: "02-b.md" }],
+          },
+        ],
+      },
+      [
+        makeArticle({ slug: "page-a", file: "01-a.md", title: "1ページ目" }),
+        makeArticle({ slug: "page-b", file: "02-b.md", title: "2ページ目" }),
+      ]
+    );
+
+    // モバイル幅で単面1ページ送りとしてテスト
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 390,
+    });
+    try {
+      const { container } = render(
+        <MagazineViewer
+          initialArticleSlug="page-a"
+          publication={multiPagePub}
+        />
+      );
+      const scrollEl = container.querySelector(
+        ".baiten-mag-page-scroll"
+      ) as HTMLElement;
+      expect(scrollEl).not.toBeNull();
+      scrollEl.scrollTop = 320;
+      expect(scrollEl.scrollTop).toBe(320);
+
+      // 記事拡大を閉じて「次のページ」へ遷移し、ページめくり完了後に先頭へ戻ることを検証
+      fireEvent.click(screen.getByRole("button", { name: "紙面全体へ戻る" }));
+      fireEvent.click(screen.getByRole("button", { name: "次のページ" }));
+
+      await vi.waitFor(
+        () => {
+          expect(
+            container
+              .querySelector(".baiten-mag-sheet")
+              ?.getAttribute("data-page")
+          ).toBe("2");
+        },
+        { timeout: 2500 }
+      );
+
+      const nextScrollEl = container.querySelector(
+        ".baiten-mag-page-scroll"
+      ) as HTMLElement;
+      expect(nextScrollEl).not.toBeNull();
+      expect(nextScrollEl.scrollTop).toBe(0);
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+    }
+  });
+
+  it("コードブロック上で横スワイプしてもページめくりと誤判定されず現在ページにとどまる", () => {
+    const codePub = composePublication(
+      {
+        id: "code-swipe-guard",
+        title: "コード検証誌",
+        category: "ガイド",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "magazine-feature",
+            blocks: [{ file: "01-code.md" }],
+          },
+          {
+            page: 2,
+            template: "magazine-feature",
+            blocks: [{ file: "02-next.md" }],
+          },
+        ],
+      },
+      [
+        makeArticle({
+          slug: "code-page",
+          file: "01-code.md",
+          title: "コード付き記事",
+          bodyHtml:
+            '<p>説明文</p><figure class="baiten-figure baiten-figure--code" data-figure-kind="code" data-language="YAML"><pre><code>siteUrl: https://example.com/very-long-subpath/baiten/</code></pre></figure>',
+        }),
+        makeArticle({
+          slug: "next-page",
+          file: "02-next.md",
+          title: "次ページの記事",
+        }),
+      ]
+    );
+
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 390,
+    });
+    try {
+      const { container } = render(
+        <MagazineViewer initialArticleSlug="code-page" publication={codePub} />
+      );
+      fireEvent.click(screen.getByRole("button", { name: "紙面全体へ戻る" }));
+      expect(screen.getByText("1P / 全2P")).toBeInTheDocument();
+
+      // コードブロック内の <pre> 上で大きく左スワイプしてもページめくりが発火しない
+      const codeEl = container.querySelector("pre code") as HTMLElement;
+      expect(codeEl).not.toBeNull();
+      fireEvent.touchStart(codeEl, {
+        touches: [{ clientX: 300, clientY: 400 }],
+      });
+      fireEvent.touchEnd(codeEl, {
+        changedTouches: [{ clientX: 80, clientY: 402 }],
+      });
+
+      expect(screen.getByText("1P / 全2P")).toBeInTheDocument();
+      expect(
+        container.querySelector(".baiten-mag-sheet")?.getAttribute("data-page")
+      ).toBe("1");
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+    }
+  });
 });
