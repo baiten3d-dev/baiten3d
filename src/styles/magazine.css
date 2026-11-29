@@ -1,4 +1,4 @@
-/* ── 雑誌・週刊誌・1ページ1画像（漫画／写真集）モード ── */
+/* ── 雑誌・週刊誌・1ページ1画像（漫画／写真集）モード（Blender物理質感＋3D表紙開閉＋ページ内スクロール） ── */
 
 .baiten-viewer--magazine .baiten-bottom-pill__turn-btn--accent {
   background: var(--baiten-accent, #1d4ed8);
@@ -17,7 +17,7 @@
   cursor: none !important;
 }
 
-/* ── 机上の閉じた雑誌表紙（初期表示） ── */
+/* ── 机上の閉じた雑誌表紙（Blender Cycles 物理シェル＋1枚絵表紙アート） ── */
 .baiten-mag-cover {
   position: relative;
   width: 100%;
@@ -25,37 +25,53 @@
   border: 0;
   padding: 0;
   margin: 0;
-  border-radius: 3px 6px 6px 3px;
-  overflow: hidden;
+  overflow: visible;
   cursor: pointer;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 260ms ease;
+}
+
+.baiten-mag-cover:hover {
+  transform: translateY(-6px);
+  filter: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.48));
+}
+
+.baiten-mag-cover__plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Blender 物理カバープレートの表紙上面へ厳密マッピング */
+.baiten-mag-cover__face {
+  position: absolute;
+  top: 5.9%;
+  bottom: 6.7%;
+  left: 6.2%;
+  right: 8.1%;
+  display: block;
+  border-radius: 2px 3px 3px 2px;
+  overflow: hidden;
   background: linear-gradient(
     160deg,
     var(--baiten-accent, #1d4ed8) 0%,
     var(--baiten-accent-dark, #132c75) 100%
   );
-  color: #ffffff;
-  text-align: left;
-  box-shadow:
-    6px 0 0 #efede7,
-    10px 2px 0 #dcd8ce,
-    13px 4px 0 #c9c4b8,
-    0 30px 64px rgba(0, 0, 0, 0.56);
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 260ms ease;
+  z-index: 2;
 }
 
-.baiten-mag-cover[data-reading-direction="rtl"] {
-  border-radius: 6px 3px 3px 6px;
-  box-shadow:
-    -6px 0 0 #efede7,
-    -10px 2px 0 #dcd8ce,
-    -13px 4px 0 #c9c4b8,
-    0 30px 64px rgba(0, 0, 0, 0.56);
-}
-
-.baiten-mag-cover:hover {
-  transform: translateY(-4px);
+.baiten-mag-cover[data-reading-direction="rtl"] .baiten-mag-cover__face {
+  left: 8.1%;
+  right: 6.2%;
+  border-radius: 3px 2px 2px 3px;
 }
 
 .baiten-mag-cover__photo {
@@ -85,9 +101,10 @@
   inset: 0;
   background: linear-gradient(
     120deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.04) 26%,
-    transparent 50%
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.03) 24%,
+    transparent 48%,
+    rgba(0, 0, 0, 0.06) 100%
   );
   pointer-events: none;
 }
@@ -95,9 +112,10 @@
 .baiten-mag-cover[data-paper-finish="glossy"] .baiten-mag-cover__sheen {
   background: linear-gradient(
     120deg,
-    rgba(255, 255, 255, 0.36) 0%,
-    rgba(255, 255, 255, 0.08) 30%,
-    transparent 54%
+    rgba(255, 255, 255, 0.3) 0%,
+    rgba(255, 255, 255, 0.07) 28%,
+    transparent 52%,
+    rgba(0, 0, 0, 0.05) 100%
   );
 }
 
@@ -106,12 +124,13 @@
   top: 0;
   bottom: 0;
   left: 0;
-  width: 24px;
+  width: 26px;
   background: linear-gradient(
     90deg,
     rgba(0, 0, 0, 0.42) 0%,
-    rgba(255, 255, 255, 0.2) 34%,
-    rgba(0, 0, 0, 0.18) 64%,
+    rgba(255, 255, 255, 0.24) 26%,
+    rgba(0, 0, 0, 0.22) 48%,
+    rgba(255, 255, 255, 0.08) 64%,
     transparent 100%
   );
   pointer-events: none;
@@ -143,7 +162,7 @@
 .baiten-mag-cover__logo {
   margin: 0;
   font-family: var(--baiten-headline-font, var(--baiten-sans));
-  font-size: 64px;
+  font-size: 62px;
   font-weight: 900;
   line-height: 1.02;
   letter-spacing: 0.04em;
@@ -159,7 +178,7 @@
   );
   color: #ffe866;
   padding: 12px 18px;
-  font-size: 56px;
+  font-size: 54px;
   text-align: center;
   border-radius: 3px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
@@ -219,8 +238,8 @@
   position: absolute;
   bottom: 0;
   right: 0;
-  width: 68px;
-  height: 68px;
+  width: 58px;
+  height: 58px;
   background: linear-gradient(
     135deg,
     transparent 48%,
@@ -228,7 +247,7 @@
     #f6f4ef 53%,
     #e5e1d8 100%
   );
-  box-shadow: -6px -6px 14px rgba(0, 0, 0, 0.26);
+  box-shadow: -5px -5px 12px rgba(0, 0, 0, 0.24);
   transition:
     width 220ms ease,
     height 220ms ease;
@@ -243,34 +262,262 @@
 }
 
 .baiten-mag-cover:hover .baiten-mag-cover__corner-curl {
-  width: 88px;
-  height: 88px;
+  width: 82px;
+  height: 82px;
 }
 
-/* ── 開いた雑誌見開き（断裁された上質／コート紙＋中央綴じ目＋ページ厚みスタック） ── */
+/* ── 表紙 ⇔ 1–2P 見開きの 3D ヒンジ開閉アニメーション（Grimoire3D 準拠・LTR/RTL対応） ── */
+.baiten-mag-cover-hinge {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  perspective: 2400px;
+  pointer-events: none;
+}
+
+.baiten-mag-cover-hinge__leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.baiten-mag-cover-hinge.is-ltr .baiten-mag-cover-hinge__leaf {
+  left: 50%;
+  transform-origin: left center;
+}
+
+.baiten-mag-cover-hinge.is-rtl .baiten-mag-cover-hinge__leaf {
+  left: 0;
+  transform-origin: right center;
+}
+
+.baiten-mag-cover-hinge.is-open.is-ltr .baiten-mag-cover-hinge__leaf {
+  animation: baitenCoverOpenLtr 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+.baiten-mag-cover-hinge.is-close.is-ltr .baiten-mag-cover-hinge__leaf {
+  animation: baitenCoverCloseLtr 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+.baiten-mag-cover-hinge.is-open.is-rtl .baiten-mag-cover-hinge__leaf {
+  animation: baitenCoverOpenRtl 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+.baiten-mag-cover-hinge.is-close.is-rtl .baiten-mag-cover-hinge__leaf {
+  animation: baitenCoverCloseRtl 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+.baiten-mag-cover-hinge__front,
+.baiten-mag-cover-hinge__inside {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.baiten-mag-cover-hinge__front {
+  transform: translateZ(1px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+}
+
+.baiten-mag-cover-hinge__inside {
+  transform: rotateY(180deg) translateZ(1px);
+  background: linear-gradient(90deg, #f3f1ec 0%, #faf8f4 86%, #e7e4dc 100%);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.08);
+}
+
+/* 90度通過時点で確実に表面→見返し裏面へ切り替え（親のscale/transform下でも反転透過させない） */
+.baiten-mag-cover-hinge.is-open .baiten-mag-cover-hinge__front {
+  animation: baitenHingeFrontOut 560ms linear forwards;
+}
+
+.baiten-mag-cover-hinge.is-open .baiten-mag-cover-hinge__inside {
+  animation: baitenHingeInsideIn 560ms linear forwards;
+}
+
+.baiten-mag-cover-hinge.is-close .baiten-mag-cover-hinge__front {
+  animation: baitenHingeInsideIn 560ms linear forwards;
+}
+
+.baiten-mag-cover-hinge.is-close .baiten-mag-cover-hinge__inside {
+  animation: baitenHingeFrontOut 560ms linear forwards;
+}
+
+@keyframes baitenHingeFrontOut {
+  0%,
+  46% {
+    opacity: 1;
+  }
+  47%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes baitenHingeInsideIn {
+  0%,
+  46% {
+    opacity: 0;
+  }
+  47%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.baiten-mag-cover-hinge__fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
+  font-size: 48px;
+  font-weight: 900;
+}
+
+.baiten-mag-book.is-cover-open.is-ltr .baiten-mag-book__plate,
+.baiten-mag-book.is-cover-open.is-ltr .baiten-mag-page--left {
+  animation: baitenPageRevealLtr 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+.baiten-mag-book.is-cover-open.is-rtl .baiten-mag-book__plate,
+.baiten-mag-book.is-cover-open.is-rtl .baiten-mag-page--right {
+  animation: baitenPageRevealRtl 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+@keyframes baitenCoverOpenLtr {
+  0% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+  88% {
+    transform: rotateY(-176deg);
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(-180deg);
+    opacity: 0;
+  }
+}
+
+@keyframes baitenCoverCloseLtr {
+  0% {
+    transform: rotateY(-178deg);
+    opacity: 0.4;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes baitenCoverOpenRtl {
+  0% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+  88% {
+    transform: rotateY(176deg);
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(180deg);
+    opacity: 0;
+  }
+}
+
+@keyframes baitenCoverCloseRtl {
+  0% {
+    transform: rotateY(178deg);
+    opacity: 0.4;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes baitenPageRevealLtr {
+  0% {
+    opacity: 0.22;
+  }
+  45% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes baitenPageRevealRtl {
+  0% {
+    opacity: 0.22;
+  }
+  45% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ── 開いた雑誌見開き（Blender Cycles 物理見開きプレート＋印刷レイヤー） ── */
 .baiten-mag-book {
   position: relative;
   width: 100%;
   height: 100%;
+  background: transparent;
+  overflow: visible;
+}
+
+.baiten-mag-book__plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Blender 物理見開きの上面印刷領域（X: 5.65%..94.35%, Y: 5.8%..94.1%）へ厳密一致 */
+.baiten-mag-spread {
+  position: absolute;
+  top: 5.8%;
+  bottom: 5.9%;
+  left: 5.65%;
+  right: 5.65%;
+  z-index: 3;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: var(--baiten-paper-tint, #f8f7f3);
-  border-radius: 3px;
-  box-shadow:
-    -7px 0 0 #eceae4,
-    -11px 2px 0 #d8d4ca,
-    7px 0 0 #eceae4,
-    11px 2px 0 #d8d4ca,
-    0 28px 64px rgba(0, 0, 0, 0.56);
   overflow: visible;
 }
 
 .baiten-mag-book.is-mobile {
-  grid-template-columns: 1fr;
+  background: var(--baiten-paper-tint, #faf9f6);
+  border-radius: 3px;
   box-shadow:
-    4px 0 0 #eceae4,
-    7px 2px 0 #d8d4ca,
+    5px 0 0 #eceae4,
+    8px 2px 0 #d8d4ca,
     0 22px 46px rgba(0, 0, 0, 0.48);
+}
+
+.baiten-mag-spread.is-mobile {
+  inset: 0;
+  grid-template-columns: 1fr;
 }
 
 .baiten-mag-gutter {
@@ -278,42 +525,34 @@
   top: 0;
   bottom: 0;
   left: 50%;
-  width: 54px;
+  width: 58px;
   transform: translateX(-50%);
   background: linear-gradient(
     90deg,
-    rgba(24, 20, 16, 0) 0%,
-    rgba(24, 20, 16, 0.08) 32%,
-    rgba(24, 20, 16, 0.24) 49%,
-    rgba(255, 255, 255, 0.14) 51%,
-    rgba(24, 20, 16, 0.18) 54%,
-    rgba(24, 20, 16, 0.06) 72%,
-    rgba(24, 20, 16, 0) 100%
+    rgba(16, 15, 14, 0) 0%,
+    rgba(16, 15, 14, 0.05) 32%,
+    rgba(16, 15, 14, 0.16) 49%,
+    rgba(255, 255, 255, 0.1) 51%,
+    rgba(16, 15, 14, 0.12) 54%,
+    rgba(16, 15, 14, 0.04) 72%,
+    rgba(16, 15, 14, 0) 100%
   );
   pointer-events: none;
-  z-index: 8;
+  z-index: 9;
 }
 
-/* 中綴じ（週刊誌等）のホチキス針ディテール */
-.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::before,
-.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  width: 3px;
-  height: 22px;
-  transform: translateX(-50%);
-  border-radius: 2px;
-  background: linear-gradient(180deg, #d8dde4 0%, #8c939c 55%, #5b6169 100%);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
-}
-
-.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::before {
-  top: 24%;
-}
-
-.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::after {
-  bottom: 24%;
+/* 全面1画像ページ（漫画等）の上にもノドの綴じ目立体感を落とす */
+.baiten-mag-gutter.is-strong {
+  background: linear-gradient(
+    90deg,
+    rgba(16, 15, 14, 0) 0%,
+    rgba(16, 15, 14, 0.08) 30%,
+    rgba(16, 15, 14, 0.24) 49%,
+    rgba(255, 255, 255, 0.12) 51%,
+    rgba(16, 15, 14, 0.19) 55%,
+    rgba(16, 15, 14, 0.06) 74%,
+    rgba(16, 15, 14, 0) 100%
+  );
 }
 
 .baiten-mag-page {
@@ -323,8 +562,29 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--baiten-paper-tint, #f8f7f3);
+  background: transparent;
   box-sizing: border-box;
+}
+
+/* 裏ページ撮影専用の完全独立オフスクリーン面（グリッド行への割り込みを完全防止） */
+.baiten-mag-turn-staging {
+  position: absolute !important;
+  top: 0 !important;
+  left: -99999px !important;
+  right: auto !important;
+  width: 50% !important;
+  height: 100% !important;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--baiten-paper-tint, #faf9f6);
+  box-sizing: border-box;
+  z-index: -1;
+}
+
+.baiten-mag-spread.is-mobile .baiten-mag-turn-staging {
+  width: 100% !important;
 }
 
 .baiten-mag-page__endpaper {
@@ -344,7 +604,7 @@
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: 28px 34px 24px;
+  padding: 28px 34px 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -404,7 +664,7 @@
   bottom: 10px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.84);
   color: #2c2a26;
   font-size: 11px;
   z-index: 4;
@@ -496,7 +756,9 @@
   gap: 10px;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .baiten-mag-toc__item {
@@ -508,7 +770,7 @@
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 4px 2px;
+  padding: 6px 4px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -571,7 +833,7 @@
   text-overflow: ellipsis;
 }
 
-/* ── 特集・記事ページ本体（横書き / 縦書き統一エンジン） ── */
+/* ── 特集・記事ページ本体（横書き / 縦書き統一＋1ページ内自然スクロール） ── */
 .baiten-mag-blocks {
   flex: 1;
   min-height: 0;
@@ -611,7 +873,7 @@
 
 .baiten-mag-photo img {
   width: 100%;
-  max-height: 360px;
+  max-height: 310px;
   object-fit: cover;
   display: block;
   border-radius: 2px;
@@ -639,8 +901,14 @@
   flex-shrink: 0;
 }
 
+.baiten-mag-article__meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .baiten-mag-kicker {
-  align-self: flex-start;
   background: var(--baiten-accent, #1d4ed8);
   color: #ffffff;
   font-family: var(--baiten-sans);
@@ -661,6 +929,10 @@
   color: inherit;
 }
 
+.baiten-mag-title-btn:hover .baiten-mag-title {
+  color: var(--baiten-accent, #1d4ed8);
+}
+
 .baiten-mag-title {
   margin: 0;
   font-family: var(--baiten-headline-font, var(--baiten-sans));
@@ -669,6 +941,7 @@
   line-height: 1.2;
   letter-spacing: 0.02em;
   color: #141311;
+  transition: color 150ms ease;
 }
 
 .baiten-mag-blocks.is-multi .baiten-mag-title {
@@ -705,73 +978,108 @@
 .baiten-mag-fig-box table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 .baiten-mag-fig-box th {
   background: var(--baiten-accent, #1d4ed8);
   color: #ffffff;
-  padding: 4px 6px;
+  padding: 5px 7px;
   text-align: left;
   font-weight: 800;
 }
 
 .baiten-mag-fig-box td {
   border-bottom: 1px solid rgba(28, 27, 24, 0.12);
-  padding: 4px 6px;
+  padding: 5px 7px;
 }
 
-.baiten-mag-body-btn {
+/* ── Grimoire3D 準拠：1ページ内スクロール領域 ── */
+.baiten-mag-scroll-wrap {
+  position: relative;
   flex: 1;
   min-height: 0;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 
-/* 横書き2段組（月刊誌・デザイン誌・技術誌） */
-.baiten-mag-prose.is-horizontal {
-  height: 100%;
-  column-count: 2;
-  column-gap: 24px;
-  column-fill: auto;
-  font-family: var(--baiten-sans);
-  font-size: 13px;
-  line-height: 1.72;
-  color: #24221f;
-  text-align: justify;
+.baiten-mag-scroll-wrap.is-horizontal.has-more-scroll::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 8px;
+  bottom: 0;
+  height: 36px;
+  background: linear-gradient(
+    180deg,
+    rgba(250, 249, 246, 0) 0%,
+    rgba(250, 249, 246, 0.92) 100%
+  );
+  pointer-events: none;
 }
 
-.baiten-mag-blocks.is-multi .baiten-mag-prose.is-horizontal {
-  column-count: 1;
+.baiten-mag-scroll-wrap.is-vertical.has-more-scroll::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 8px;
+  left: 0;
+  width: 36px;
+  background: linear-gradient(
+    270deg,
+    rgba(250, 249, 246, 0) 0%,
+    rgba(250, 249, 246, 0.92) 100%
+  );
+  pointer-events: none;
+}
+
+.baiten-mag-scroll {
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(28, 27, 24, 0.28) transparent;
+}
+
+.baiten-mag-scroll.is-horizontal {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 6px;
+}
+
+.baiten-mag-scroll.is-vertical {
+  overflow-x: auto;
+  overflow-y: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  padding-bottom: 6px;
+}
+
+/* 横書き本文（1ページ内縦スクロールに最適な高可読性タイポグラフィ） */
+.baiten-mag-prose.is-horizontal {
+  font-family: var(--baiten-sans);
+  font-size: 14.5px;
+  line-height: 1.82;
+  color: #22201d;
+  text-align: justify;
+  padding-bottom: 20px;
 }
 
 .baiten-mag-prose.is-horizontal p {
-  margin: 0 0 10px;
+  margin: 0 0 13px;
 }
 
 .baiten-mag-prose.is-horizontal .baiten-mag-subhead {
-  margin: 0 0 6px;
-  font-size: 14.5px;
+  margin: 18px 0 8px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--baiten-accent-ink, #141311);
-  border-left: 3px solid var(--baiten-accent, #1d4ed8);
-  padding-left: 8px;
-  break-after: avoid;
+  border-left: 4px solid var(--baiten-accent, #1d4ed8);
+  padding-left: 10px;
 }
 
-/* 縦書き多段組（週刊誌・文芸誌・総合誌） */
-.baiten-mag-sheet.is-vertical .baiten-mag-article {
-  display: flex;
-  flex-direction: column;
-}
-
+/* 縦書き本文（週刊誌・文芸誌・総合誌：右→左へ自然スクロール） */
 .baiten-mag-sheet.is-vertical .baiten-mag-title {
   font-family: var(--baiten-serif);
   font-size: 28px;
@@ -780,7 +1088,6 @@
 }
 
 .baiten-mag-prose.is-vertical {
-  width: 100%;
   height: 100%;
   writing-mode: vertical-rl;
   text-orientation: upright;
@@ -788,63 +1095,72 @@
   text-align: justify;
   word-break: break-all;
   line-break: strict;
-  column-count: 2;
-  column-gap: 18px;
-  column-rule: 1px solid rgba(28, 27, 24, 0.2);
-  column-fill: auto;
   font-family: var(--baiten-serif);
-  font-size: 12.2px;
-  line-height: 1.66;
+  font-size: 14px;
+  line-height: 1.78;
   color: #1f1e1b;
-  overflow: hidden;
+  padding-left: 18px;
 }
 
 .baiten-mag-prose.is-vertical p {
-  margin: 0 0 0 6px;
+  margin: 0 0 0 10px;
   text-indent: 1em;
 }
 
 .baiten-mag-prose.is-vertical .baiten-mag-subhead {
-  margin: 0 4px 0 8px;
-  padding: 4px 3px;
+  margin: 0 6px 0 12px;
+  padding: 6px 4px;
   font-family: var(--baiten-sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   background: var(--baiten-accent, #c71a22);
   color: #ffffff;
-  break-after: avoid;
-}
-
-.baiten-mag-article__foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 4px;
-  flex-shrink: 0;
 }
 
 .baiten-mag-reader-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid var(--baiten-accent, #1d4ed8);
-  background: transparent;
+  border: 1px solid rgba(28, 27, 24, 0.24);
+  background: rgba(255, 255, 255, 0.65);
   color: var(--baiten-accent, #1d4ed8);
   font-family: var(--baiten-sans);
   font-size: 11px;
   font-weight: 800;
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: 999px;
   cursor: pointer;
   transition:
     background 150ms ease,
-    color 150ms ease;
+    color 150ms ease,
+    border-color 150ms ease;
 }
 
 .baiten-mag-reader-btn:hover {
   background: var(--baiten-accent, #1d4ed8);
+  border-color: var(--baiten-accent, #1d4ed8);
   color: #ffffff;
 }
 
 .baiten-mag-loupe-host {
   position: relative;
+}
+
+@media (max-width: 767px) {
+  .baiten-mag-sheet {
+    padding: 20px 20px 18px;
+  }
+  .baiten-mag-title {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .baiten-mag-cover,
+  .baiten-mag-cover__corner-curl,
+  .baiten-mag-cover-hinge__leaf,
+  .baiten-mag-book {
+    animation: none !important;
+    transition: none !important;
+  }
 }

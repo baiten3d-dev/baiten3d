@@ -207,6 +207,10 @@ function BroadsheetNewspaperViewer({
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [turning, setTurning] = useState<ActiveTurnState | null>(null);
+  const [hudReveal, setHudReveal] = useState<{ top: boolean; bottom: boolean }>(
+    { top: true, bottom: true }
+  );
+  const hudTimerRef = useRef<number | null>(null);
   const [previewCapture, setPreviewCapture] = useState<{
     readonly frontCanvas: HTMLCanvasElement | null;
     readonly backCanvas: HTMLCanvasElement | null;
@@ -604,20 +608,6 @@ function BroadsheetNewspaperViewer({
     triggerTurn,
   ]);
 
-  useEffect(() => {
-    const stageEl = stageRef.current;
-    if (!stageEl || !focusedSlug || clippingArticle) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      setPanOffset((prev) => ({
-        dx: prev.dx - event.deltaX,
-        dy: prev.dy - event.deltaY,
-      }));
-    };
-    stageEl.addEventListener("wheel", onWheel, { passive: false });
-    return () => stageEl.removeEventListener("wheel", onWheel);
-  }, [focusedSlug, clippingArticle]);
-
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     if (focusedSlug || clippingArticle || lightbox) return;
     touchStartXRef.current = event.touches[0]?.clientX ?? null;
@@ -644,9 +634,57 @@ function BroadsheetNewspaperViewer({
 
   const zoomPercent = ZOOM_STEPS[zoomStepIdx] ?? 130;
 
-  // カメラフィット＆インプレイス記事拡大幾何計算（既定 130%、見出し上端を常に画面内に保つ）
-  const padX = isMobile ? 12 : 28;
-  const padY = isMobile ? 8 : 14;
+  // 初回表示の2.4秒間だけ上下HUDを見せて操作導線を伝え、その後は読書へ集中できるよう自動フェードアウト
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    hudTimerRef.current = window.setTimeout(() => {
+      setHudReveal({ top: false, bottom: false });
+    }, 2400);
+    return () => {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showTopHud =
+    isMobile ||
+    hudReveal.top ||
+    Boolean(focusedSlug) ||
+    magnifierOn ||
+    backNumbersOpen ||
+    sheetListOpen ||
+    searchOpen ||
+    tocOpen;
+  const showBottomHud =
+    isMobile ||
+    hudReveal.bottom ||
+    Boolean(turning) ||
+    resolvedPreviewTurn !== undefined;
+
+  const handleViewerPointerMove = (event: PointerEvent<HTMLElement>) => {
+    if (isMobile) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const relY = event.clientY - rect.top;
+    const nearTop = relY <= 86;
+    const nearBottom = rect.height - relY <= 86;
+    if (nearTop !== hudReveal.top || nearBottom !== hudReveal.bottom) {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = null;
+      }
+      setHudReveal({ top: nearTop, bottom: nearBottom });
+    }
+  };
+
+  const handleViewerPointerLeave = () => {
+    if (isMobile) return;
+    setHudReveal({ top: false, bottom: false });
+  };
+
+  // カメラフィット＆インプレイス記事拡大幾何計算（画面いっぱい最大化＋記事拡大時は既定130%）
+  const padX = isMobile ? 8 : 14;
+  const padY = isMobile ? 8 : 12;
   const fitScale = Math.max(
     0.25,
     Math.min(
@@ -660,6 +698,50 @@ function BroadsheetNewspaperViewer({
   const focusScale = isMobile
     ? Math.max(fitScale * (zoomPercent / 100), 1.18 * (zoomPercent / 130))
     : Math.max(fitScale * (zoomPercent / 100), 1.24 * (zoomPercent / 130));
+
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl || !focusedSlug || !focusRect || clippingArticle) return;
+    const scaledW = focusRect.width * focusScale;
+    const scaledH = focusRect.height * focusScale;
+    const marginX = isMobile ? 14 : 40;
+    const marginY = isMobile ? 14 : 24;
+    const baseTx =
+      scaledW <= stageBox.width - marginX * 2
+        ? stageBox.width / 2 - (focusRect.x + focusRect.width / 2) * focusScale
+        : stageBox.width -
+          marginX -
+          (focusRect.x + focusRect.width) * focusScale;
+    const baseTy =
+      scaledH <= stageBox.height - marginY * 2
+        ? stageBox.height / 2 -
+          (focusRect.y + focusRect.height / 2) * focusScale
+        : marginY - focusRect.y * focusScale;
+    const minDx = stageBox.width - logicalW * focusScale - 64 - baseTx;
+    const maxDx = 64 - baseTx;
+    const minDy = stageBox.height - logicalH * focusScale - 64 - baseTy;
+    const maxDy = 64 - baseTy;
+
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      setPanOffset((prev) => ({
+        dx: Math.max(minDx, Math.min(maxDx, prev.dx - event.deltaX)),
+        dy: Math.max(minDy, Math.min(maxDy, prev.dy - event.deltaY)),
+      }));
+    };
+    stageEl.addEventListener("wheel", onWheel, { passive: false });
+    return () => stageEl.removeEventListener("wheel", onWheel);
+  }, [
+    focusedSlug,
+    focusRect,
+    focusScale,
+    clippingArticle,
+    isMobile,
+    stageBox.width,
+    stageBox.height,
+    logicalW,
+    logicalH,
+  ]);
 
   const camera = useMemo(() => {
     if (!focusedSlug || !focusRect) {
@@ -1114,6 +1196,8 @@ function BroadsheetNewspaperViewer({
       aria-label={publication.config.title}
       className="baiten-viewer"
       data-headline-font={pubStyle.headlineFont}
+      data-hud-bottom={showBottomHud ? "visible" : "hidden"}
+      data-hud-top={showTopHud ? "visible" : "hidden"}
       data-masthead-pattern={pubStyle.masthead.pattern}
       data-masthead-variant={pubStyle.masthead.variant}
       data-photo-treatment={pubStyle.photoTreatment}
@@ -1121,6 +1205,8 @@ function BroadsheetNewspaperViewer({
       data-theme={publication.config.theme}
       data-writing-mode={publication.writingMode}
       dir={publication.readingDirection}
+      onPointerLeave={handleViewerPointerLeave}
+      onPointerMove={handleViewerPointerMove}
       style={
         {
           ...styleVars,

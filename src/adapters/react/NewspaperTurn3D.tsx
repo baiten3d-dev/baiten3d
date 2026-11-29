@@ -18,6 +18,8 @@ export interface NewspaperTurn3DProps {
   readonly backSheet: ComposedSheet | null;
   readonly publicationTitle: string;
   readonly paperTint: string;
+  /** 紙質プロファイル（新聞＝古紙・暖色照明 / 雑誌＝白紙・ニュートラル照明） */
+  readonly surface?: "newsprint" | "magazine";
   /** 静的プレビュー固定進行度（0..1、通常アニメーション時は未指定） */
   readonly staticProgress?: number;
   /** アニメーション完了コールバック */
@@ -51,6 +53,7 @@ export function NewspaperTurn3D({
   backSheet,
   publicationTitle,
   paperTint,
+  surface = "newsprint",
   staticProgress,
   onComplete,
 }: NewspaperTurn3DProps): JSX.Element {
@@ -113,19 +116,32 @@ export function NewspaperTurn3D({
         camera.position.set(0, 0, camZ);
         camera.lookAt(0, 0, 0);
 
-        // 新聞紙の繊細な凹凸と曲面の明暗を引き出すスタジオライティング
-        const hemi = new THREE.HemisphereLight(0xfffdf8, 0xbdb3a2, 1.55);
+        // 紙質プロファイルに応じたスタジオライティング（雑誌は色ズレ防止のニュートラル白色光）
+        const isMagazine = surface === "magazine";
+        const hemi = new THREE.HemisphereLight(
+          isMagazine ? 0xffffff : 0xfffdf8,
+          isMagazine ? 0xdad9d6 : 0xbdb3a2,
+          isMagazine ? 2.15 : 1.55
+        );
         scene.add(hemi);
-        const keyLight = new THREE.DirectionalLight(0xfff7ea, 1.05);
+        const keyLight = new THREE.DirectionalLight(
+          isMagazine ? 0xffffff : 0xfff7ea,
+          isMagazine ? 0.72 : 1.05
+        );
         keyLight.position.set(-safeW * 0.45, safeH * 0.55, camZ * 0.72);
         scene.add(keyLight);
-        const fillLight = new THREE.DirectionalLight(0xeef3fa, 0.34);
+        const fillLight = new THREE.DirectionalLight(
+          isMagazine ? 0xf8faff : 0xeef3fa,
+          isMagazine ? 0.42 : 0.34
+        );
         fillLight.position.set(safeW * 0.6, -safeH * 0.25, camZ * 0.55);
         scene.add(fillLight);
 
-        // 表・裏のテクスチャ（実 DOM キャプチャ優先、未取得時のみ古紙フォールバック）
+        // 表・裏のテクスチャ（実 DOM キャプチャ優先、未取得時のみ紙質別フォールバック）
         const paperImg =
-          frontCanvas && backCanvas ? null : await loadPaperTile();
+          isMagazine || (frontCanvas && backCanvas)
+            ? null
+            : await loadPaperTile();
         const frontSource =
           frontCanvas ??
           paintFallbackCanvas(
@@ -251,7 +267,7 @@ export function NewspaperTurn3D({
         const leafGeo = buildLeafGeometry(THREE, SEG_X, SEG_Y);
         const frontMat = new THREE.MeshStandardMaterial({
           map: frontTex,
-          roughness: 0.88,
+          roughness: isMagazine ? 0.72 : 0.88,
           metalness: 0.0,
           transparent: true,
           opacity: 1,
@@ -259,8 +275,8 @@ export function NewspaperTurn3D({
         });
         const backMat = new THREE.MeshStandardMaterial({
           map: backTex,
-          color: new THREE.Color(0xf6efe2), // 裏面のわずかな暖色陰影（Grimoire3D 表現）
-          roughness: 0.9,
+          color: new THREE.Color(isMagazine ? 0xfcfbf9 : 0xf6efe2),
+          roughness: isMagazine ? 0.74 : 0.9,
           metalness: 0.0,
           transparent: true,
           opacity: 1,
@@ -419,6 +435,7 @@ export function NewspaperTurn3D({
     backSheet,
     publicationTitle,
     paperTint,
+    surface,
     staticProgress,
     onComplete,
   ]);

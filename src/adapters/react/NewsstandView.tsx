@@ -19,6 +19,10 @@ import kioskPlaqueUrl from "../../site/art/kiosk-plaque.webp";
 import kioskRackBodyUrl from "../../site/art/kiosk-rack-body.webp";
 import kioskRackWiresUrl from "../../site/art/kiosk-rack-wires.webp";
 import kioskWireSlotUrl from "../../site/art/kiosk-wire-slot.webp";
+import magazineCoverPlateLtrUrl from "../../site/art/magazine-cover-plate-ltr.webp";
+import magazineCoverPlateRtlUrl from "../../site/art/magazine-cover-plate-rtl.webp";
+import magazineRackBodyUrl from "../../site/art/magazine-rack-body.webp";
+import magazineRackGuardUrl from "../../site/art/magazine-rack-guard.webp";
 import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
 
 export interface NewsstandViewProps {
@@ -398,6 +402,14 @@ export function NewsstandView({
                               backgroundImage: `url(${kioskRackBodyUrl})`,
                             }}
                           />
+                        ) : isMagazineBay ? (
+                          <div
+                            aria-hidden="true"
+                            className="baiten-rack__body-art baiten-rack__body-art--magazine"
+                            style={{
+                              backgroundImage: `url(${magazineRackBodyUrl})`,
+                            }}
+                          />
                         ) : null}
 
                         <div
@@ -439,6 +451,14 @@ export function NewsstandView({
                             className="baiten-rack__wires-art"
                             style={{
                               backgroundImage: `url(${kioskRackWiresUrl})`,
+                            }}
+                          />
+                        ) : isMagazineBay ? (
+                          <div
+                            aria-hidden="true"
+                            className="baiten-rack__guard-art"
+                            style={{
+                              backgroundImage: `url(${magazineRackGuardUrl})`,
                             }}
                           />
                         ) : null}
@@ -542,16 +562,22 @@ function MagazineRackSlot({
   const lead = latestEdition?.leadArticle ?? allArticles[0];
   const heroPath = cover?.heroImage ?? lead?.heroImage;
   const heroSrc = heroPath ? `${assetBase}${config.id}/${heroPath}` : undefined;
+  const showOverlay = cover?.overlay === true || !heroSrc;
   const logoStyle = cover?.logoStyle ?? "bold-banner";
   const tagline = cover?.tagline ?? lead?.title ?? config.description ?? "";
   const sublines = cover?.sublines ?? [];
   const badge = cover?.badge ?? latestEdition?.label ?? "";
+  const coverPlateUrl =
+    readingDirection === "rtl"
+      ? magazineCoverPlateRtlUrl
+      : magazineCoverPlateLtrUrl;
 
   return (
     <div className="baiten-slot baiten-slot--magazine">
       <div className="baiten-slot__pocket baiten-slot__pocket--magazine">
         <button
-          className={`baiten-mag-card baiten-mag-card--${logoStyle}${defaultHighlighted ? " is-featured" : ""}`}
+          aria-label={`${config.title}（${config.category}）を開く`}
+          className={`baiten-mag-card baiten-mag-card--${logoStyle}${showOverlay ? " has-overlay" : " is-artwork-only"}${defaultHighlighted ? " is-featured" : ""}`}
           data-binding={config.binding ?? "perfect"}
           data-paper-finish={config.paperFinish ?? "matte"}
           data-reading-direction={readingDirection}
@@ -560,44 +586,59 @@ function MagazineRackSlot({
           title={`${config.title}（${config.category}）を開く`}
           type="button"
         >
-          {heroSrc ? (
-            <img
-              alt=""
-              className="baiten-mag-card__photo"
-              decoding="async"
-              height={800}
-              src={heroSrc}
-              width={600}
-            />
-          ) : null}
-          <div aria-hidden="true" className="baiten-mag-card__scrim" />
-          <div aria-hidden="true" className="baiten-mag-card__sheen" />
-          <div aria-hidden="true" className="baiten-mag-card__spine" />
+          {/* Blender 実レンダリングの物理本シェル（小口の紙束積層＋接地影） */}
+          <img
+            alt=""
+            aria-hidden="true"
+            className="baiten-mag-card__plate"
+            decoding="async"
+            src={coverPlateUrl}
+          />
 
-          <div className="baiten-mag-card__content">
-            <div className="baiten-mag-card__top">
-              <div className="baiten-mag-card__logo">{config.title}</div>
-              {badge ? (
-                <span className="baiten-mag-card__badge">{badge}</span>
-              ) : null}
-            </div>
+          <span className="baiten-mag-card__face">
+            {heroSrc ? (
+              <img
+                alt={config.title}
+                className="baiten-mag-card__photo"
+                decoding="async"
+                height={1200}
+                src={heroSrc}
+                width={896}
+              />
+            ) : null}
+            {showOverlay ? (
+              <div aria-hidden="true" className="baiten-mag-card__scrim" />
+            ) : null}
+            <div aria-hidden="true" className="baiten-mag-card__sheen" />
+            <div aria-hidden="true" className="baiten-mag-card__spine" />
 
-            <div className="baiten-mag-card__bottom">
-              {tagline ? (
-                <p className="baiten-mag-card__tagline">{tagline}</p>
-              ) : null}
-              {sublines.length > 0 ? (
-                <ul className="baiten-mag-card__sublines">
-                  {sublines.slice(0, 2).map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          </div>
+            {showOverlay ? (
+              <div className="baiten-mag-card__content">
+                <div className="baiten-mag-card__top">
+                  <div className="baiten-mag-card__logo">{config.title}</div>
+                  {badge ? (
+                    <span className="baiten-mag-card__badge">{badge}</span>
+                  ) : null}
+                </div>
+
+                <div className="baiten-mag-card__bottom">
+                  {tagline ? (
+                    <p className="baiten-mag-card__tagline">{tagline}</p>
+                  ) : null}
+                  {sublines.length > 0 ? (
+                    <ul className="baiten-mag-card__sublines">
+                      {sublines.slice(0, 2).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <span className="baiten-sr-only">{config.title}</span>
+            )}
+          </span>
         </button>
-
-        <div aria-hidden="true" className="baiten-mag-rail-bar" />
       </div>
 
       <div className="baiten-slot__ledge">
