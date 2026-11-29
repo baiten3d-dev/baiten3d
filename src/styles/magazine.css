@@ -1281,7 +1281,8 @@
   font-size: calc(17.2px * var(--baiten-mag-text-scale, 1));
   line-height: 1.76;
   color: #22201d;
-  text-align: justify;
+  text-align: left;
+  overflow-wrap: anywhere;
   padding-bottom: 24px;
 }
 

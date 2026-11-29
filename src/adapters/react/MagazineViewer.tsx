@@ -20,6 +20,7 @@ import {
   type TouchEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -72,6 +73,7 @@ import { OpticalLoupe } from "./OpticalLoupe";
 import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
 import { readInitialPageParam, syncReaderUrl } from "./readerUrl";
 import { captureSheetCanvas } from "./sheetInk";
+import { isInsideHorizontallyScrollable } from "./touchScrollGuard";
 
 export type MagazineViewerProps = NewspaperViewerProps;
 
@@ -983,6 +985,10 @@ export function MagazineViewer({
 
   const handleStageTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     if (focusedSlug || magnifierOn) return;
+    if (isInsideHorizontallyScrollable(event.target, event.currentTarget)) {
+      swipeStartRef.current = null;
+      return;
+    }
     const t = event.touches[0];
     if (!t) return;
     swipeStartRef.current = { x: t.clientX, y: t.clientY };
@@ -2457,6 +2463,7 @@ function MagazinePageCanvas({
 
   // 3. 特集ページ・エディトリアルページ（横書きはページ全体縦スクロール、縦書きは本文のみ右→左スクロール）
   const isFeature = sheet.template === "magazine-feature";
+  const pageScrollKey = `${sheet.page}:${sheet.blocks.map((b) => b.article.slug).join(",")}`;
   const blocksNode = (
     <div
       className={`baiten-mag-blocks${sheet.blocks.length > 1 ? " is-multi" : ""}${isVertical ? " is-vertical" : " is-horizontal"}`}
@@ -2495,7 +2502,10 @@ function MagazinePageCanvas({
       {isVertical ? (
         blocksNode
       ) : (
-        <MagazineHorizontalPageScroll>
+        <MagazineHorizontalPageScroll
+          key={pageScrollKey}
+          resetKey={pageScrollKey}
+        >
           {blocksNode}
         </MagazineHorizontalPageScroll>
       )}
@@ -2513,8 +2523,10 @@ function MagazinePageCanvas({
  * 横書き雑誌（horizontal-tb）向け：写真・見出し・図表・本文を丸ごと縦スクロールする1ページコンテナ。
  */
 function MagazineHorizontalPageScroll({
+  resetKey,
   children,
 }: {
+  readonly resetKey: string;
   readonly children: ReactNode;
 }): JSX.Element {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -2526,6 +2538,16 @@ function MagazineHorizontalPageScroll({
     const overflow = el.scrollHeight - el.clientHeight;
     setHasMoreScroll(overflow > 6 && el.scrollTop < overflow - 6);
   }, []);
+
+  // ページ・記事が切り替わったら必ず先頭（scrollTop=0）から読み始められるようリセット
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resetKey 変化時に確実に先頭へ戻す
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+    syncScrollHint();
+  }, [resetKey, syncScrollHint]);
 
   useEffect(() => {
     syncScrollHint();
@@ -2614,6 +2636,16 @@ function MagazineArticleBlock({
       setHasMoreScroll(overflow > 6 && el.scrollTop < overflow - 6);
     }
   }, [isVertical]);
+
+  // 縦書きブロックが切り替わったときも必ず先頭（右端/上端）から読み始められるようリセット
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 記事スラグ・書字方向切替時に確実に先頭へ戻す
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+    syncScrollHint();
+  }, [block.article.slug, isVertical, syncScrollHint]);
 
   useEffect(() => {
     syncScrollHint();
