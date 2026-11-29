@@ -2265,52 +2265,24 @@ function SheetCanvas({
             ? []
             : selectSheetFigures(block.article, maxFigures);
 
-          // ブロック面積から 12段組の段数・文字予算を算出し、空白過多とはみ出しの双方を防ぐ
-          const rawUnits = extractArticleUnits(block.article);
-          let charBudget: number;
+          // ブロック高さから 12段組の段数を決め、本文の収まりと切り抜き判定は実DOM寸法で行う
           let desiredTiers: number;
 
           if (is12Dan) {
-            const blockW = colSpan * (716 / sheetCols) - 8;
             const blockH = rowSpan * (860 / sheetRows) - 8;
+            const figH =
+              figures.length === 0 ? 0 : figures[0]?.kind === "code" ? 32 : 76;
 
-            if (isHorizontalColumnBox) {
-              const availW = Math.max(120, blockW - 44);
-              const availH = Math.max(78, blockH - 22);
-              const charsPerLine = Math.max(8, Math.floor(availH / 8.5));
-              const linesCount = Math.max(8, Math.floor(availW / 11.6));
+            if (isHorizontalColumnBox || (colSpan === 1 && sheetCols >= 5)) {
               desiredTiers = 1;
-              charBudget = Math.max(
-                220,
-                Math.min(680, Math.round(charsPerLine * linesCount * 0.86))
-              );
             } else if (isPhotoOverlay) {
               const photoRatio = rowSpan <= 4 ? 0.48 : 0.54;
               const photoH = Math.min(blockH * photoRatio, 260);
-              const figH = figures.length > 0 ? 78 : 0;
-              const availW = Math.max(100, blockW - 14);
-              const availH = Math.max(62, blockH - photoH - figH - 24);
+              const availH = Math.max(62, blockH - photoH - figH - 20);
               desiredTiers =
                 block.tiers ??
-                Math.max(1, Math.min(3, Math.round(availH / 86)));
-              const tierH = availH / desiredTiers;
-              const charsPerLine = Math.max(5, Math.floor((tierH - 10) / 8.6));
-              const linesPerTier = Math.max(4, Math.floor((availW - 8) / 11.5));
-              charBudget = Math.max(
-                100,
-                Math.min(
-                  620,
-                  Math.round(desiredTiers * charsPerLine * linesPerTier * 0.86)
-                )
-              );
+                Math.max(1, Math.min(3, Math.round(availH / 90)));
             } else {
-              const headW = isHorizontalHead
-                ? 0
-                : block.role === "lead" || colSpan >= 3
-                  ? 52
-                  : colSpan === 2
-                    ? 40
-                    : 28;
               const headH = isHorizontalHead
                 ? block.article.subtitle
                   ? 42
@@ -2322,45 +2294,17 @@ function SheetCanvas({
                     block.imageSpan >= 2 ? 156 : 118
                   )
                 : 0;
-              const figH = figures.length > 0 ? 78 : 0;
-              const availW = Math.max(64, blockW - headW - 12);
-              const availH = Math.max(62, blockH - headH - photoH - figH - 22);
+              const availH = Math.max(62, blockH - headH - photoH - figH - 18);
               desiredTiers =
                 block.tiers ??
-                Math.max(1, Math.min(4, Math.round(availH / 90)));
-              const tierH = availH / desiredTiers;
-              const charsPerLine = Math.max(5, Math.floor((tierH - 10) / 8.6));
-              const linesPerTier = Math.max(3, Math.floor((availW - 6) / 11.5));
-              charBudget = Math.max(
-                90,
-                Math.min(
-                  920,
-                  Math.round(desiredTiers * charsPerLine * linesPerTier * 0.88)
-                )
-              );
+                Math.max(1, Math.min(4, Math.round(availH / 94)));
             }
           } else {
-            const areaBudget = Math.round(
-              widthRatio * heightRatio * 1450 -
-                (hasPhoto ? 190 : 0) -
-                figures.length * 140
-            );
-            charBudget = Math.max(95, Math.min(820, areaBudget));
             desiredTiers =
               block.tiers ?? (heightRatio >= 0.5 && !hasPhoto ? 2 : 1);
           }
 
-          const { trimmedUnits, truncated } = trimUnitsToBudget(
-            rawUnits,
-            charBudget
-          );
-          const showClippingLink = truncated;
-
-          const tiers = splitUnitsIntoTiers(
-            trimmedUnits,
-            desiredTiers,
-            block.article.slug
-          );
+          const isNarrowClip = widthRatio < 0.22;
 
           const cellStyle: CSSProperties = {
             gridColumn:
@@ -2398,23 +2342,14 @@ function SheetCanvas({
                   </span>
                 </button>
                 <div className="baiten-12dan-bottom-column__content">
-                  <button
-                    className="baiten-12dan-bottom-column__body"
-                    onClick={() => onSelectArticle(block.article.slug)}
-                    title={`${block.article.title}を拡大して読む`}
-                    type="button"
-                  >
-                    <div className="baiten-12dan-bottom-column__flow">
-                      <TierContent units={trimmedUnits} />
-                    </div>
-                  </button>
-                  {showClippingLink ? (
-                    <ClippingLinkButton
-                      article={block.article}
-                      compact
-                      onOpenClipping={onOpenClipping}
-                    />
-                  ) : null}
+                  <FittedArticleFlow
+                    article={block.article}
+                    narrow={isNarrowClip}
+                    onOpenClipping={onOpenClipping}
+                    onSelectArticle={onSelectArticle}
+                    tierCount={1}
+                    variant="bottom-column"
+                  />
                 </div>
               </article>
             );
@@ -2521,29 +2456,13 @@ function SheetCanvas({
                     </div>
                   ) : null}
 
-                  <button
-                    className="baiten-inner-tiers"
-                    onClick={() => onSelectArticle(block.article.slug)}
-                    title={`${block.article.title}を拡大して読む`}
-                    type="button"
-                  >
-                    {tiers.map((tier, tierIdx) => (
-                      <div
-                        className={`baiten-inner-tier${tierIdx === tiers.length - 1 ? " is-last" : ""}`}
-                        key={tier.key}
-                      >
-                        <TierContent units={tier.units} />
-                      </div>
-                    ))}
-                  </button>
-
-                  {showClippingLink ? (
-                    <ClippingLinkButton
-                      article={block.article}
-                      compact
-                      onOpenClipping={onOpenClipping}
-                    />
-                  ) : null}
+                  <FittedArticleFlow
+                    article={block.article}
+                    narrow={isNarrowClip}
+                    onOpenClipping={onOpenClipping}
+                    onSelectArticle={onSelectArticle}
+                    tierCount={desiredTiers}
+                  />
                 </div>
               ) : (
                 <>
@@ -2608,29 +2527,13 @@ function SheetCanvas({
                       </div>
                     ) : null}
 
-                    <button
-                      className="baiten-inner-tiers"
-                      onClick={() => onSelectArticle(block.article.slug)}
-                      title={`${block.article.title}を拡大して読む`}
-                      type="button"
-                    >
-                      {tiers.map((tier, tierIdx) => (
-                        <div
-                          className={`baiten-inner-tier${tierIdx === tiers.length - 1 ? " is-last" : ""}`}
-                          key={tier.key}
-                        >
-                          <TierContent units={tier.units} />
-                        </div>
-                      ))}
-                    </button>
-
-                    {showClippingLink ? (
-                      <ClippingLinkButton
-                        article={block.article}
-                        compact
-                        onOpenClipping={onOpenClipping}
-                      />
-                    ) : null}
+                    <FittedArticleFlow
+                      article={block.article}
+                      narrow={isNarrowClip}
+                      onOpenClipping={onOpenClipping}
+                      onSelectArticle={onSelectArticle}
+                      tierCount={desiredTiers}
+                    />
                   </div>
                 </>
               )}
@@ -2642,18 +2545,233 @@ function SheetCanvas({
   );
 }
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+function isFlowOverflowing(el: HTMLElement): boolean {
+  return (
+    el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+  );
+}
+
+function populateFlowProbe(
+  probe: HTMLElement,
+  units: readonly ParagraphUnit[]
+): void {
+  probe.textContent = "";
+  for (const unit of units) {
+    if (unit.kind === "heading") {
+      const h4 = document.createElement("h4");
+      h4.className = "baiten-inline-subhead";
+      h4.textContent = unit.text;
+      probe.appendChild(h4);
+    } else {
+      const p = document.createElement("p");
+      p.textContent = unit.text;
+      probe.appendChild(p);
+    }
+  }
+}
+
+function FittedArticleFlow({
+  article,
+  tierCount,
+  narrow,
+  variant = "inner",
+  onSelectArticle,
+  onOpenClipping,
+}: {
+  readonly article: Article;
+  readonly tierCount: number;
+  readonly narrow: boolean;
+  readonly variant?: "inner" | "bottom-column";
+  readonly onSelectArticle: (slug: string) => void;
+  readonly onOpenClipping: (article: Article) => void;
+}): JSX.Element {
+  const wrapperRef = useRef<HTMLButtonElement | null>(null);
+  const units = useMemo(() => extractArticleUnits(article), [article]);
+  const totalChars = useMemo(
+    () => units.reduce((sum, u) => sum + u.text.length, 0),
+    [units]
+  );
+  const [fitState, setFitState] = useState<{
+    readonly maxChars: number | null;
+    readonly truncated: boolean;
+  }>({ maxChars: null, truncated: false });
+  const [measureNonce, setMeasureNonce] = useState(0);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 記事・段数の変化時のみ計測状態を初期化
+  useEffect(() => {
+    setFitState({ maxChars: null, truncated: false });
+  }, [article.slug, tierCount, totalChars]);
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    let cancelled = false;
+    let lastW = wrapper.clientWidth;
+    let lastH = wrapper.clientHeight;
+    const triggerRemeasure = () => {
+      if (!cancelled) setMeasureNonce((n) => n + 1);
+    };
+
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            const w = wrapper.clientWidth;
+            const h = wrapper.clientHeight;
+            if (Math.abs(w - lastW) >= 2 || Math.abs(h - lastH) >= 2) {
+              lastW = w;
+              lastH = h;
+              triggerRemeasure();
+            }
+          })
+        : null;
+    observer?.observe(wrapper);
+
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) triggerRemeasure();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, []);
+
+  const flowClassName =
+    variant === "bottom-column"
+      ? "baiten-12dan-bottom-column__flow"
+      : `baiten-inner-flow${tierCount > 1 ? " is-multi-tier" : ""}`;
+
+  useIsomorphicLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper || units.length === 0) return;
+    if (wrapper.clientWidth < 16 || wrapper.clientHeight < 16) return;
+
+    const probe = document.createElement("div");
+    probe.className = `${flowClassName} baiten-fit-probe`;
+    probe.setAttribute("aria-hidden", "true");
+    if (variant !== "bottom-column" && tierCount > 1) {
+      probe.style.columnCount = String(tierCount);
+    }
+    wrapper.appendChild(probe);
+
+    try {
+      populateFlowProbe(probe, units);
+      if (!isFlowOverflowing(probe)) {
+        setFitState((prev) =>
+          prev.truncated || prev.maxChars !== null
+            ? { maxChars: null, truncated: false }
+            : prev
+        );
+        return;
+      }
+
+      if (!fitState.truncated) {
+        setFitState({ maxChars: null, truncated: true });
+        return;
+      }
+
+      let lo = 16;
+      let hi = Math.max(16, totalChars - 1);
+      let best = 16;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const candidate = trimUnitsToBudget(units, mid, true);
+        populateFlowProbe(probe, candidate.trimmedUnits);
+        if (!isFlowOverflowing(probe)) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+
+      setFitState((prev) =>
+        prev.truncated && prev.maxChars === best
+          ? prev
+          : { maxChars: best, truncated: true }
+      );
+    } finally {
+      probe.remove();
+    }
+  }, [
+    article.slug,
+    flowClassName,
+    fitState.truncated,
+    measureNonce,
+    tierCount,
+    totalChars,
+    units,
+    variant,
+  ]);
+
+  const renderedUnits = useMemo(() => {
+    if (!fitState.truncated || fitState.maxChars === null) {
+      return units;
+    }
+    return trimUnitsToBudget(units, fitState.maxChars, true).trimmedUnits;
+  }, [fitState.maxChars, fitState.truncated, units]);
+
+  return (
+    <>
+      <button
+        className={
+          variant === "bottom-column"
+            ? "baiten-12dan-bottom-column__body"
+            : "baiten-inner-tiers"
+        }
+        onClick={() => onSelectArticle(article.slug)}
+        ref={wrapperRef}
+        title={`${article.title}を拡大して読む`}
+        type="button"
+      >
+        <div
+          className={flowClassName}
+          style={
+            variant !== "bottom-column" && tierCount > 1
+              ? { columnCount: tierCount }
+              : undefined
+          }
+        >
+          <TierContent units={renderedUnits} />
+        </div>
+      </button>
+
+      {fitState.truncated ? (
+        <ClippingLinkButton
+          article={article}
+          compact
+          narrow={narrow}
+          onOpenClipping={onOpenClipping}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function ClippingLinkButton({
   article,
   compact = false,
+  narrow = false,
   onOpenClipping,
 }: {
   readonly article: Article;
   readonly compact?: boolean;
+  readonly narrow?: boolean;
   readonly onOpenClipping: (article: Article) => void;
 }): JSX.Element {
+  const label = narrow
+    ? "全文"
+    : compact
+      ? "切り抜きで全文"
+      : "続きを切り抜きで読む";
   return (
     <div
-      className={`baiten-clip-trigger-row${compact ? " is-compact" : ""}`}
+      className={`baiten-clip-trigger-row${compact ? " is-compact" : ""}${narrow ? " is-narrow" : ""}`}
       dir="ltr"
     >
       <button
@@ -2664,10 +2782,11 @@ function ClippingLinkButton({
           event.stopPropagation();
           onOpenClipping(article);
         }}
+        title={`${article.title}の全文を新聞切り抜きで読む`}
         type="button"
       >
-        <Scissors aria-hidden="true" size={10} />
-        <span>{compact ? "切り抜きで全文" : "続きを切り抜きで読む"}</span>
+        <Scissors aria-hidden="true" size={narrow ? 9 : 10} />
+        <span>{label}</span>
       </button>
     </div>
   );
@@ -2744,7 +2863,8 @@ function selectSheetFigures(
 
 function trimUnitsToBudget(
   units: readonly ParagraphUnit[],
-  maxChars: number
+  maxChars: number,
+  exact = false
 ): {
   readonly trimmedUnits: ParagraphUnit[];
   readonly truncated: boolean;
@@ -2757,23 +2877,41 @@ function trimUnitsToBudget(
     const unit = units[i];
     if (!unit) continue;
     const len = unit.text.length;
+
+    if (unit.kind === "heading") {
+      const next = units[i + 1];
+      if (next && next.kind === "paragraph" && used + len + 18 <= maxChars) {
+        out.push(unit);
+        used += len;
+        continue;
+      }
+      truncated = true;
+      break;
+    }
+
     if (used + len <= maxChars) {
       out.push(unit);
       used += len;
       continue;
     }
 
-    // 残り予算で自然な句点位置まで切り詰める（見出しが末尾に孤立しないよう除外）
+    // 残り予算を最大限活かしつつ自然な区切りで切り詰める
     const remaining = maxChars - used;
-    if (unit.kind === "paragraph" && remaining >= 32) {
-      const slice = unit.text.slice(0, remaining);
-      const lastPeriod = Math.max(
-        slice.lastIndexOf("。"),
-        slice.lastIndexOf("、")
-      );
-      const cut =
-        lastPeriod >= 24 ? slice.slice(0, lastPeriod + 1) : `${slice}…`;
-      out.push({ ...unit, text: cut.endsWith("…") ? cut : `${cut}…` });
+    const minSlice = exact ? 10 : 28;
+    if (remaining >= minSlice) {
+      const rawSlice = unit.text.slice(0, remaining);
+      const snapWindow = exact ? 12 : 24;
+      const lastPeriod = rawSlice.lastIndexOf("。");
+      let cut: string;
+      if (lastPeriod >= Math.max(12, remaining - snapWindow)) {
+        cut = rawSlice.slice(0, lastPeriod + 1);
+      } else {
+        const trimmed = rawSlice
+          .slice(0, Math.max(1, remaining - 1))
+          .replace(/[、。「（『【・\s]+$/, "");
+        cut = `${trimmed || rawSlice.slice(0, Math.max(1, remaining - 1))}…`;
+      }
+      out.push({ ...unit, text: cut });
     }
     truncated = true;
     break;
@@ -2789,7 +2927,9 @@ function trimUnitsToBudget(
     const first = units[0];
     const cut =
       first.text.length > maxChars
-        ? `${first.text.slice(0, Math.max(20, maxChars - 1))}…`
+        ? `${first.text
+            .slice(0, Math.max(10, maxChars - 1))
+            .replace(/[、。「（『【・\s]+$/, "")}…`
         : first.text;
     out.push({ ...first, text: cut });
     truncated = first.text.length > maxChars || units.length > 1;
@@ -2862,7 +3002,11 @@ function extractArticleUnits(article: Article): ParagraphUnit[] {
       text: article.summary.trim(),
     });
   }
-  return units;
+  return units.filter((unit, idx) => {
+    if (unit.kind !== "heading") return true;
+    const next = units[idx + 1];
+    return Boolean(next && next.kind === "paragraph");
+  });
 }
 
 function splitUnitsIntoTiers(

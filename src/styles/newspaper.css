@@ -435,6 +435,8 @@
   color: #24221f;
   overflow: hidden;
   text-align: justify;
+  word-break: break-all;
+  line-break: strict;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -564,6 +566,8 @@
   writing-mode: vertical-rl;
   text-orientation: upright;
   text-align: justify;
+  word-break: break-all;
+  line-break: strict;
   cursor: pointer;
   color: #1d1c19;
   font-family: var(--baiten-serif);
@@ -668,6 +672,8 @@
   width: 100%;
   writing-mode: vertical-rl;
   text-orientation: upright;
+  word-break: break-all;
+  line-break: strict;
   font-size: 9.4px;
   line-height: 1.5;
   letter-spacing: 0.02em;
@@ -695,6 +701,8 @@
   color: #141311;
   border-right: 2px solid #1b1a18;
   padding-right: 3px;
+  break-after: avoid;
+  break-inside: avoid;
 }
 
 /* 一面下部の関連記事行（厳密な高さ・overflow収容） */
@@ -760,6 +768,8 @@
   line-height: 1.5;
   overflow: hidden;
   text-align: justify;
+  word-break: break-all;
+  line-break: strict;
   flex: 1;
 }
 
@@ -985,8 +995,10 @@
   padding-bottom: 2px;
 }
 
-/* 2面以降の多段縦書き本文 */
+/* 2面以降の多段縦書き本文（実DOM寸法に連動するCSS多段組版） */
 .baiten-inner-tiers {
+  position: relative;
+  display: block;
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
@@ -994,24 +1006,22 @@
   background: transparent;
   padding: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
   overflow: hidden;
   cursor: pointer;
   color: inherit;
-  text-align: justify;
+  text-align: left;
 }
 
-.baiten-inner-tier {
-  flex: 1 1 0;
-  min-height: 0;
+.baiten-inner-flow {
   width: 100%;
+  height: 100%;
   box-sizing: border-box;
   writing-mode: vertical-rl;
   text-orientation: upright;
   direction: ltr;
   text-align: justify;
+  word-break: break-all;
+  line-break: strict;
   font-family: var(--baiten-serif);
   font-size: 9.4px;
   line-height: 1.5;
@@ -1019,16 +1029,25 @@
   color: #1c1b18;
   overflow: hidden;
   padding: 4px 0;
-  border-bottom: 1px solid rgba(27, 26, 24, 0.32);
 }
 
-.baiten-inner-tier.is-last {
-  border-bottom: 0;
+.baiten-inner-flow.is-multi-tier {
+  column-fill: auto;
+  column-gap: 10px;
+  column-rule: 0.75px solid rgba(27, 26, 24, 0.32);
 }
 
-.baiten-inner-tier p {
+.baiten-inner-flow p {
   margin: 0 0 0 4px;
   text-indent: 1em;
+}
+
+.baiten-fit-probe {
+  position: absolute !important;
+  inset: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  z-index: -1 !important;
 }
 
 /* ── 実 Markdown 図表ボックス（紙面内の表・コード・Mermaid・2枚目画像） ── */
@@ -2758,6 +2777,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid rgba(27, 26, 24, 0.45);
   background: rgba(255, 255, 255, 0.45);
   color: #1b1a18;
@@ -2768,6 +2789,25 @@
   border-radius: 2px;
   cursor: pointer;
   letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.baiten-clip-trigger svg {
+  flex-shrink: 0;
+}
+
+.baiten-clip-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.baiten-clip-trigger-row.is-narrow .baiten-clip-trigger {
+  font-size: 7.4px;
+  padding: 1.5px 5px;
+  gap: 2.5px;
+  letter-spacing: 0.02em;
 }
 
 .baiten-clip-trigger:hover {
@@ -3257,20 +3297,20 @@
   gap: 4px;
 }
 
-.baiten-sheet--tpl-broadsheet-12dan .baiten-inner-tier {
+.baiten-sheet--tpl-broadsheet-12dan .baiten-inner-flow {
   direction: ltr;
   font-size: 8.1px;
   line-height: 1.46;
   letter-spacing: 0.015em;
-  padding: 3px 0 4px;
-  border-bottom: 0.75px solid rgba(27, 26, 24, 0.34);
+  padding: 3px 0;
 }
 
-.baiten-sheet--tpl-broadsheet-12dan .baiten-inner-tier.is-last {
-  border-bottom: 0;
+.baiten-sheet--tpl-broadsheet-12dan .baiten-inner-flow.is-multi-tier {
+  column-gap: 9px;
+  column-rule: 0.75px solid rgba(27, 26, 24, 0.34);
 }
 
-.baiten-sheet--tpl-broadsheet-12dan .baiten-inner-tier p {
+.baiten-sheet--tpl-broadsheet-12dan .baiten-inner-flow p {
   margin: 0 0 0 3px;
   text-indent: 1em;
 }
@@ -3607,6 +3647,7 @@
 }
 
 .baiten-12dan-bottom-column__body {
+  position: relative;
   display: block;
   flex: 1 1 0;
   min-height: 0;
@@ -3628,6 +3669,8 @@
   text-orientation: upright;
   direction: ltr;
   text-align: justify;
+  word-break: break-all;
+  line-break: strict;
   font-family: var(--baiten-serif);
   font-size: 8.1px;
   line-height: 1.48;
