@@ -401,6 +401,10 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
           publication={multiPagePub}
         />
       );
+      // モバイル個別URL着地時は記事リーダーが開いているため閉じてからスクロール＆ページめくりを検証
+      fireEvent.click(
+        screen.getByRole("button", { name: "記事リーダーを閉じる" })
+      );
       const scrollEl = container.querySelector(
         ".baiten-mag-page-scroll"
       ) as HTMLElement;
@@ -408,8 +412,7 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
       scrollEl.scrollTop = 320;
       expect(scrollEl.scrollTop).toBe(320);
 
-      // 記事拡大を閉じて「次のページ」へ遷移し、ページめくり完了後に先頭へ戻ることを検証
-      fireEvent.click(screen.getByRole("button", { name: "紙面全体へ戻る" }));
+      // 「次のページ」へ遷移し、ページめくり完了後に先頭へ戻ることを検証
       fireEvent.click(screen.getByRole("button", { name: "次のページ" }));
 
       await vi.waitFor(
@@ -487,7 +490,9 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
       const { container } = render(
         <MagazineViewer initialArticleSlug="code-page" publication={codePub} />
       );
-      fireEvent.click(screen.getByRole("button", { name: "紙面全体へ戻る" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "記事リーダーを閉じる" })
+      );
       expect(screen.getByText("1P / 全2P")).toBeInTheDocument();
 
       // コードブロック内の <pre> 上で大きく左スワイプしてもページめくりが発火しない
@@ -510,6 +515,107 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
         writable: true,
         value: origWidth,
       });
+    }
+  });
+
+  it("個別URL直接着地: PC雑誌は拡大ロックなしの通常見開きで着地してURLを維持し、モバイル雑誌は記事リーダーを開いて着地する", () => {
+    const landingPub = composePublication(
+      {
+        id: "landing-mag",
+        title: "着地検証誌",
+        category: "ガイド",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "magazine-feature",
+            blocks: [{ file: "01-intro.md" }],
+          },
+          {
+            page: 2,
+            template: "magazine-feature",
+            blocks: [{ file: "02-detail.md" }],
+          },
+          {
+            page: 3,
+            template: "magazine-feature",
+            blocks: [{ file: "03-more.md" }],
+          },
+        ],
+      },
+      [
+        makeArticle({ slug: "intro", file: "01-intro.md", title: "導入記事" }),
+        makeArticle({
+          slug: "detail",
+          file: "02-detail.md",
+          title: "詳細記事",
+        }),
+        makeArticle({ slug: "more", file: "03-more.md", title: "補足記事" }),
+      ]
+    );
+
+    const origWidth = window.innerWidth;
+    const origPath = window.location.pathname + window.location.search;
+    try {
+      // 1) PC幅: 拡大ロックせず通常見開きで着地し、/{pub}/{slug}/ URL を維持する
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1280,
+      });
+      window.history.replaceState({}, "", "/landing-mag/detail/");
+
+      const pcRender = render(
+        <MagazineViewer
+          assetBase="/"
+          initialArticleSlug="detail"
+          publication={landingPub}
+        />
+      );
+      expect(
+        screen.queryByRole("button", { name: "紙面全体へ戻る" })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(window.location.pathname).toBe("/landing-mag/detail/");
+      pcRender.unmount();
+
+      // 2) モバイル幅: 記事リーダー（切り抜きモーダル）を開いた状態で着地し、閉じると通常単ページが出る
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 390,
+      });
+      window.history.replaceState({}, "", "/landing-mag/detail/");
+
+      render(
+        <MagazineViewer
+          assetBase="/"
+          initialArticleSlug="detail"
+          publication={landingPub}
+        />
+      );
+      expect(
+        screen.getByRole("button", { name: "記事リーダーを閉じる" })
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "記事リーダーを閉じる" })
+      );
+      expect(
+        screen.queryByRole("button", { name: "記事リーダーを閉じる" })
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("2P / 全3P")).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/landing-mag/detail/");
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+      window.history.replaceState({}, "", origPath);
     }
   });
 });

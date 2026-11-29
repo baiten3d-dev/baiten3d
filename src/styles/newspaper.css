@@ -2938,8 +2938,21 @@
   letter-spacing: 0.02em;
 }
 
-.baiten-clip-trigger:hover {
+.baiten-clip-trigger-row.is-subtle {
+  border-top-color: rgba(27, 26, 24, 0.16);
+}
+
+.baiten-clip-trigger.is-subtle {
+  border-color: rgba(27, 26, 24, 0.24);
+  background: rgba(255, 255, 255, 0.22);
+  color: rgba(27, 26, 24, 0.68);
+  font-weight: 600;
+}
+
+.baiten-clip-trigger:hover,
+.baiten-clip-trigger:focus-visible {
   background: #1b1a18;
+  border-color: #1b1a18;
   color: #f6f3eb;
 }
 

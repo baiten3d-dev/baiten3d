@@ -26,6 +26,11 @@ import {
   useState,
 } from "react";
 import {
+  MOBILE_VIEWPORT_BREAKPOINT,
+  resolveInitialArticleLanding,
+  shouldPreserveLandedArticleSlug,
+} from "../../domain/articleLanding";
+import {
   applyRelativeLoupeDrag,
   computeInitialLoupeLogical,
   computeLoupeGeometry,
@@ -110,7 +115,7 @@ const DESKTOP_SPREAD_W = 1660;
 const DESKTOP_SPREAD_H = 1120;
 const DESKTOP_COVER_W = 845;
 const DESKTOP_COVER_H = 1120;
-const MOBILE_BREAKPOINT = 768;
+const MOBILE_BREAKPOINT = MOBILE_VIEWPORT_BREAKPOINT;
 const MOBILE_LOUPE_TOUCH_LIFT_PX = 36;
 const COVER_TRAVEL_MS = 260;
 const COVER_HINGE_MS = 480;
@@ -180,14 +185,30 @@ export function MagazineViewer({
   const binding = publication.config.binding ?? "perfect";
 
   const findEditionAndSheetForSlug = useCallback(
-    (slug: string | null): { editionId?: string; sheetIndex: number } => {
+    (
+      slug: string | null
+    ): {
+      editionId?: string;
+      sheetIndex: number;
+      sheet?: ComposedSheet;
+      article?: Article;
+    } => {
       if (!slug) return { sheetIndex: -1 };
       for (const edition of publication.editions) {
         const sheetIdx = edition.sheets.findIndex((sheet) =>
           sheet.blocks.some((block) => block.article.slug === slug)
         );
         if (sheetIdx >= 0) {
-          return { editionId: edition.id, sheetIndex: sheetIdx };
+          const sheet = edition.sheets[sheetIdx];
+          const article = sheet?.blocks.find(
+            (block) => block.article.slug === slug
+          )?.article;
+          return {
+            editionId: edition.id,
+            sheetIndex: sheetIdx,
+            sheet,
+            article,
+          };
         }
       }
       return { sheetIndex: -1 };
@@ -195,12 +216,33 @@ export function MagazineViewer({
     [publication.editions]
   );
 
+  const initialLanding = useMemo(() => {
+    const loc = findEditionAndSheetForSlug(initialArticleSlug ?? null);
+    const isInitialMobile =
+      typeof window !== "undefined"
+        ? window.innerWidth < MOBILE_BREAKPOINT
+        : false;
+    const mode = resolveInitialArticleLanding({
+      publicationKind: "magazine",
+      isMobile: isInitialMobile,
+      articleSlug: initialArticleSlug,
+      sheetTemplate: loc.sheet?.template,
+    });
+    const article =
+      loc.article ??
+      (initialArticleSlug
+        ? publication.allArticles.find((a) => a.slug === initialArticleSlug)
+        : undefined) ??
+      null;
+    return { ...loc, mode, article };
+  }, [findEditionAndSheetForSlug, initialArticleSlug, publication.allArticles]);
+
   const [selectedEditionId, setSelectedEditionId] = useState<
     string | undefined
   >(() => {
     if (initialEditionId) return initialEditionId;
     if (initialArticleSlug) {
-      return findEditionAndSheetForSlug(initialArticleSlug).editionId;
+      return initialLanding.editionId;
     }
     return publication.latestEdition?.id;
   });
@@ -209,7 +251,7 @@ export function MagazineViewer({
   // /editions/{id}/ のように号を明示して直接開いた場合は表紙を飛ばし 1 ページ目からすぐ読めるようにする
   const [pageCursor, setPageCursor] = useState<number>(() => {
     if (initialArticleSlug) {
-      return findEditionAndSheetForSlug(initialArticleSlug).sheetIndex;
+      return initialLanding.sheetIndex;
     }
     const maxPages =
       publication.latestEdition?.sheets.length ?? publication.sheets.length;
@@ -219,8 +261,13 @@ export function MagazineViewer({
     return -1;
   });
 
-  const [focusedSlug, setFocusedSlug] = useState<string | null>(
-    initialArticleSlug ?? null
+  const [focusedSlug, setFocusedSlug] = useState<string | null>(() =>
+    initialLanding.mode === "focus" ? (initialArticleSlug ?? null) : null
+  );
+  const [landedSlug, setLandedSlug] = useState<string | null>(() =>
+    initialLanding.mode === "page" || initialLanding.mode === "clipping"
+      ? (initialArticleSlug ?? null)
+      : null
   );
   const [focusZoom, setFocusZoom] = useState(1.3);
   const [focusPan, setFocusPan] = useState({ x: 0, y: 0 });
@@ -270,7 +317,9 @@ export function MagazineViewer({
     startedInsideLens: boolean;
   } | null>(null);
   const suppressNextLoupeClickRef = useRef(false);
-  const [clippingArticle, setClippingArticle] = useState<Article | null>(null);
+  const [clippingArticle, setClippingArticle] = useState<Article | null>(() =>
+    initialLanding.mode === "clipping" ? initialLanding.article : null
+  );
   const [backNumbersOpen, setBackNumbersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sheetListOpen, setSheetListOpen] = useState(false);
@@ -390,9 +439,21 @@ export function MagazineViewer({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 閲覧中のページ位置（?p=N）および記事拡大・記事リーダー時の正規URL（/{pub}/{slug}/）を履歴同期
+  // 閲覧中のページ位置（?p=N）および記事拡大・記事リーダー・個別記事着地時の正規URL（/{pub}/{slug}/）を履歴同期
   useEffect(() => {
-    const activeSlug = clippingArticle?.slug ?? focusedSlug ?? null;
+    const visibleArticleSlugs = [
+      ...(firstSheet?.blocks.map((b) => b.article.slug) ?? []),
+      ...(secondSheet?.blocks.map((b) => b.article.slug) ?? []),
+    ];
+    const preserveLanded = shouldPreserveLandedArticleSlug({
+      landedSlug,
+      isCoverView: isCoverView || Boolean(coverTransition),
+      visibleArticleSlugs,
+    });
+    const activeSlug =
+      clippingArticle?.slug ??
+      focusedSlug ??
+      (preserveLanded ? landedSlug : null);
     const currentPage =
       isCoverView || coverTransition
         ? null
@@ -413,11 +474,13 @@ export function MagazineViewer({
     assetBase,
     clippingArticle?.slug,
     coverTransition,
-    firstSheet?.page,
+    firstSheet,
     focusedSlug,
     isCoverView,
+    landedSlug,
     publication.config.id,
     publication.latestEdition?.id,
+    secondSheet,
   ]);
 
   // 初回表示の2.2秒間だけ上下HUDを見せて操作導線を伝え、読書中は自動フェードアウト
@@ -627,6 +690,7 @@ export function MagazineViewer({
     (rawTarget: number) => {
       if (turning || coverTransition) return;
       setFocusedSlug(null);
+      setLandedSlug(null);
       setMagnifierOn(false);
 
       // 表紙へ閉じる（まず3Dでパタンと閉じてから中央へ逆スライド）
@@ -1286,6 +1350,7 @@ export function MagazineViewer({
     setSelectedEditionId(editionId);
     setPageCursor(-1);
     setFocusedSlug(null);
+    setLandedSlug(null);
     setBackNumbersOpen(false);
     onSelectEdition?.(editionId);
   };
