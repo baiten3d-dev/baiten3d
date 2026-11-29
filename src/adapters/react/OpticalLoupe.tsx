@@ -85,7 +85,7 @@ export function OpticalLoupe({
 
       {/* ネスト<button>を避けた独立ヒットエリア */}
       <button
-        aria-label="虫眼鏡レンズ（クリックでこの記事を拡大）"
+        aria-label="虫眼鏡レンズ（ドラッグで移動、タップ・クリックでこの記事を拡大）"
         className="baiten-loupe__hit"
         data-testid="baiten-optical-loupe"
         onClick={(event) => {

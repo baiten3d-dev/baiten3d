@@ -1481,19 +1481,31 @@
 @media (max-width: 767px) {
   .baiten-reader-topbar {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    padding: 10px 12px 4px;
+    gap: 6px;
+    padding: 8px 10px 4px;
   }
-  .baiten-reader-topbar__center,
+  .baiten-reader-topbar__center.is-hidden-mobile,
+  .baiten-mobile-hide,
   .baiten-glass-btn--desktop-only,
-  .baiten-glass-btn__label,
-  .baiten-glass-btn__clip-label {
+  .baiten-glass-btn__label {
     display: none;
   }
-  .baiten-glass-btn {
-    padding: 6px 10px;
+  .baiten-segmented--reader {
+    padding: 2px;
+    gap: 2px;
+  }
+  .baiten-segmented--reader .baiten-segmented__btn {
+    padding: 4px 10px;
     font-size: 12px;
-    gap: 5px;
+    white-space: nowrap;
+  }
+  .baiten-glass-btn {
+    padding: 6px 9px;
+    font-size: 12px;
+    gap: 4px;
+    white-space: nowrap;
   }
   .baiten-zoom-stepper {
     padding: 3px 5px;
@@ -1551,10 +1563,16 @@
    大型光学虫眼鏡（ルーペ）＆ インプレイス拡大UIコントロール
    ══════════════════════════════════════════════════════════════════ */
 
-.baiten-broadsheet.is-magnifier-active,
-.baiten-stage[data-mode="magnifier"],
-.baiten-stage[data-mode="magnifier"] * {
-  cursor: none !important;
+.baiten-stage[data-mode="magnifier"] {
+  touch-action: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .baiten-broadsheet.is-magnifier-active,
+  .baiten-stage[data-mode="magnifier"],
+  .baiten-stage[data-mode="magnifier"] * {
+    cursor: none !important;
+  }
 }
 
 .baiten-loupe {
@@ -1562,6 +1580,7 @@
   z-index: 25;
   pointer-events: none;
   user-select: none;
+  touch-action: none;
 }
 
 .baiten-loupe__hit {
@@ -1570,9 +1589,16 @@
   border-radius: 50%;
   border: 0;
   background: transparent;
-  cursor: none !important;
+  cursor: grab;
   pointer-events: auto;
+  touch-action: none;
   z-index: 3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .baiten-loupe__hit {
+    cursor: none !important;
+  }
 }
 
 .baiten-loupe__lens {
@@ -1782,10 +1808,10 @@
   color: #555049;
 }
 
-/* モバイルでのフォーカスUI調整 */
+/* モバイルでのフォーカスUI・虫眼鏡調整 */
 @media (max-width: 767px) {
-  .baiten-loupe {
-    display: none;
+  .baiten-loupe__frame {
+    filter: drop-shadow(6px 14px 14px rgba(0, 0, 0, 0.4));
   }
   .baiten-bottom-pill--focus {
     max-width: 94vw;
@@ -2923,14 +2949,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 22px;
+  padding: 16px;
   box-sizing: border-box;
 }
 
 .baiten-clipping-sheet {
   position: relative;
-  width: min(860px, 94vw);
-  max-height: 90vh;
+  width: min(920px, 95vw);
+  max-height: 94vh;
   background-color: #efeae0;
   background-size: 380px 380px;
   color: #181715;
@@ -2965,7 +2991,7 @@
     10% calc(100% - 2px), 8% calc(100% - 10px), 6% calc(100% - 3px),
     4% calc(100% - 10px), 2% calc(100% - 2px), 0% calc(100% - 10px)
   );
-  padding: 20px 28px 18px;
+  padding: 16px 22px 14px;
   box-sizing: border-box;
   background-color: var(--baiten-paper-tint, #ece7dc);
 }
@@ -2974,11 +3000,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
   border-bottom: 2px double #1b1a18;
-  padding-bottom: 10px;
-  margin-bottom: 14px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
   flex-shrink: 0;
 }
 
@@ -3086,7 +3112,7 @@
 .baiten-clipping-article {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   font-family: var(--baiten-serif);
 }
 
@@ -3096,19 +3122,19 @@
   height: 100%;
   min-height: 0;
   max-height: none;
-  gap: 20px;
+  gap: 16px;
 }
 
 .baiten-clipping-title-group {
   border-bottom: 1.5px solid #1b1a18;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
 }
 
 .baiten-clipping-sheet.is-vertical .baiten-clipping-title-group {
   border-bottom: 0;
   border-left: 1.5px solid #1b1a18;
   padding-bottom: 0;
-  padding-left: 14px;
+  padding-left: 12px;
 }
 
 .baiten-clipping-kicker {
@@ -3143,6 +3169,12 @@
   max-width: 100%;
 }
 
+.baiten-clipping-sheet.is-vertical .baiten-clipping-hero {
+  writing-mode: horizontal-tb;
+  max-width: 300px;
+  flex-shrink: 0;
+}
+
 .baiten-clipping-hero img {
   width: 100%;
   max-height: 340px;
@@ -3163,6 +3195,14 @@
   line-height: 1.92;
   letter-spacing: 0.03em;
   color: #1c1b18;
+}
+
+.baiten-clipping-prose > :first-child {
+  margin-top: 0;
+}
+
+.baiten-clipping-prose > :last-child {
+  margin-bottom: 0;
 }
 
 .baiten-clipping-prose h2 {
@@ -3217,8 +3257,8 @@
   justify-content: space-between;
   gap: 10px;
   border-top: 1px solid rgba(27, 26, 24, 0.35);
-  padding-top: 10px;
-  margin-top: 12px;
+  padding-top: 8px;
+  margin-top: 8px;
   flex-shrink: 0;
 }
 
@@ -3296,14 +3336,157 @@
 
 @media (max-width: 767px) {
   .baiten-clipping-backdrop {
-    padding: 10px;
+    padding: 4px 2px;
   }
   .baiten-clipping-sheet {
+    width: 100%;
+    max-height: 98dvh;
     transform: none;
-    padding: 18px 16px 16px;
+    padding: 10px 10px 9px;
+    clip-path: polygon(
+      0% 6px, 2% 1px, 4% 6px, 6% 2px, 8% 6px, 10% 1px, 12% 6px, 14% 2px,
+      16% 6px, 18% 1px, 20% 6px, 22% 2px, 24% 6px, 26% 1px, 28% 6px, 30% 2px,
+      32% 6px, 34% 1px, 36% 6px, 38% 2px, 40% 6px, 42% 1px, 44% 6px, 46% 2px,
+      48% 6px, 50% 1px, 52% 6px, 54% 2px, 56% 6px, 58% 1px, 60% 6px, 62% 2px,
+      64% 6px, 66% 1px, 68% 6px, 70% 2px, 72% 6px, 74% 1px, 76% 6px, 78% 2px,
+      80% 6px, 82% 1px, 84% 6px, 86% 2px, 88% 6px, 90% 1px, 92% 6px, 94% 2px,
+      96% 6px, 98% 1px, 100% 6px,
+      100% calc(100% - 6px), 98% calc(100% - 1px), 96% calc(100% - 6px),
+      94% calc(100% - 2px), 92% calc(100% - 6px), 90% calc(100% - 1px),
+      88% calc(100% - 6px), 86% calc(100% - 2px), 84% calc(100% - 6px),
+      82% calc(100% - 1px), 80% calc(100% - 6px), 78% calc(100% - 2px),
+      76% calc(100% - 6px), 74% calc(100% - 1px), 72% calc(100% - 6px),
+      70% calc(100% - 2px), 68% calc(100% - 6px), 66% calc(100% - 1px),
+      64% calc(100% - 6px), 62% calc(100% - 2px), 60% calc(100% - 6px),
+      58% calc(100% - 1px), 56% calc(100% - 6px), 54% calc(100% - 2px),
+      52% calc(100% - 6px), 50% calc(100% - 1px), 48% calc(100% - 6px),
+      46% calc(100% - 2px), 44% calc(100% - 6px), 42% calc(100% - 1px),
+      40% calc(100% - 6px), 38% calc(100% - 2px), 36% calc(100% - 6px),
+      34% calc(100% - 1px), 32% calc(100% - 6px), 30% calc(100% - 2px),
+      28% calc(100% - 6px), 26% calc(100% - 1px), 24% calc(100% - 6px),
+      22% calc(100% - 2px), 20% calc(100% - 6px), 18% calc(100% - 1px),
+      16% calc(100% - 6px), 14% calc(100% - 2px), 12% calc(100% - 6px),
+      10% calc(100% - 1px), 8% calc(100% - 6px), 6% calc(100% - 2px),
+      4% calc(100% - 6px), 2% calc(100% - 1px), 0% calc(100% - 6px)
+    );
+  }
+  .baiten-clipping-sheet--magazine {
+    clip-path: none;
+    padding: 9px 10px 9px;
+  }
+  .baiten-clipping-header {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 6px;
+    padding-bottom: 6px;
+    margin-bottom: 7px;
+  }
+  .baiten-clipping-header__meta {
+    gap: 2px 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .baiten-clipping-stamp {
+    font-size: 10px;
+    padding: 2px 5px;
+    white-space: nowrap;
+  }
+  .baiten-clipping-pub {
+    font-size: 13.5px;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .baiten-clipping-date {
+    font-size: 10.5px;
+    flex-basis: 100%;
+    line-height: 1.25;
+  }
+  .baiten-clipping-header__actions {
+    gap: 6px;
+    flex-shrink: 0;
+    align-self: flex-start;
+  }
+  .baiten-clipping-mode__btn {
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+  .baiten-clipping-close {
+    width: 26px;
+    height: 26px;
+  }
+  .baiten-clipping-body {
+    padding-right: 0;
+  }
+  .baiten-clipping-sheet.is-vertical {
+    height: 97dvh;
+  }
+  .baiten-clipping-sheet.is-vertical .baiten-clipping-body {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    padding-bottom: 2px;
+  }
+  .baiten-clipping-article {
+    gap: 10px;
+  }
+  .baiten-clipping-sheet.is-vertical .baiten-clipping-article {
+    gap: 12px;
+  }
+  .baiten-clipping-title-group {
+    padding-bottom: 6px;
+  }
+  .baiten-clipping-sheet.is-vertical .baiten-clipping-title-group {
+    padding-left: 10px;
+  }
+  .baiten-clipping-title {
+    font-size: clamp(19px, 5.2vw, 24px);
+    line-height: 1.24;
+  }
+  .baiten-clipping-subtitle {
+    margin-top: 4px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .baiten-clipping-hero img {
+    max-height: 210px;
+  }
+  .baiten-clipping-sheet.is-vertical .baiten-clipping-hero {
+    max-width: 220px;
+  }
+  .baiten-clipping-prose {
+    font-size: 15px;
+    line-height: 1.82;
+    letter-spacing: 0.02em;
+  }
+  .baiten-clipping-prose h2 {
+    font-size: 16.5px;
+    margin: 14px 0 6px;
+    padding-left: 8px;
+  }
+  .baiten-clipping-prose p {
+    margin: 0 0 10px;
+  }
+  .baiten-clipping-prose .baiten-figure {
+    margin: 10px 0;
+    padding: 8px 10px;
+  }
+  .baiten-clipping-prose .baiten-figure pre {
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+  .baiten-clipping-footer {
+    padding-top: 6px;
+    margin-top: 6px;
+    justify-content: flex-end;
   }
   .baiten-clipping-footer__hint {
     display: none;
+  }
+  .baiten-clipping-back {
+    font-size: 12.5px;
+    padding: 5px 14px;
   }
 }
 
