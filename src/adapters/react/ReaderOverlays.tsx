@@ -9,7 +9,7 @@ export interface SheetListDrawerProps {
   readonly sheets: readonly ComposedSheet[];
   readonly activeSpreadIndex: number;
   readonly onJumpToSpread: (spreadIndex: number) => void;
-  readonly onSelectArticle: (slug: string) => void;
+  readonly onSelectArticle: (slug: string, sheetIndex?: number) => void;
   readonly onClose: () => void;
 }
 
@@ -75,7 +75,7 @@ export function SheetListDrawer({
           </header>
 
           <ul className="baiten-sheetlist">
-            {sheets.map((sheet) => {
+            {sheets.map((sheet, sheetIdx) => {
               const targetSpread = Math.floor((sheet.page - 1) / 2);
               const isCurrent = targetSpread === activeSpreadIndex;
               return (
@@ -105,7 +105,7 @@ export function SheetListDrawer({
                           className="baiten-sheetlist__article-btn"
                           onClick={() => {
                             onClose();
-                            onSelectArticle(block.article.slug);
+                            onSelectArticle(block.article.slug, sheetIdx);
                           }}
                           type="button"
                         >

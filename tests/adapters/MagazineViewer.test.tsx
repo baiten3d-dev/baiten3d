@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MagazineViewer,
@@ -616,6 +616,89 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
         value: origWidth,
       });
       window.history.replaceState({}, "", origPath);
+    }
+  });
+
+  it("目次ドロワーから記事を選んだ場合は拡大ロックせず通常見開きで表示し、長文見出し拡大時も画面外へ飛散しない", () => {
+    const tocPub = composePublication(
+      {
+        id: "toc-nav-mag",
+        title: "目次遷移検証誌",
+        category: "特集",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "magazine-feature",
+            blocks: [{ file: "01-first.md" }],
+          },
+          {
+            page: 2,
+            template: "magazine-feature",
+            blocks: [{ file: "02-target.md" }],
+          },
+        ],
+      },
+      [
+        makeArticle({
+          slug: "first",
+          file: "01-first.md",
+          title: "最初の記事",
+        }),
+        makeArticle({
+          slug: "target",
+          file: "02-target.md",
+          title: "目的の長文記事",
+        }),
+      ]
+    );
+
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
+    try {
+      const { container } = render(
+        <MagazineViewer initialArticleSlug="first" publication={tocPub} />
+      );
+      // 目次ドロワーを開いて記事を選択
+      fireEvent.click(screen.getByRole("button", { name: "目次" }));
+      const drawer = screen.getByRole("dialog", { name: "紙面一覧" });
+      fireEvent.click(
+        within(drawer).getByRole("button", { name: /目的の長文記事/ })
+      );
+
+      // 拡大ロック（「紙面全体へ戻る」）に入らず通常見開きのまま表示される
+      expect(
+        screen.queryByRole("button", { name: "紙面全体へ戻る" })
+      ).not.toBeInTheDocument();
+      const stage = container.querySelector<HTMLElement>(".baiten-stage");
+      expect(stage?.getAttribute("data-mode")).toBe("overview");
+
+      // 見出しクリックで記事拡大へ入った場合も、長文スクロール記事が画面外へ飛散せず有限座標内へ収まる
+      const headlineBtn = screen.getByRole("button", {
+        name: /目的の長文記事/,
+      });
+      fireEvent.click(headlineBtn);
+      expect(
+        screen.getByRole("button", { name: "紙面全体へ戻る" })
+      ).toBeInTheDocument();
+      const rig = container.querySelector<HTMLElement>(".baiten-camera-rig");
+      expect(rig?.style.transform).toMatch(
+        /translate3d\([^)]+px, [^)]+px, 0px\) scale\(/
+      );
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
     }
   });
 });

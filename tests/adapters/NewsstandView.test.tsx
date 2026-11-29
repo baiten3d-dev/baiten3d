@@ -105,4 +105,40 @@ describe("NewsstandView", () => {
     );
     expect(screen.getByText("© 2026 Example")).toBeInTheDocument();
   });
+
+  it("雑誌のみ（新聞0紙）のサイトでも初回表示時からラック表紙画像(cover.avif)を描画する", () => {
+    const magOnlySite = composeSite(
+      [
+        {
+          config: {
+            id: "mag-only",
+            title: "特集マガジン",
+            category: "特集",
+            format: "magazine",
+            theme: "classic",
+            scene: "morning-table",
+            cover: { heroImage: "images/cover.avif" },
+          },
+          articles: [
+            {
+              slug: "story-1",
+              file: "01-story.md",
+              title: "特集記事",
+              publishedAt: "2026-11-30",
+              summary: "要約",
+              body: "本文",
+            },
+          ],
+        },
+      ],
+      { title: "雑誌オンリー売店" }
+    );
+
+    const { container } = render(<NewsstandView site={magOnlySite} />);
+    const coverImg = container.querySelector<HTMLImageElement>(
+      "img.baiten-mag-card__photo"
+    );
+    expect(coverImg).not.toBeNull();
+    expect(coverImg?.getAttribute("src")).toBe("./mag-only/images/cover.avif");
+  });
 });
