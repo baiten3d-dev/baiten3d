@@ -115,10 +115,9 @@ describe("バックナンバー・紙面一覧・検索・全記事アーカイ�
     const input = screen.getByPlaceholderText("見出し・キーワードを入力");
     fireEvent.change(input, { target: { value: "正式発表" } });
     fireEvent.click(screen.getByText("Baiten3D v1.0 正式発表"));
-    expect(screen.getByText("新聞切り抜き")).toBeInTheDocument();
-    expect(screen.getAllByText("号外本文。").length).toBeGreaterThan(0);
+    expect(screen.getByText("号外本文。")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "紙面へ戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "紙面全体へ戻る" }));
     fireEvent.click(screen.getByRole("button", { name: "紙面一覧" }));
     expect(
       screen.getByRole("dialog", { name: "紙面一覧" })
