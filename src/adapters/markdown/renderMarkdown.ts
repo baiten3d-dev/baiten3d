@@ -337,6 +337,8 @@ const VALID_OVERLAY_POSITIONS = new Set<OverlayPosition>([
   "top-ribbon",
 ]);
 const VALID_OVERLAY_TONES = new Set<OverlayTone>([
+  "accent",
+  "highlight",
   "sports-impact",
   "sports-yellow",
   "ink",

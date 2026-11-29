@@ -14,6 +14,15 @@ export {
   type PublicationSource,
 } from "./application/composeSite";
 export { composePublication } from "./domain/layout";
+export {
+  computeMastheadTitleSizePx,
+  type NormalizedOverlayTone,
+  normalizeOverlayTone,
+  publicationStyleToCssVars,
+  type ResolvedMastheadStyle,
+  type ResolvedPublicationStyle,
+  resolvePublicationStyle,
+} from "./domain/publicationStyle";
 export type {
   Article,
   ArticleFigure,
@@ -29,7 +38,13 @@ export type {
   EditionRoute,
   EditionSpec,
   FigureKind,
+  KioskPreviewVariant,
+  MastheadPattern,
+  MastheadSpec,
+  MastheadVariant,
   NewspaperTheme,
+  OverlayTone,
+  PhotoTreatment,
   PlacedBlock,
   PublicationConfig,
   PublicationFormat,
@@ -37,5 +52,6 @@ export type {
   ReadingScene,
   SheetSpec,
   SiteEntryView,
+  TypographyTone,
   WritingMode,
 } from "./domain/types";

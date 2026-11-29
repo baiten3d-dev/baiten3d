@@ -1,5 +1,16 @@
 import { Scissors, X } from "lucide-react";
-import { type JSX, type KeyboardEvent, type MouseEvent, useState } from "react";
+import {
+  type CSSProperties,
+  type JSX,
+  type KeyboardEvent,
+  type MouseEvent,
+  useMemo,
+  useState,
+} from "react";
+import {
+  publicationStyleToCssVars,
+  resolvePublicationStyle,
+} from "../../domain/publicationStyle";
 import type {
   Article,
   ComposedEdition,
@@ -40,6 +51,11 @@ export function NewspaperClippingModal({
   onFigureKeyDown,
 }: NewspaperClippingModalProps): JSX.Element | null {
   const [verticalMode, setVerticalMode] = useState(false);
+  const styleVars = useMemo(
+    () =>
+      publicationStyleToCssVars(resolvePublicationStyle(publication.config)),
+    [publication.config]
+  );
 
   if (!article) return null;
 
@@ -61,11 +77,16 @@ export function NewspaperClippingModal({
       role="dialog"
     >
       <div
-        className={`baiten-clipping-sheet baiten-clipping-sheet--${publication.config.theme}${verticalMode ? " is-vertical" : ""}`}
+        className={`baiten-clipping-sheet${verticalMode ? " is-vertical" : ""}`}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
         role="document"
-        style={{ backgroundImage: `url(${newsprintTileUrl})` }}
+        style={
+          {
+            ...styleVars,
+            backgroundImage: `url(${newsprintTileUrl})`,
+          } as CSSProperties
+        }
       >
         <div aria-hidden="true" className="baiten-clipping-sheet__edge-top" />
 

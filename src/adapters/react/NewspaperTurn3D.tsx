@@ -1,5 +1,5 @@
 import { type JSX, useEffect, useRef } from "react";
-import type { ComposedSheet, NewspaperTheme } from "../../domain/types";
+import type { ComposedSheet } from "../../domain/types";
 import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
 
 export interface NewspaperTurn3DProps {
@@ -17,7 +17,7 @@ export interface NewspaperTurn3DProps {
   readonly frontSheet: ComposedSheet | null;
   readonly backSheet: ComposedSheet | null;
   readonly publicationTitle: string;
-  readonly theme: NewspaperTheme;
+  readonly paperTint: string;
   /** 静的プレビュー固定進行度（0..1、通常アニメーション時は未指定） */
   readonly staticProgress?: number;
   /** アニメーション完了コールバック */
@@ -50,7 +50,7 @@ export function NewspaperTurn3D({
   frontSheet,
   backSheet,
   publicationTitle,
-  theme,
+  paperTint,
   staticProgress,
   onComplete,
 }: NewspaperTurn3DProps): JSX.Element {
@@ -132,7 +132,7 @@ export function NewspaperTurn3D({
             paperImg,
             frontSheet,
             publicationTitle,
-            theme,
+            paperTint,
             "front"
           );
         const backSource =
@@ -141,7 +141,7 @@ export function NewspaperTurn3D({
             paperImg,
             backSheet,
             publicationTitle,
-            theme,
+            paperTint,
             "back"
           );
 
@@ -418,7 +418,7 @@ export function NewspaperTurn3D({
     frontSheet,
     backSheet,
     publicationTitle,
-    theme,
+    paperTint,
     staticProgress,
     onComplete,
   ]);
@@ -499,7 +499,7 @@ function paintFallbackCanvas(
   paperImg: HTMLImageElement | null,
   sheet: ComposedSheet | null,
   publicationTitle: string,
-  theme: NewspaperTheme,
+  paperTint: string,
   side: "front" | "back"
 ): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -508,7 +508,7 @@ function paintFallbackCanvas(
   const ctx = c.getContext("2d");
   if (!ctx) return c;
 
-  ctx.fillStyle = theme === "economic" ? "#f2ebd8" : "#ece7dc";
+  ctx.fillStyle = paperTint || "#ece7dc";
   ctx.fillRect(0, 0, c.width, c.height);
   if (paperImg) {
     ctx.save();

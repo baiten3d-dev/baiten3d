@@ -315,14 +315,9 @@
   z-index: 1;
 }
 
-/* 経済紙（日刊設計経済）のみ古紙を暖かみのあるクリーム新聞色へ調色 */
-.baiten-folded--economic .baiten-folded__paper-plate {
-  filter: sepia(0.26) saturate(1.18) brightness(1.02);
-}
-
-/* スポーツ紙は白度の高い艶消し更紙へ微調整 */
-.baiten-folded--sports .baiten-folded__paper-plate {
-  filter: brightness(1.06) contrast(1.02);
+/* 紙色プリセットに応じた古紙プレート調色（ジャンル非依存トークン） */
+.baiten-folded .baiten-folded__paper-plate {
+  filter: var(--baiten-plate-filter, none);
 }
 
 /* 印刷インク層：前面シートの内側ボックスに収め、multiplyで紙繊維へ溶け込ませる */
@@ -340,8 +335,8 @@
   flex-direction: column;
 }
 
-/* スポーツ紙の鮮やかな赤・黄インキは発色を保ちつつ紙質をうっすら透過 */
-.baiten-folded--sports .baiten-folded__ink {
+/* カラー写真印刷モード時は発色を保ちつつ紙質をうっすら透過 */
+.baiten-folded[data-photo-treatment="color"] .baiten-folded__ink {
   mix-blend-mode: normal;
   opacity: 0.96;
 }
@@ -391,30 +386,18 @@
   font-weight: 800;
   letter-spacing: 0.1em;
   padding: 6px 3px;
-  border: 1.5px solid #1b1a18;
+  border: 1.5px solid var(--baiten-accent-dark, #1b1a18);
+  background: linear-gradient(
+    180deg,
+    var(--baiten-accent, #2c4663) 0%,
+    var(--baiten-accent-dark, #1e3147) 100%
+  );
+  color: #f8f6f0;
   text-align: center;
   line-height: 1.08;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.baiten-mini-masthead--it-broadsheet {
-  background: linear-gradient(180deg, #567391 0%, #445f7b 100%);
-  color: #faf9f5;
-  border-color: #2b3e52;
-}
-
-.baiten-mini-masthead--economic {
-  background: #3e644c;
-  color: #f4f1e6;
-  border-color: #25402f;
-}
-
-.baiten-mini-masthead--culture {
-  background: linear-gradient(180deg, #353b63 0%, #252a4a 100%);
-  color: #f6f4ee;
-  border-color: #1f2340;
 }
 
 .baiten-mini-side-col {
@@ -506,11 +489,11 @@
   flex-shrink: 0;
 }
 
-.baiten-mini-photo--it-broadsheet {
+.baiten-mini-photo[data-photo-treatment="monochrome"] {
   filter: grayscale(100%) contrast(1.12);
 }
 
-.baiten-mini-photo--culture {
+.baiten-mini-photo[data-photo-treatment="warm"] {
   filter: sepia(0.18) contrast(1.06);
 }
 
@@ -543,16 +526,20 @@
   text-align: justify;
 }
 
-/* ── スポーツ紙 ミニ紙面（赤白縁取り大見出し＋黒地黄文字＋下部スコア） ── */
-.baiten-mini-sports {
+/* ── インパクト帯型ミニ紙面（全ジャンル共通・アクセントカラー連動） ── */
+.baiten-mini-impact {
   display: flex;
   flex-direction: column;
   height: 100%;
   gap: 4px;
 }
 
-.baiten-mini-sports__banner {
-  background: linear-gradient(90deg, #c71a22 0%, #e0222a 100%);
+.baiten-mini-impact__banner {
+  background: linear-gradient(
+    90deg,
+    var(--baiten-accent-dark, #9e1218) 0%,
+    var(--baiten-accent, #c71a22) 100%
+  );
   color: #ffffff;
   font-family: var(--baiten-sans);
   font-weight: 900;
@@ -564,14 +551,14 @@
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
 }
 
-.baiten-mini-sports__grid {
+.baiten-mini-impact__grid {
   display: flex;
   gap: 4px;
   flex: 1;
   min-height: 0;
 }
 
-.baiten-mini-sports__left {
+.baiten-mini-impact__left {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -579,7 +566,7 @@
   gap: 4px;
 }
 
-.baiten-mini-sports__yellow {
+.baiten-mini-impact__highlight {
   background: #141414;
   color: #ffe638;
   font-family: var(--baiten-sans);
@@ -591,7 +578,7 @@
   border: 1px solid #ffe638;
 }
 
-.baiten-mini-sports__photo {
+.baiten-mini-impact__photo {
   width: 100%;
   flex: 1.35;
   min-height: 0;
@@ -599,28 +586,28 @@
   border: 1px solid rgba(0, 0, 0, 0.35);
 }
 
-.baiten-mini-sports__ticker {
+.baiten-mini-impact__ticker {
   flex: 0.65;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  border-top: 2px solid #c71a22;
+  border-top: 2px solid var(--baiten-accent, #c71a22);
   padding-top: 3px;
   overflow: hidden;
 }
 
-.baiten-mini-sports__score {
+.baiten-mini-impact__badge {
   font-family: var(--baiten-sans);
   font-size: 9px;
   font-weight: 800;
   color: #fff;
-  background: #1c355e;
+  background: var(--baiten-accent-dark, #1c355e);
   padding: 1px 4px;
   align-self: flex-start;
 }
 
-.baiten-mini-sports__copy {
+.baiten-mini-impact__copy {
   margin: 0;
   writing-mode: vertical-rl;
   text-orientation: upright;
@@ -633,10 +620,14 @@
   overflow: hidden;
 }
 
-.baiten-mini-sports__red-v {
+.baiten-mini-impact__accent-v {
   writing-mode: vertical-rl;
   text-orientation: upright;
-  background: linear-gradient(180deg, #d11a22 0%, #b31219 100%);
+  background: linear-gradient(
+    180deg,
+    var(--baiten-accent, #d11a22) 0%,
+    var(--baiten-accent-dark, #a51118) 100%
+  );
   color: #ffffff;
   font-family: var(--baiten-sans);
   font-weight: 900;
@@ -773,24 +764,9 @@
   white-space: nowrap;
 }
 
-.baiten-badge--it-broadsheet {
-  background: #dce5ef;
-  color: #1c3654;
-}
-
-.baiten-badge--sports {
-  background: #fad9d9;
-  color: #96161c;
-}
-
-.baiten-badge--economic {
-  background: #d7ebd9;
-  color: #195932;
-}
-
-.baiten-badge--culture {
-  background: #dde1f5;
-  color: #2b2c68;
+.baiten-badge--publication {
+  background: var(--baiten-accent-soft, rgba(44, 70, 99, 0.14));
+  color: var(--baiten-accent-ink, #1c3654);
 }
 
 .baiten-badge--extra {
@@ -900,18 +876,18 @@
   .baiten-mini-headline-h {
     font-size: 9.5px;
   }
-  .baiten-mini-sports__red-v {
+  .baiten-mini-impact__accent-v {
     font-size: 10.5px;
     white-space: nowrap;
     padding: 4px 2px;
     letter-spacing: 0.02em;
   }
-  .baiten-mini-sports__yellow {
+  .baiten-mini-impact__highlight {
     font-size: 10.5px;
   }
   .baiten-mini-subhead-v,
   .baiten-mini-side-col,
-  .baiten-mini-sports__ticker {
+  .baiten-mini-impact__ticker {
     display: none;
   }
   .baiten-slot__ledge {

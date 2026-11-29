@@ -2,9 +2,19 @@
 title: IT情報新聞
 category: IT・技術
 format: newspaper
-theme: it-broadsheet
+theme: classic
 scene: morning-table
 order: 1
+accentColor: "#2c4663"
+paperTint: "#ece7dc"
+photoTreatment: monochrome
+headlineFont: serif
+kioskPreview: broadsheet
+masthead:
+  variant: classic-frame
+  pattern: diagonal
+  font: serif
+  showPageLabel: true
 description: Web技術・3D描画・アーキテクチャ・SEO設計を縦書き12段組み紙面で届ける技術専門紙
 startingIssueNumber: 142
 articlesPerEdition: 19

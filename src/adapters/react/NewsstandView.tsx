@@ -1,5 +1,9 @@
 import { Newspaper, Search, X } from "lucide-react";
-import { type JSX, useMemo, useState } from "react";
+import { type CSSProperties, type JSX, useMemo, useState } from "react";
+import {
+  publicationStyleToCssVars,
+  resolvePublicationStyle,
+} from "../../domain/publicationStyle";
 import type { ComposedPublication, ComposedSite } from "../../domain/types";
 import foldedPaperUrl from "../../site/art/folded-newsprint-blank.webp";
 import kioskBgUrl from "../../site/art/kiosk-bg.webp";
@@ -260,7 +264,12 @@ export function NewsstandView({
                         {formatShortDate(article.publishedAt)}
                       </time>
                       <span
-                        className={`baiten-badge baiten-badge--${publication.config.theme}`}
+                        className="baiten-badge baiten-badge--publication"
+                        style={
+                          publicationStyleToCssVars(
+                            resolvePublicationStyle(publication.config)
+                          ) as CSSProperties
+                        }
                       >
                         {publication.config.title}
                       </span>
@@ -321,12 +330,21 @@ function FoldedNewspaperSlot({
     third?.summary
   );
 
+  const pubStyle = useMemo(() => resolvePublicationStyle(config), [config]);
+  const styleVars = useMemo(
+    () => publicationStyleToCssVars(pubStyle),
+    [pubStyle]
+  );
+
   return (
     <div className="baiten-slot">
       <div className="baiten-slot__pocket">
         <button
-          className={`baiten-folded baiten-folded--${config.theme}${defaultHighlighted ? " is-featured" : ""}`}
+          className={`baiten-folded${defaultHighlighted ? " is-featured" : ""}`}
+          data-kiosk-preview={pubStyle.kioskPreview}
+          data-photo-treatment={pubStyle.photoTreatment}
           onClick={onOpen}
+          style={styleVars as CSSProperties}
           title={`${config.title}（${config.category}）を開く`}
           type="button"
         >
@@ -338,10 +356,12 @@ function FoldedNewspaperSlot({
           />
           {/* インク層（mix-blend-mode: multiply で古紙繊維へ印刷インクを馴染ませる） */}
           <div className="baiten-folded__ink">
-            {config.theme === "sports" ? (
-              <SportsFoldedFront
+            {pubStyle.kioskPreview === "impact" ? (
+              <ImpactFoldedFront
                 denseBody={denseBody}
+                editionLabel={latestEdition?.label ?? config.category}
                 heroSrc={heroSrc}
+                kicker={lead?.kicker}
                 leadTitle={lead?.title ?? config.title}
                 secondaryTitle={secondary?.title}
                 title={config.title}
@@ -350,12 +370,12 @@ function FoldedNewspaperSlot({
               <BroadsheetFoldedFront
                 columnTitle={secondary?.title}
                 denseBody={denseBody}
-                editionLabel={latestEdition?.label ?? "第142号"}
+                editionLabel={latestEdition?.label ?? "最新号"}
                 heroSrc={heroSrc}
                 leadSubtitle={lead?.subtitle}
                 leadTitle={lead?.title ?? config.title}
-                showChart={config.theme === "economic"}
-                theme={config.theme}
+                photoTreatment={pubStyle.photoTreatment}
+                showChart={pubStyle.kioskPreview === "ledger"}
                 title={config.title}
               />
             )}
@@ -388,7 +408,7 @@ function FoldedNewspaperSlot({
 
 function BroadsheetFoldedFront({
   title,
-  theme,
+  photoTreatment,
   editionLabel,
   leadTitle,
   leadSubtitle,
@@ -398,7 +418,7 @@ function BroadsheetFoldedFront({
   showChart,
 }: {
   title: string;
-  theme: string;
+  photoTreatment: string;
   editionLabel: string;
   leadTitle: string;
   leadSubtitle?: string;
@@ -415,11 +435,7 @@ function BroadsheetFoldedFront({
       </div>
       <div className="baiten-mini-paper__top">
         <div className="baiten-mini-rail">
-          <div
-            className={`baiten-mini-masthead baiten-mini-masthead--${theme}`}
-          >
-            {title}
-          </div>
+          <div className="baiten-mini-masthead">{title}</div>
           {columnTitle ? (
             <div className="baiten-mini-side-col">
               <span className="baiten-mini-side-col__title">{columnTitle}</span>
@@ -504,7 +520,8 @@ function BroadsheetFoldedFront({
               ) : heroSrc ? (
                 <img
                   alt=""
-                  className={`baiten-mini-photo baiten-mini-photo--${theme}`}
+                  className="baiten-mini-photo"
+                  data-photo-treatment={photoTreatment}
                   decoding="async"
                   height={600}
                   src={heroSrc}
@@ -522,14 +539,18 @@ function BroadsheetFoldedFront({
   );
 }
 
-function SportsFoldedFront({
+function ImpactFoldedFront({
   title,
+  editionLabel,
+  kicker,
   leadTitle,
   secondaryTitle,
   heroSrc,
   denseBody,
 }: {
   title: string;
+  editionLabel: string;
+  kicker?: string;
   leadTitle: string;
   secondaryTitle?: string;
   heroSrc?: string;
@@ -538,35 +559,35 @@ function SportsFoldedFront({
   const shortLead = leadTitle.split("！")[0] ?? leadTitle;
   const impactSub = leadTitle.includes("！") ? `${shortLead}！` : shortLead;
   const verticalRight = leadTitle.includes("！")
-    ? leadTitle.split("！")[1] || secondaryTitle || "新記録達成へ"
-    : (secondaryTitle ?? "劇的勝利へ");
+    ? leadTitle.split("！")[1] || secondaryTitle || title
+    : (secondaryTitle ?? title);
 
   return (
-    <div className="baiten-mini-sports">
-      <div className="baiten-mini-sports__banner">{title}</div>
-      <div className="baiten-mini-sports__grid">
-        <div className="baiten-mini-sports__left">
-          <div className="baiten-mini-sports__yellow">{impactSub}</div>
+    <div className="baiten-mini-impact">
+      <div className="baiten-mini-impact__banner">{title}</div>
+      <div className="baiten-mini-impact__grid">
+        <div className="baiten-mini-impact__left">
+          <div className="baiten-mini-impact__highlight">{impactSub}</div>
           {heroSrc ? (
             <img
               alt=""
-              className="baiten-mini-sports__photo"
+              className="baiten-mini-impact__photo"
               decoding="async"
               height={600}
               src={heroSrc}
               width={800}
             />
           ) : null}
-          <div className="baiten-mini-sports__ticker">
-            <span className="baiten-mini-sports__score">
-              日本シリーズ第4戦 5–4
+          <div className="baiten-mini-impact__ticker">
+            <span className="baiten-mini-impact__badge">
+              {kicker || editionLabel}
             </span>
-            <p className="baiten-mini-sports__copy">
+            <p className="baiten-mini-impact__copy">
               {denseBody.slice(0, 120)}
             </p>
           </div>
         </div>
-        <div className="baiten-mini-sports__red-v">{verticalRight}</div>
+        <div className="baiten-mini-impact__accent-v">{verticalRight}</div>
       </div>
     </div>
   );

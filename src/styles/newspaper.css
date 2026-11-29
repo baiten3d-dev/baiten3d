@@ -152,16 +152,10 @@
   display: none;
 }
 
-/* 経済紙（日刊設計経済）はクリーム色新聞紙へ自然調色 */
-.baiten-broadsheet--economic .baiten-broadsheet__plate {
-  filter: sepia(0.22) saturate(1.18) brightness(1.01)
-    drop-shadow(0 20px 36px rgba(0, 0, 0, 0.48));
-}
-
-/* スポーツ紙は白度の高い新聞紙 */
-.baiten-broadsheet--sports .baiten-broadsheet__plate {
-  filter: brightness(1.06) contrast(1.02)
-    drop-shadow(0 20px 36px rgba(0, 0, 0, 0.56));
+/* 紙色プリセットに応じた古紙プレート調色（ジャンル非依存トークン） */
+.baiten-viewer .baiten-broadsheet__plate {
+  filter: var(--baiten-plate-filter, none)
+    drop-shadow(0 20px 36px rgba(0, 0, 0, 0.52));
 }
 
 /* 喫茶店シーンは暖色ウィンドウ光の柔らかさ */
@@ -199,8 +193,8 @@
   mix-blend-mode: multiply;
 }
 
-/* スポーツ紙のカラー写真・赤白見出しは鮮やかさを維持 */
-.baiten-broadsheet--sports .baiten-page {
+/* カラー写真印刷モード時はカラー発色を保ちつつ紙質をうっすら透過 */
+.baiten-viewer[data-photo-treatment="color"] .baiten-page {
   mix-blend-mode: normal;
   opacity: 0.96;
 }
@@ -312,20 +306,27 @@
 }
 
 .baiten-masthead-box {
+  position: relative;
   writing-mode: vertical-rl;
   text-orientation: upright;
-  border: 2px solid #1b1a18;
-  outline: 1px solid #1b1a18;
+  border: 2px solid var(--baiten-masthead-border, #1b1a18);
+  outline: 1px solid var(--baiten-masthead-outline, #1b1a18);
   outline-offset: -5px;
+  background: var(--baiten-masthead-bg, rgba(44, 70, 99, 0.13));
+  color: var(--baiten-masthead-fg, #141b22);
   padding: 12px 9px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 256px;
+  overflow: hidden;
 }
 
 .baiten-masthead-box__title {
+  position: relative;
+  z-index: 1;
+  font-family: var(--baiten-masthead-font, var(--baiten-serif));
   font-size: 30px;
   font-weight: 900;
   letter-spacing: 0.14em;
@@ -333,6 +334,8 @@
 }
 
 .baiten-masthead-box__page {
+  position: relative;
+  z-index: 1;
   font-family: var(--baiten-sans);
   font-size: 11px;
   font-weight: 700;
@@ -341,34 +344,6 @@
   letter-spacing: 0.1em;
   border-top: 1px solid currentColor;
   padding-top: 3px;
-}
-
-.baiten-masthead-box--it-broadsheet {
-  background: rgba(86, 115, 145, 0.14);
-  border-color: #1e2d3c;
-  outline-color: #37536f;
-  color: #141b22;
-}
-
-.baiten-masthead-box--sports {
-  background: linear-gradient(180deg, #c71a22 0%, #a51118 100%);
-  border-color: #820c11;
-  outline-color: rgba(255, 255, 255, 0.45);
-  color: #ffffff;
-}
-
-.baiten-masthead-box--economic {
-  background: rgba(46, 86, 64, 0.14);
-  border-color: #203d2c;
-  outline-color: #2e5640;
-  color: #14241a;
-}
-
-.baiten-masthead-box--culture {
-  background: linear-gradient(180deg, #32375c 0%, #232745 100%);
-  border-color: #1c1f36;
-  outline-color: rgba(240, 236, 224, 0.5);
-  color: #f6f3eb;
 }
 
 .baiten-date-strip {
@@ -514,16 +489,16 @@
   padding: 10px 8px;
 }
 
-.baiten-lead-story--sports .baiten-lead-headline {
-  background: #c71a22;
+.baiten-viewer[data-headline-font="sans"] .baiten-lead-headline {
+  background: var(--baiten-accent, #1b1a18);
   color: #ffffff;
   font-family: var(--baiten-sans);
   font-size: 36px;
   border: 2px solid #141311;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
 }
 
-.baiten-lead-story--culture .baiten-lead-headline {
+.baiten-lead-story.baiten-headstyle--ruled .baiten-lead-headline {
   background: transparent;
   color: #161513;
   padding: 2px 2px;
@@ -532,7 +507,7 @@
 
 .baiten-lead-subhead {
   margin: 0;
-  font-family: var(--baiten-serif);
+  font-family: var(--baiten-headline-font, var(--baiten-serif));
   font-size: 16.5px;
   font-weight: 800;
   color: #1b1a18;
@@ -540,7 +515,7 @@
   letter-spacing: 0.04em;
 }
 
-.baiten-lead-story--sports .baiten-lead-subhead {
+.baiten-viewer[data-headline-font="sans"] .baiten-lead-subhead {
   background: #161616;
   color: #ffe638;
   font-family: var(--baiten-sans);
@@ -622,11 +597,11 @@
   aspect-ratio: 4 / 3;
 }
 
-.baiten-lead-story--sports .baiten-lead-photo img {
+.baiten-viewer[data-photo-treatment="color"] .baiten-lead-photo img {
   filter: none;
 }
 
-.baiten-lead-story--culture .baiten-lead-photo img {
+.baiten-viewer[data-photo-treatment="warm"] .baiten-lead-photo img {
   filter: sepia(0.14) contrast(1.06);
 }
 
@@ -843,20 +818,14 @@
 }
 
 .baiten-headstyle--horizontal-banner .baiten-inner-block__head {
-  background: #181715;
+  background: linear-gradient(
+    90deg,
+    var(--baiten-accent-dark, #181715) 0%,
+    var(--baiten-accent, #181715) 100%
+  );
   color: #f6f3eb;
   padding: 5px 8px;
   border-bottom: 0;
-}
-
-.baiten-sheet--sports .baiten-headstyle--horizontal-banner .baiten-inner-block__head {
-  background: linear-gradient(90deg, #b8121a 0%, #d81b24 100%);
-  color: #ffffff;
-}
-
-.baiten-sheet--economic .baiten-headstyle--horizontal-banner .baiten-inner-block__head {
-  background: #1d3c2b;
-  color: #f6f3eb;
 }
 
 .baiten-headstyle--horizontal-banner .baiten-inner-block__kicker,
@@ -922,11 +891,7 @@
   border-left: 0;
   padding-left: 0;
   font-size: 23px;
-}
-
-.baiten-sheet--sports .baiten-inner-block.is-horizontal-head .baiten-inner-block__title {
-  font-family: var(--baiten-sans);
-  color: #141311;
+  font-family: var(--baiten-headline-font, var(--baiten-serif));
 }
 
 .baiten-inner-block__subtitle {
@@ -978,11 +943,11 @@
   max-height: 220px;
 }
 
-.baiten-sheet--sports .baiten-inner-photo img {
+.baiten-viewer[data-photo-treatment="color"] .baiten-inner-photo img {
   filter: none;
 }
 
-.baiten-sheet--culture .baiten-inner-photo img {
+.baiten-viewer[data-photo-treatment="warm"] .baiten-inner-photo img {
   filter: sepia(0.14) contrast(1.06);
 }
 
@@ -1144,18 +1109,14 @@
 }
 
 .baiten-figure th {
-  background: rgba(27, 26, 24, 0.12);
-  font-weight: 700;
+  background: var(--baiten-accent-soft, rgba(27, 26, 24, 0.12));
+  color: var(--baiten-accent-ink, #1b1a18);
+  font-weight: 800;
 }
 
-.baiten-sheet--sports .baiten-figure th {
-  background: #b91c1c;
+.baiten-viewer[data-masthead-variant="solid-banner"] .baiten-figure th {
+  background: var(--baiten-accent, #1b1a18);
   color: #ffffff;
-}
-
-.baiten-sheet--economic .baiten-figure th {
-  background: #234733;
-  color: #f6f3eb;
 }
 
 /* ボトムナビゲーションピル */
@@ -2679,7 +2640,7 @@
 
 .baiten-photo-overlay__headline {
   margin: 0;
-  font-family: var(--baiten-sans);
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
   font-size: 38px;
   font-weight: 900;
   line-height: 1.04;
@@ -2688,7 +2649,7 @@
   -webkit-text-stroke: 1.4px #111111;
   text-shadow:
     0 0 2px #111111,
-    2px 2px 0 #b81118,
+    2px 2px 0 var(--baiten-accent, #b81118),
     -2px -2px 0 #111111,
     2px -2px 0 #111111,
     -2px 2px 0 #111111,
@@ -2699,7 +2660,7 @@
   font-size: 24px;
 }
 
-.baiten-photo-overlay-stage--sports-yellow .baiten-photo-overlay__headline {
+.baiten-photo-overlay-stage--highlight .baiten-photo-overlay__headline {
   color: #ffe638;
   text-shadow:
     2px 2px 0 #111111,
@@ -2869,10 +2830,7 @@
   );
   padding: 20px 28px 18px;
   box-sizing: border-box;
-}
-
-.baiten-clipping-sheet--economic {
-  background-color: #f3ecd8;
+  background-color: var(--baiten-paper-tint, #ece7dc);
 }
 
 .baiten-clipping-header {
@@ -2898,17 +2856,13 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background: #1b1a18;
+  background: var(--baiten-accent, #1b1a18);
   color: #f6f3eb;
   font-family: var(--baiten-sans);
   font-size: 11.5px;
   font-weight: 800;
   padding: 3px 9px;
   letter-spacing: 0.06em;
-}
-
-.baiten-clipping-sheet--sports .baiten-clipping-stamp {
-  background: #c71a22;
 }
 
 .baiten-clipping-pub {
@@ -3018,12 +2972,8 @@
   font-family: var(--baiten-sans);
   font-size: 12px;
   font-weight: 800;
-  color: #3b5b78;
+  color: var(--baiten-accent, #3b5b78);
   margin-bottom: 4px;
-}
-
-.baiten-clipping-sheet--sports .baiten-clipping-kicker {
-  color: #c71a22;
 }
 
 .baiten-clipping-title {
@@ -3396,7 +3346,7 @@
   max-height: 62px;
 }
 
-/* 12段組一面：右上3段コンパクト題字ボックス */
+/* 12段組一面：右上4段ぶち抜き題字（全ジャンル統一・CSSトークン駆動） */
 .baiten-12dan-masthead {
   box-sizing: border-box;
   direction: ltr;
@@ -3404,99 +3354,132 @@
   min-height: 0;
   overflow: hidden;
   display: flex;
-  flex-direction: row-reverse;
   align-items: stretch;
   justify-content: center;
-  gap: 5px;
-  padding: 2px 2px 5px 6px;
+  padding: 2px 1px 6px 5px;
   border-bottom: 1.5px solid #1b1a18;
   border-left: 1.5px solid #1b1a18;
 }
 
 .baiten-12dan-masthead__box {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  border: 2px solid #1b1a18;
-  outline: 1px solid #1b1a18;
-  outline-offset: -4px;
-  padding: 8px 4px;
+  border: 2px solid var(--baiten-masthead-border, #1b1a18);
+  outline: 1px solid var(--baiten-masthead-outline, #1b1a18);
+  outline-offset: -5px;
+  padding: 12px 5px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  background: rgba(255, 255, 255, 0.3);
+  background: var(--baiten-masthead-bg, rgba(44, 70, 99, 0.13));
+  color: var(--baiten-masthead-fg, #141b22);
+  overflow: hidden;
 }
 
-.baiten-12dan-masthead--sports .baiten-12dan-masthead__box {
-  background: linear-gradient(180deg, #b8121a 0%, #d81b24 100%);
-  border-color: #820c12;
-  outline-color: rgba(255, 255, 255, 0.72);
-  color: #ffffff;
-  justify-content: center;
+.baiten-12dan-masthead[data-masthead-variant="minimal-rule"]
+  .baiten-12dan-masthead__box {
+  border-width: 1.5px;
+  outline: 0;
+  border-top: 4px solid var(--baiten-accent, #1b1a18);
 }
 
-.baiten-12dan-masthead--economic .baiten-12dan-masthead__box {
-  border-color: #1d3c2b;
-  outline-color: #1d3c2b;
-  color: #173324;
-  background: rgba(29, 60, 43, 0.06);
+/* 題字背景の繊細な地紋（斜線・網点・格子紋） */
+.baiten-12dan-masthead[data-masthead-pattern="diagonal"]
+  .baiten-12dan-masthead__box::before,
+.baiten-masthead-box[data-masthead-pattern="diagonal"]::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    currentColor 0px,
+    currentColor 0.8px,
+    transparent 0.8px,
+    transparent 5px
+  );
+  opacity: 0.09;
 }
 
-.baiten-12dan-masthead--culture .baiten-12dan-masthead__box {
-  border-color: #213047;
-  outline-color: #213047;
-  color: #1b273b;
+.baiten-12dan-masthead[data-masthead-pattern="dots"]
+  .baiten-12dan-masthead__box::before,
+.baiten-masthead-box[data-masthead-pattern="dots"]::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background-image: radial-gradient(currentColor 0.75px, transparent 0.75px);
+  background-size: 5px 5px;
+  opacity: 0.12;
+}
+
+.baiten-12dan-masthead[data-masthead-pattern="lattice"]
+  .baiten-12dan-masthead__box::before,
+.baiten-masthead-box[data-masthead-pattern="lattice"]::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      currentColor 0px,
+      currentColor 0.6px,
+      transparent 0.6px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      currentColor 0px,
+      currentColor 0.6px,
+      transparent 0.6px,
+      transparent 6px
+    );
+  opacity: 0.12;
 }
 
 .baiten-12dan-masthead__title {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   writing-mode: vertical-rl;
   text-orientation: upright;
-  font-family: var(--baiten-serif);
-  font-size: 19px;
+  font-family: var(--baiten-masthead-font, var(--baiten-serif));
+  font-size: var(--baiten-masthead-title-size, 25px);
   font-weight: 900;
-  letter-spacing: 0.14em;
-  line-height: 1.05;
+  letter-spacing: 0.12em;
+  line-height: 1.04;
 }
 
-.baiten-12dan-masthead--sports .baiten-12dan-masthead__title {
-  font-family: var(--baiten-sans);
-  font-size: 17.5px;
-  letter-spacing: 0.08em;
+.baiten-12dan-masthead[data-masthead-variant="solid-banner"]
+  .baiten-12dan-masthead__title {
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.36);
 }
 
 .baiten-12dan-masthead__page {
+  position: relative;
+  z-index: 1;
   writing-mode: horizontal-tb;
   text-orientation: mixed;
   font-family: var(--baiten-sans);
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 800;
   border-top: 1px solid currentColor;
-  padding-top: 3px;
-  letter-spacing: 0.16em;
+  padding-top: 4px;
+  margin-top: 4px;
+  letter-spacing: 0.18em;
   text-align: center;
-  width: 78%;
-}
-
-.baiten-12dan-masthead__meta {
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  direction: ltr;
-  font-family: var(--baiten-sans);
-  font-size: 7.4px;
-  font-weight: 600;
-  color: #36332e;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 3px 1px;
-  border-left: 1px solid rgba(27, 26, 24, 0.3);
+  width: 74%;
   flex-shrink: 0;
 }
 
-/* 12段組一面：題字直下「きょうの紙面」クリック可能面送りインデックス */
+/* 12段組一面：題字直下2段「きょうの紙面」クリック可能面送りインデックス */
 .baiten-12dan-index {
   box-sizing: border-box;
   min-width: 0;
@@ -3506,32 +3489,20 @@
   background: rgba(27, 26, 24, 0.045);
   display: flex;
   flex-direction: column;
-  padding: 4px 5px;
-  gap: 3px;
+  padding: 3px 4px;
+  gap: 2px;
 }
 
 .baiten-12dan-index__head {
   font-family: var(--baiten-sans);
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 900;
   letter-spacing: 0.08em;
   text-align: center;
-  background: #1b1a18;
+  background: var(--baiten-accent, #1b1a18);
   color: #f6f3eb;
   padding: 2px 3px;
   flex-shrink: 0;
-}
-
-.baiten-sheet--sports .baiten-12dan-index__head {
-  background: #c71a22;
-}
-
-.baiten-sheet--economic .baiten-12dan-index__head {
-  background: #1d3c2b;
-}
-
-.baiten-sheet--culture .baiten-12dan-index__head {
-  background: #213047;
 }
 
 .baiten-12dan-index__list {
@@ -3540,7 +3511,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -3548,7 +3519,7 @@
 
 .baiten-12dan-index__item {
   border-bottom: 1px dotted rgba(27, 26, 24, 0.34);
-  padding-bottom: 2px;
+  padding-bottom: 1.5px;
 }
 
 .baiten-12dan-index__item:last-child {
@@ -3560,12 +3531,12 @@
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 1px 0;
+  padding: 0.5px 0;
   text-align: left;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0.5px;
   color: #1b1a18;
 }
 
@@ -3575,24 +3546,16 @@
 
 .baiten-12dan-index__page {
   font-family: var(--baiten-sans);
-  font-size: 7.4px;
+  font-size: 7.2px;
   font-weight: 900;
-  color: #3b5b78;
-}
-
-.baiten-sheet--sports .baiten-12dan-index__page {
-  color: #c71a22;
-}
-
-.baiten-sheet--economic .baiten-12dan-index__page {
-  color: #1d3c2b;
+  color: var(--baiten-accent, #3b5b78);
 }
 
 .baiten-12dan-index__title {
   font-family: var(--baiten-serif);
-  font-size: 8.2px;
+  font-size: 7.6px;
   font-weight: 700;
-  line-height: 1.24;
+  line-height: 1.18;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -3684,12 +3647,17 @@
   text-indent: 1em;
 }
 
-/* スポーツ紙 T字型 上部横帯バナー */
-.baiten-sports-tbar {
+/* 写真重ね大型ブロック用 T字型上部横帯バナー（全ジャンル共通・アクセント連動） */
+.baiten-overlay-tbar {
   border: 0;
   width: 100%;
   padding: 4px 8px;
-  background: linear-gradient(90deg, #b8121a 0%, #dc1e27 55%, #161616 100%);
+  background: linear-gradient(
+    90deg,
+    var(--baiten-accent-dark, #1b1a18) 0%,
+    var(--baiten-accent, #2c4663) 55%,
+    #161616 100%
+  );
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -3702,7 +3670,7 @@
   box-sizing: border-box;
 }
 
-.baiten-sports-tbar__badge {
+.baiten-overlay-tbar__badge {
   background: #ffe638;
   color: #111111;
   font-family: var(--baiten-sans);
@@ -3713,7 +3681,7 @@
   flex-shrink: 0;
 }
 
-.baiten-sports-tbar__text {
+.baiten-overlay-tbar__text {
   font-family: var(--baiten-sans);
   font-size: 11px;
   font-weight: 900;

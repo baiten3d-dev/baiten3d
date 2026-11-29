@@ -2,9 +2,19 @@
 title: グリモアスポーツ
 category: スポーツ・速報
 format: newspaper
-theme: sports
+theme: bold
 scene: morning-table
 order: 2
+accentColor: "#c71a22"
+paperTint: "#efeae0"
+photoTreatment: color
+headlineFont: sans
+kioskPreview: impact
+masthead:
+  variant: solid-banner
+  pattern: none
+  font: sans
+  showPageLabel: false
 description: 速報・試合結果・データ分析を迫力の見出しとカラー写真で届けるスポーツ紙
 startingIssueNumber: 142
 articlesPerEdition: 16
