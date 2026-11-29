@@ -153,7 +153,7 @@ function paintFullBleedDirect(
 }
 
 /**
- * Grimoire3D の pageInk 方式にならい、実ブラウザ上のページ DOM を
+ * 実ブラウザ上のページ DOM を
  * 実ピクセルのまま高精細キャンバスへ写し取る。
  *
  * - `surface === "newsprint"`: 新聞古紙繊維タイルを合成

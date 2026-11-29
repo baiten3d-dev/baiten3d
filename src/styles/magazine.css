@@ -1212,7 +1212,7 @@
   background: rgba(240, 236, 226, 0.5);
 }
 
-/* ── Grimoire3D 準拠：1ページ内スクロール領域 ── */
+/* ── 1ページ内スクロール領域 ── */
 .baiten-mag-scroll-wrap {
   position: relative;
   flex: 1;

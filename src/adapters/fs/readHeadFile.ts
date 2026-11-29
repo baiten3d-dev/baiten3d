@@ -107,7 +107,7 @@ function isInsideProject(projectDir: string, targetPath: string): boolean {
 }
 
 /**
- * Grimoire3D 互換の `headFile` 読み込み・検証ヘルパー。
+ * `headFile` 読み込み・検証ヘルパー。
  *
  * `baiten.yml` の `headFile`（例: `head.html`）から Google Tag Manager や
  * サイト所有権確認タグなどの HTML フラグメントを読み込み、安全性を検証して返す。

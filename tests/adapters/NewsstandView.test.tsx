@@ -80,12 +80,12 @@ describe("NewsstandView", () => {
 
   it("navigation 設定で親サイト戻り導線・補助リンク・フッターを表示し、未設定時は表示しない", () => {
     const { rerender } = render(<NewsstandView site={site} />);
-    expect(screen.queryByRole("link", { name: "別荘へ戻る" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "ホームへ戻る" })).toBeNull();
 
     rerender(
       <NewsstandView
         navigation={{
-          parentLink: { label: "別荘へ戻る", href: "/" },
+          parentLink: { label: "ホームへ戻る", href: "/" },
           headerLinks: [{ label: "書庫", href: "/library/" }],
           footer: {
             text: "© 2026 Example",
@@ -95,7 +95,7 @@ describe("NewsstandView", () => {
         site={site}
       />
     );
-    expect(screen.getByRole("link", { name: "別荘へ戻る" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "ホームへ戻る" })).toHaveAttribute(
       "href",
       "/"
     );

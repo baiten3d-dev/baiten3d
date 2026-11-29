@@ -133,7 +133,7 @@ export interface NewspaperViewerProps {
  * - 記事クリックは別ページ遷移させず「新聞切り抜きライトボックス」を紙面上へ展開し、
  *   写真・図表クリックは「図表ライトボックス」で全体表示（どちらも枠外クリック／タップで即閉）。
  * - 紙面めくりは実紙面 DOM をキャプチャし、弧長保存の 3D 物理しなりメッシュ＋動的落とし影で
- *   Grimoire3D 相当のぴったり重なるページめくりを実現。
+ *   ぴったり重なる滑らかな 3D ページめくりを実現。
  */
 export function NewspaperViewer(props: NewspaperViewerProps): JSX.Element {
   if (props.publication.config.format === "magazine") {

@@ -13,7 +13,7 @@ import { readHeadFile } from "../../src/adapters/fs/readHeadFile";
 import { buildStaticSite } from "../../src/adapters/static/buildStaticSite";
 import { serveStaticSite } from "../../src/adapters/static/serveStaticSite";
 
-describe("headFile（Grimoire3D 互換 <head> 追記）", () => {
+describe("headFile（<head> 追記）", () => {
   it("有効な GTM script・meta・link・style・コメントを読み込み、BOMを除去する", async () => {
     const dir = await mkdtemp(join(tmpdir(), "baiten3d-head-ok-"));
     try {
