@@ -44,6 +44,7 @@ import newsprintTileUrl from "../../site/art/newsprint-grain-tile.webp";
 import spreadPlateUrl from "../../site/art/spread-newsprint-blank.webp";
 import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
+import { MagazineViewer } from "./MagazineViewer";
 import { NewspaperClippingModal } from "./NewspaperClippingModal";
 import { NewspaperTurn3D } from "./NewspaperTurn3D";
 import { OpticalLoupe } from "./OpticalLoupe";
@@ -121,7 +122,14 @@ export interface NewspaperViewerProps {
  * - 紙面めくりは実紙面 DOM をキャプチャし、弧長保存の 3D 物理しなりメッシュ＋動的落とし影で
  *   Grimoire3D 相当のぴったり重なるページめくりを実現。
  */
-export function NewspaperViewer({
+export function NewspaperViewer(props: NewspaperViewerProps): JSX.Element {
+  if (props.publication.config.format === "magazine") {
+    return <MagazineViewer {...props} />;
+  }
+  return <BroadsheetNewspaperViewer {...props} />;
+}
+
+function BroadsheetNewspaperViewer({
   publication,
   assetBase = "./",
   initialEditionId,

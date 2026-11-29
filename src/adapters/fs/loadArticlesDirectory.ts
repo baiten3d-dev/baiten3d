@@ -8,22 +8,28 @@ import {
 } from "../../application/composeSite";
 import type {
   Article,
+  BindingStyle,
   BlockRole,
   BlockSpec,
   ComposedSite,
+  CoverLogoStyle,
   EditionKind,
   EditionSpec,
   KioskPreviewVariant,
+  MagazineCoverSpec,
   MastheadPattern,
   MastheadSpec,
   MastheadVariant,
   NewspaperTheme,
+  PaperFinish,
   PhotoTreatment,
   PublicationConfig,
   PublicationFormat,
+  ReadingDirection,
   ReadingScene,
   SheetSpec,
   TypographyTone,
+  WritingMode,
 } from "../../domain/types";
 import {
   MarkdownParseError,
@@ -83,6 +89,22 @@ const VALID_KIOSK_PREVIEWS = new Set<KioskPreviewVariant>([
   "broadsheet",
   "impact",
   "ledger",
+]);
+const VALID_WRITING_MODES = new Set<WritingMode>([
+  "vertical-rl",
+  "horizontal-tb",
+]);
+const VALID_READING_DIRECTIONS = new Set<ReadingDirection>(["rtl", "ltr"]);
+const VALID_PAPER_FINISHES = new Set<PaperFinish>([
+  "matte",
+  "glossy",
+  "uncoated",
+]);
+const VALID_BINDINGS = new Set<BindingStyle>(["perfect", "saddle"]);
+const VALID_COVER_LOGO_STYLES = new Set<CoverLogoStyle>([
+  "bold-banner",
+  "editorial-serif",
+  "vertical-stamp",
 ]);
 const VALID_SCENES = new Set<ReadingScene>([
   "morning-table",
@@ -199,6 +221,22 @@ async function loadPublicationDirectory(
   const pubAssets: ReferencedAsset[] = [];
   const seenAssets = new Set<string>();
 
+  // 雑誌表紙など媒体設定で参照するローカルアセットも存在検証・コピー対象へ登録する
+  if (config.cover?.heroImage && isLocalAssetPath(config.cover.heroImage)) {
+    const absPath = resolve(pubDir, config.cover.heroImage);
+    await assertAssetExists(
+      absPath,
+      indexFile ? join(pubDir, indexFile) : pubDir,
+      config.cover.heroImage
+    );
+    seenAssets.add(absPath);
+    pubAssets.push({
+      publicationId: pubId,
+      relativePath: config.cover.heroImage.replace(/^\.\//, ""),
+      absolutePath: absPath,
+    });
+  }
+
   for (const fileName of articleFiles) {
     const fullPath = join(pubDir, fileName);
     const raw = await readFile(fullPath, "utf8");
@@ -268,6 +306,47 @@ async function parsePublicationIndex(
     format,
     theme,
     scene,
+    writingMode:
+      data.writingMode !== undefined
+        ? parseEnum(
+            data.writingMode,
+            VALID_WRITING_MODES,
+            "horizontal-tb",
+            indexPath,
+            "writingMode"
+          )
+        : undefined,
+    readingDirection:
+      data.readingDirection !== undefined
+        ? parseEnum(
+            data.readingDirection,
+            VALID_READING_DIRECTIONS,
+            "ltr",
+            indexPath,
+            "readingDirection"
+          )
+        : undefined,
+    paperFinish:
+      data.paperFinish !== undefined
+        ? parseEnum(
+            data.paperFinish,
+            VALID_PAPER_FINISHES,
+            "matte",
+            indexPath,
+            "paperFinish"
+          )
+        : undefined,
+    binding:
+      data.binding !== undefined
+        ? parseEnum(
+            data.binding,
+            VALID_BINDINGS,
+            "perfect",
+            indexPath,
+            "binding"
+          )
+        : undefined,
+    cover: parseMagazineCoverSpec(data.cover, indexPath),
     order: typeof data.order === "number" ? data.order : undefined,
     description:
       typeof data.description === "string"
@@ -320,6 +399,53 @@ async function parsePublicationIndex(
         : undefined,
     sheets: parseSheetSpecs(data.sheets, indexPath),
     editions: parseEditionSpecs(data.editions, indexPath),
+  };
+}
+
+function parseMagazineCoverSpec(
+  raw: unknown,
+  filePath: string
+): MagazineCoverSpec | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new MarkdownParseError(
+      filePath,
+      "cover はオブジェクト形式で記述してください"
+    );
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    heroImage:
+      typeof obj.heroImage === "string" && obj.heroImage.trim()
+        ? obj.heroImage.trim()
+        : undefined,
+    logoStyle:
+      obj.logoStyle !== undefined
+        ? parseEnum(
+            obj.logoStyle,
+            VALID_COVER_LOGO_STYLES,
+            "bold-banner",
+            filePath,
+            "cover.logoStyle"
+          )
+        : undefined,
+    tagline:
+      typeof obj.tagline === "string" && obj.tagline.trim()
+        ? obj.tagline.trim()
+        : undefined,
+    sublines: Array.isArray(obj.sublines)
+      ? obj.sublines
+          .filter((x): x is string => typeof x === "string" && x.trim() !== "")
+          .map((x) => x.trim())
+      : undefined,
+    badge:
+      typeof obj.badge === "string" && obj.badge.trim()
+        ? obj.badge.trim()
+        : undefined,
+    overlayColor:
+      typeof obj.overlayColor === "string" && obj.overlayColor.trim()
+        ? obj.overlayColor.trim()
+        : undefined,
   };
 }
 
@@ -431,6 +557,10 @@ function parseSheetSpecs(
     return {
       page,
       template: typeof obj.template === "string" ? obj.template : undefined,
+      sectionLabel:
+        typeof obj.sectionLabel === "string" && obj.sectionLabel.trim()
+          ? obj.sectionLabel.trim()
+          : undefined,
       columns:
         typeof obj.columns === "number" && obj.columns >= 1 && obj.columns <= 12
           ? Math.round(obj.columns)
@@ -581,6 +711,11 @@ function collectLocalImageRefs(article: Article): string[] {
   const refs: string[] = [];
   if (article.heroImage && isLocalAssetPath(article.heroImage)) {
     refs.push(article.heroImage);
+  }
+  for (const page of article.pages ?? []) {
+    if (page.src && isLocalAssetPath(page.src)) {
+      refs.push(page.src);
+    }
   }
   for (const figure of article.figures ?? []) {
     if (figure.src && isLocalAssetPath(figure.src)) {

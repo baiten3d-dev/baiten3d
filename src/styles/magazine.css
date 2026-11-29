@@ -1,0 +1,850 @@
+/* ── 雑誌・週刊誌・1ページ1画像（漫画／写真集）モード ── */
+
+.baiten-viewer--magazine .baiten-bottom-pill__turn-btn--accent {
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-weight: 700;
+}
+
+.baiten-viewer--magazine .baiten-bottom-pill__turn-btn--accent:hover {
+  filter: brightness(1.12);
+}
+
+.baiten-viewer--magazine .baiten-stage.is-magnifier-active,
+.baiten-viewer--magazine .baiten-stage.is-magnifier-active * {
+  cursor: none !important;
+}
+
+/* ── 机上の閉じた雑誌表紙（初期表示） ── */
+.baiten-mag-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 3px 6px 6px 3px;
+  overflow: hidden;
+  cursor: pointer;
+  background: linear-gradient(
+    160deg,
+    var(--baiten-accent, #1d4ed8) 0%,
+    var(--baiten-accent-dark, #132c75) 100%
+  );
+  color: #ffffff;
+  text-align: left;
+  box-shadow:
+    6px 0 0 #efede7,
+    10px 2px 0 #dcd8ce,
+    13px 4px 0 #c9c4b8,
+    0 30px 64px rgba(0, 0, 0, 0.56);
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms ease;
+}
+
+.baiten-mag-cover[data-reading-direction="rtl"] {
+  border-radius: 6px 3px 3px 6px;
+  box-shadow:
+    -6px 0 0 #efede7,
+    -10px 2px 0 #dcd8ce,
+    -13px 4px 0 #c9c4b8,
+    0 30px 64px rgba(0, 0, 0, 0.56);
+}
+
+.baiten-mag-cover:hover {
+  transform: translateY(-4px);
+}
+
+.baiten-mag-cover__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.baiten-mag-cover__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 12, 18, 0.58) 0%,
+    rgba(10, 12, 18, 0.12) 32%,
+    rgba(10, 12, 18, 0.18) 60%,
+    rgba(10, 12, 18, 0.84) 100%
+  );
+  pointer-events: none;
+}
+
+.baiten-mag-cover__sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    120deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.04) 26%,
+    transparent 50%
+  );
+  pointer-events: none;
+}
+
+.baiten-mag-cover[data-paper-finish="glossy"] .baiten-mag-cover__sheen {
+  background: linear-gradient(
+    120deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.08) 30%,
+    transparent 54%
+  );
+}
+
+.baiten-mag-cover__spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 24px;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(255, 255, 255, 0.2) 34%,
+    rgba(0, 0, 0, 0.18) 64%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.baiten-mag-cover[data-reading-direction="rtl"] .baiten-mag-cover__spine {
+  left: auto;
+  right: 0;
+  transform: scaleX(-1);
+}
+
+.baiten-mag-cover__inner {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 40px 44px 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.baiten-mag-cover__header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.baiten-mag-cover__logo {
+  margin: 0;
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+
+.baiten-mag-cover--vertical-stamp .baiten-mag-cover__logo {
+  background: linear-gradient(
+    90deg,
+    var(--baiten-accent-dark, #8b1116) 0%,
+    var(--baiten-accent, #c71a22) 100%
+  );
+  color: #ffe866;
+  padding: 12px 18px;
+  font-size: 56px;
+  text-align: center;
+  border-radius: 3px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.baiten-mag-cover--editorial-serif .baiten-mag-cover__logo {
+  font-family: var(--baiten-serif);
+  letter-spacing: 0.12em;
+}
+
+.baiten-mag-cover__badge {
+  align-self: flex-end;
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+  font-family: var(--baiten-sans);
+  font-size: 16px;
+  font-weight: 800;
+  padding: 5px 16px;
+  border-radius: 999px;
+  letter-spacing: 0.06em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+}
+
+.baiten-mag-cover__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.baiten-mag-cover__tagline {
+  margin: 0;
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1.24;
+  color: #ffffff;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.78);
+}
+
+.baiten-mag-cover__sublines {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 16px;
+  border-left: 5px solid var(--baiten-accent, #3b82f6);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--baiten-sans);
+  font-size: 19px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+}
+
+/* 表紙を開く角のめくりヒント */
+.baiten-mag-cover__corner-curl {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 68px;
+  height: 68px;
+  background: linear-gradient(
+    135deg,
+    transparent 48%,
+    rgba(0, 0, 0, 0.28) 50%,
+    #f6f4ef 53%,
+    #e5e1d8 100%
+  );
+  box-shadow: -6px -6px 14px rgba(0, 0, 0, 0.26);
+  transition:
+    width 220ms ease,
+    height 220ms ease;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.baiten-mag-cover[data-reading-direction="rtl"] .baiten-mag-cover__corner-curl {
+  right: auto;
+  left: 0;
+  transform: scaleX(-1);
+}
+
+.baiten-mag-cover:hover .baiten-mag-cover__corner-curl {
+  width: 88px;
+  height: 88px;
+}
+
+/* ── 開いた雑誌見開き（断裁された上質／コート紙＋中央綴じ目＋ページ厚みスタック） ── */
+.baiten-mag-book {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--baiten-paper-tint, #f8f7f3);
+  border-radius: 3px;
+  box-shadow:
+    -7px 0 0 #eceae4,
+    -11px 2px 0 #d8d4ca,
+    7px 0 0 #eceae4,
+    11px 2px 0 #d8d4ca,
+    0 28px 64px rgba(0, 0, 0, 0.56);
+  overflow: visible;
+}
+
+.baiten-mag-book.is-mobile {
+  grid-template-columns: 1fr;
+  box-shadow:
+    4px 0 0 #eceae4,
+    7px 2px 0 #d8d4ca,
+    0 22px 46px rgba(0, 0, 0, 0.48);
+}
+
+.baiten-mag-gutter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 54px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    rgba(24, 20, 16, 0) 0%,
+    rgba(24, 20, 16, 0.08) 32%,
+    rgba(24, 20, 16, 0.24) 49%,
+    rgba(255, 255, 255, 0.14) 51%,
+    rgba(24, 20, 16, 0.18) 54%,
+    rgba(24, 20, 16, 0.06) 72%,
+    rgba(24, 20, 16, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 8;
+}
+
+/* 中綴じ（週刊誌等）のホチキス針ディテール */
+.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::before,
+.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 3px;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: linear-gradient(180deg, #d8dde4 0%, #8c939c 55%, #5b6169 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+}
+
+.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::before {
+  top: 24%;
+}
+
+.baiten-mag-book[data-binding="saddle-stitch"] .baiten-mag-gutter::after {
+  bottom: 24%;
+}
+
+.baiten-mag-page {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--baiten-paper-tint, #f8f7f3);
+  box-sizing: border-box;
+}
+
+.baiten-mag-page__endpaper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(27, 26, 24, 0.28);
+  font-family: var(--baiten-serif);
+  font-size: 20px;
+  letter-spacing: 0.2em;
+}
+
+.baiten-mag-sheet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 28px 34px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #1c1b18;
+  overflow: hidden;
+}
+
+.baiten-mag-sheet--left {
+  padding-right: 42px;
+}
+
+.baiten-mag-sheet--right {
+  padding-left: 42px;
+}
+
+/* ── 全面1画像ページ（漫画・写真集・グラビア） ── */
+.baiten-mag-sheet--full-bleed {
+  padding: 0;
+  gap: 0;
+  background: #fcfbf8;
+}
+
+.baiten-mag-bleed-figure {
+  position: relative;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  cursor: zoom-in;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fcfbf8;
+}
+
+.baiten-mag-bleed-figure img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.baiten-mag-bleed-caption {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  padding: 6px 12px;
+  background: rgba(16, 15, 13, 0.72);
+  color: #f6f4ee;
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  border-radius: 4px;
+}
+
+.baiten-mag-folio--bleed {
+  position: absolute;
+  bottom: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #2c2a26;
+  font-size: 11px;
+  z-index: 4;
+}
+
+.baiten-mag-sheet--left .baiten-mag-folio--bleed {
+  left: 14px;
+}
+
+.baiten-mag-sheet--right .baiten-mag-folio--bleed {
+  right: 14px;
+}
+
+/* ── ランニングヘッダー＆フッター ── */
+.baiten-mag-running {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--baiten-sans);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(28, 27, 24, 0.56);
+  border-bottom: 1px solid rgba(28, 27, 24, 0.18);
+  padding-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.baiten-mag-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+  border-top: 1px solid rgba(28, 27, 24, 0.12);
+  flex-shrink: 0;
+}
+
+.baiten-mag-sheet--left .baiten-mag-footer {
+  justify-content: flex-start;
+}
+
+.baiten-mag-folio {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgba(28, 27, 24, 0.62);
+}
+
+/* ── 目次ページ（magazine-toc） ── */
+.baiten-mag-toc__head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  border-bottom: 3px solid var(--baiten-accent, #1d4ed8);
+  padding-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.baiten-mag-toc__kicker {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: var(--baiten-accent, #1d4ed8);
+}
+
+.baiten-mag-toc__title {
+  margin: 0;
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.baiten-mag-toc__issue {
+  margin-left: auto;
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(28, 27, 24, 0.62);
+}
+
+.baiten-mag-toc__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.baiten-mag-toc__item {
+  border-bottom: 1px solid rgba(28, 27, 24, 0.12);
+  padding-bottom: 10px;
+}
+
+.baiten-mag-toc__btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  border-radius: 6px;
+  transition: background 150ms ease;
+}
+
+.baiten-mag-toc__btn:hover {
+  background: var(--baiten-accent-soft, rgba(29, 78, 216, 0.08));
+}
+
+.baiten-mag-toc__page {
+  font-family: var(--baiten-sans);
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--baiten-accent, #1d4ed8);
+  min-width: 34px;
+}
+
+.baiten-mag-toc__thumb {
+  width: 68px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid rgba(28, 27, 24, 0.16);
+}
+
+.baiten-mag-toc__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.baiten-mag-toc__sec {
+  font-family: var(--baiten-sans);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--baiten-accent, #1d4ed8);
+}
+
+.baiten-mag-toc__article {
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.28;
+}
+
+.baiten-mag-toc__sub {
+  font-family: var(--baiten-sans);
+  font-size: 12px;
+  color: rgba(28, 27, 24, 0.65);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 特集・記事ページ本体（横書き / 縦書き統一エンジン） ── */
+.baiten-mag-blocks {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.baiten-mag-article {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  transition: opacity 200ms ease;
+}
+
+.baiten-mag-article--framed {
+  border: 2px solid var(--baiten-accent, #1d4ed8);
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.baiten-mag-article--tinted {
+  background: var(--baiten-accent-soft, rgba(29, 78, 216, 0.08));
+  border-top: 3px solid var(--baiten-accent, #1d4ed8);
+  padding: 14px 16px;
+}
+
+.baiten-mag-photo {
+  margin: 0;
+  flex-shrink: 0;
+  cursor: zoom-in;
+}
+
+.baiten-mag-photo img {
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  display: block;
+  border-radius: 2px;
+}
+
+.baiten-viewer[data-photo-treatment="monochrome"] .baiten-mag-photo img {
+  filter: grayscale(100%) contrast(1.08);
+}
+
+.baiten-viewer[data-photo-treatment="warm"] .baiten-mag-photo img {
+  filter: sepia(0.14) contrast(1.04);
+}
+
+.baiten-mag-photo figcaption {
+  font-family: var(--baiten-sans);
+  font-size: 11px;
+  color: rgba(28, 27, 24, 0.62);
+  margin-top: 5px;
+}
+
+.baiten-mag-article__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.baiten-mag-kicker {
+  align-self: flex-start;
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+  font-family: var(--baiten-sans);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  padding: 3px 10px;
+  border-radius: 2px;
+}
+
+.baiten-mag-title-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.baiten-mag-title {
+  margin: 0;
+  font-family: var(--baiten-headline-font, var(--baiten-sans));
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: #141311;
+}
+
+.baiten-mag-blocks.is-multi .baiten-mag-title {
+  font-size: 21px;
+}
+
+.baiten-mag-subtitle {
+  margin: 0;
+  font-family: var(--baiten-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.48;
+  color: rgba(28, 27, 24, 0.72);
+}
+
+.baiten-mag-figures {
+  flex-shrink: 0;
+}
+
+.baiten-mag-fig-box {
+  width: 100%;
+  border: 1px solid rgba(28, 27, 24, 0.18);
+  background: rgba(255, 255, 255, 0.76);
+  padding: 8px 10px;
+  border-radius: 3px;
+  text-align: left;
+  cursor: zoom-in;
+  font-family: var(--baiten-sans);
+  font-size: 11.5px;
+  color: #1c1b18;
+  overflow: hidden;
+}
+
+.baiten-mag-fig-box table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.baiten-mag-fig-box th {
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+  padding: 4px 6px;
+  text-align: left;
+  font-weight: 800;
+}
+
+.baiten-mag-fig-box td {
+  border-bottom: 1px solid rgba(28, 27, 24, 0.12);
+  padding: 4px 6px;
+}
+
+.baiten-mag-body-btn {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  overflow: hidden;
+}
+
+/* 横書き2段組（月刊誌・デザイン誌・技術誌） */
+.baiten-mag-prose.is-horizontal {
+  height: 100%;
+  column-count: 2;
+  column-gap: 24px;
+  column-fill: auto;
+  font-family: var(--baiten-sans);
+  font-size: 13px;
+  line-height: 1.72;
+  color: #24221f;
+  text-align: justify;
+}
+
+.baiten-mag-blocks.is-multi .baiten-mag-prose.is-horizontal {
+  column-count: 1;
+}
+
+.baiten-mag-prose.is-horizontal p {
+  margin: 0 0 10px;
+}
+
+.baiten-mag-prose.is-horizontal .baiten-mag-subhead {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--baiten-accent-ink, #141311);
+  border-left: 3px solid var(--baiten-accent, #1d4ed8);
+  padding-left: 8px;
+  break-after: avoid;
+}
+
+/* 縦書き多段組（週刊誌・文芸誌・総合誌） */
+.baiten-mag-sheet.is-vertical .baiten-mag-article {
+  display: flex;
+  flex-direction: column;
+}
+
+.baiten-mag-sheet.is-vertical .baiten-mag-title {
+  font-family: var(--baiten-serif);
+  font-size: 28px;
+  border-left: 5px solid var(--baiten-accent, #c71a22);
+  padding-left: 12px;
+}
+
+.baiten-mag-prose.is-vertical {
+  width: 100%;
+  height: 100%;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  direction: ltr;
+  text-align: justify;
+  word-break: break-all;
+  line-break: strict;
+  column-count: 2;
+  column-gap: 18px;
+  column-rule: 1px solid rgba(28, 27, 24, 0.2);
+  column-fill: auto;
+  font-family: var(--baiten-serif);
+  font-size: 12.2px;
+  line-height: 1.66;
+  color: #1f1e1b;
+  overflow: hidden;
+}
+
+.baiten-mag-prose.is-vertical p {
+  margin: 0 0 0 6px;
+  text-indent: 1em;
+}
+
+.baiten-mag-prose.is-vertical .baiten-mag-subhead {
+  margin: 0 4px 0 8px;
+  padding: 4px 3px;
+  font-family: var(--baiten-sans);
+  font-size: 13px;
+  font-weight: 900;
+  background: var(--baiten-accent, #c71a22);
+  color: #ffffff;
+  break-after: avoid;
+}
+
+.baiten-mag-article__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+.baiten-mag-reader-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--baiten-accent, #1d4ed8);
+  background: transparent;
+  color: var(--baiten-accent, #1d4ed8);
+  font-family: var(--baiten-sans);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.baiten-mag-reader-btn:hover {
+  background: var(--baiten-accent, #1d4ed8);
+  color: #ffffff;
+}
+
+.baiten-mag-loupe-host {
+  position: relative;
+}

@@ -284,6 +284,7 @@ function composeExplicitEditions(
     );
     const sheets = composeSheets(
       config.id,
+      config.format,
       spec.sheets ?? [],
       editionArticles,
       warnings
@@ -351,7 +352,13 @@ function composeFrontMatterSpecialEditions(
     const lead = groupArticles[0];
     if (!lead) continue;
     const kind: EditionKind = lead.editionKind ?? "special";
-    const sheets = composeSheets(config.id, [], groupArticles, warnings);
+    const sheets = composeSheets(
+      config.id,
+      config.format,
+      [],
+      groupArticles,
+      warnings
+    );
     editions.push({
       id: editionId,
       kind,
@@ -402,7 +409,13 @@ function composeRegularEditions(
   return chunks.map((chunk, index) => {
     const issueNumber = Math.max(1, topIssueNumber - index);
     const explicitSheets = index === 0 ? (config.sheets ?? []) : [];
-    const sheets = composeSheets(config.id, explicitSheets, chunk, warnings);
+    const sheets = composeSheets(
+      config.id,
+      config.format,
+      explicitSheets,
+      chunk,
+      warnings
+    );
     const lead = sheets[0]?.blocks[0]?.article ?? chunk[0] ?? null;
     const publishedAt =
       chunk[0]?.publishedAt ?? lead?.publishedAt ?? "1970-01-01";
@@ -453,6 +466,7 @@ function selectLatestRegularBatch(
 
 function composeSheets(
   publicationId: string,
+  format: PublicationConfig["format"],
   explicitSheets: readonly SheetSpec[],
   articles: readonly Article[],
   warnings: LayoutWarning[]
@@ -465,18 +479,75 @@ function composeSheets(
   const overflowArticles: Article[] = [];
 
   for (const sheetSpec of explicitSheets) {
+    const template =
+      sheetSpec.template ??
+      (format === "magazine" ? "magazine-feature" : "front-lead");
     const rawBlocks = resolveExplicitBlocks(
       sheetSpec.blocks,
       articlesByFile,
       placedFiles
     );
+
+    if (template === "magazine-toc") {
+      sheets.push({
+        page: sheetSpec.page,
+        template,
+        sectionLabel: sheetSpec.sectionLabel,
+        columns: sheetSpec.columns,
+        rows: sheetSpec.rows,
+        blocks: rawBlocks,
+      });
+      continue;
+    }
+
     if (rawBlocks.length === 0) continue;
 
-    const template = sheetSpec.template ?? "front-lead";
+    // 1ページ1画像（full-bleed-image）または pages[] を持つ記事はページ単位の全面画像シートへ自動展開する
+    if (
+      template === "full-bleed-image" ||
+      (rawBlocks.length === 1 && (rawBlocks[0]?.article.pages?.length ?? 0) > 0)
+    ) {
+      let currentPage = sheetSpec.page;
+      for (const block of rawBlocks) {
+        const pageImages = block.article.pages;
+        if (pageImages && pageImages.length > 0) {
+          for (const pageImage of pageImages) {
+            sheets.push({
+              page: currentPage,
+              template: "full-bleed-image",
+              sectionLabel: sheetSpec.sectionLabel ?? block.article.kicker,
+              blocks: [{ ...block, pageImage }],
+            });
+            currentPage += 1;
+          }
+        } else if (block.article.heroImage) {
+          sheets.push({
+            page: currentPage,
+            template: "full-bleed-image",
+            sectionLabel: sheetSpec.sectionLabel ?? block.article.kicker,
+            blocks: [
+              {
+                ...block,
+                pageImage: {
+                  src: block.article.heroImage,
+                  alt: block.article.heroCaption ?? block.article.title,
+                  caption: block.article.heroCaption,
+                },
+              },
+            ],
+          });
+          currentPage += 1;
+        }
+      }
+      continue;
+    }
+
+    const isMagazineTemplate = template.startsWith("magazine-");
     const isGridValidated =
-      template !== "front-lead" ||
-      sheetSpec.columns !== undefined ||
-      sheetSpec.rows !== undefined;
+      !isMagazineTemplate &&
+      (template !== "front-lead" ||
+        sheetSpec.columns !== undefined ||
+        sheetSpec.rows !== undefined);
 
     if (isGridValidated) {
       const cols = resolveSheetColumns(sheetSpec, template);
@@ -498,6 +569,7 @@ function composeSheets(
       sheets.push({
         page: sheetSpec.page,
         template,
+        sectionLabel: sheetSpec.sectionLabel,
         columns: cols,
         rows,
         blocks: packed.placed,
@@ -509,6 +581,7 @@ function composeSheets(
       sheets.push({
         page: sheetSpec.page,
         template,
+        sectionLabel: sheetSpec.sectionLabel,
         columns: sheetSpec.columns,
         rows: sheetSpec.rows,
         blocks: rawBlocks,
@@ -522,7 +595,11 @@ function composeSheets(
       articles.filter((article) => !placedFiles.has(article.file))
     ),
   ];
-  const autoSheets = composeRemainingSheets(remaining, nextPageNumber(sheets));
+  const autoSheets = composeRemainingSheets(
+    remaining,
+    nextPageNumber(sheets),
+    format
+  );
 
   return [...sheets, ...autoSheets].sort((a, b) => a.page - b.page);
 }
@@ -632,10 +709,46 @@ function nextPageNumber(sheets: readonly ComposedSheet[]): number {
 
 function composeRemainingSheets(
   articles: readonly Article[],
-  startPage: number
+  startPage: number,
+  format: PublicationConfig["format"]
 ): ComposedSheet[] {
   const sheets: ComposedSheet[] = [];
   let page = startPage;
+
+  if (format === "magazine") {
+    for (const article of articles) {
+      if (article.pages && article.pages.length > 0) {
+        const baseBlock = createPlacedBlock(article, {
+          file: article.file,
+          role: "lead",
+        });
+        for (const pageImage of article.pages) {
+          sheets.push({
+            page,
+            template: "full-bleed-image",
+            sectionLabel: article.kicker,
+            blocks: [{ ...baseBlock, pageImage }],
+          });
+          page += 1;
+        }
+        continue;
+      }
+
+      sheets.push({
+        page,
+        template: article.heroImage ? "magazine-feature" : "magazine-editorial",
+        sectionLabel: article.kicker,
+        blocks: [
+          createPlacedBlock(article, {
+            file: article.file,
+            role: page === 1 ? "lead" : "standard",
+          }),
+        ],
+      });
+      page += 1;
+    }
+    return sheets;
+  }
 
   for (let i = 0; i < articles.length; i += DEFAULT_BLOCKS_PER_SHEET) {
     const chunk = articles.slice(i, i + DEFAULT_BLOCKS_PER_SHEET);
@@ -687,9 +800,12 @@ function countArticlesInSheets(sheets: readonly ComposedSheet[]): number {
 }
 
 function resolveWritingMode(config: PublicationConfig): WritingMode {
+  if (config.writingMode) return config.writingMode;
   return config.format === "newspaper" ? "vertical-rl" : "horizontal-tb";
 }
 
 function resolveReadingDirection(config: PublicationConfig): ReadingDirection {
+  if (config.readingDirection) return config.readingDirection;
+  if (config.writingMode === "vertical-rl") return "rtl";
   return config.format === "newspaper" ? "rtl" : "ltr";
 }

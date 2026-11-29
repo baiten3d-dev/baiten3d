@@ -16,6 +16,7 @@ import type {
   EditionKind,
   HeadlineOrientation,
   HeadlineStyle,
+  ImagePageItem,
   ImagePlacement,
   OverlayPosition,
   OverlayTone,
@@ -148,6 +149,7 @@ export async function parseMarkdownArticle(
     figures,
     heroImage: readOptionalString(data.heroImage ?? data.image),
     heroCaption: readOptionalString(data.heroCaption ?? data.imageCaption),
+    pages: readImagePages(data.pages),
     editionId: readOptionalString(data.editionId),
     editionKind: readEditionKind(data.editionKind),
     pinned: data.pinned === true || data.featured === true,
@@ -414,4 +416,24 @@ function readAllowed<T extends string>(
   return typeof raw === "string" && allowed.has(raw as T)
     ? (raw as T)
     : undefined;
+}
+
+function readImagePages(raw: unknown): ImagePageItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: ImagePageItem[] = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim()) {
+      out.push({ src: item.trim() });
+    } else if (item && typeof item === "object" && !Array.isArray(item)) {
+      const obj = item as Record<string, unknown>;
+      if (typeof obj.src === "string" && obj.src.trim()) {
+        out.push({
+          src: obj.src.trim(),
+          alt: readOptionalString(obj.alt),
+          caption: readOptionalString(obj.caption),
+        });
+      }
+    }
+  }
+  return out.length > 0 ? out : undefined;
 }
