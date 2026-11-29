@@ -865,6 +865,7 @@ function buildEditionRecord(
     label,
     title: spec.title,
     publishedAt: spec.publishedAt,
+    displayOnRack: spec.displayOnRack,
     sheets,
     leadArticle,
     articleCount: countArticlesInSheets(sheets),

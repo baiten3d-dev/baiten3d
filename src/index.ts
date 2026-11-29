@@ -25,6 +25,12 @@ export {
   type ResolvedPublicationStyle,
   resolvePublicationStyle,
 } from "./domain/publicationStyle";
+export {
+  chunkRackRows,
+  isSafeNavigationHref,
+  type RackSlotItem,
+  resolveRackSlots,
+} from "./domain/rack";
 export type {
   Article,
   ArticleFigure,
@@ -59,6 +65,9 @@ export type {
   ReadingScene,
   SheetSpec,
   SiteEntryView,
+  SiteFooterConfig,
+  SiteLink,
+  SiteNavigationConfig,
   TypographyTone,
   WritingMode,
 } from "./domain/types";

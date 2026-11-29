@@ -67,6 +67,61 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
 .baiten-kiosk__topbar-left {
   display: flex;
   align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.baiten-pill--parent {
+  text-decoration: none;
+  font-family: var(--baiten-sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 8px 14px;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.baiten-pill--parent:hover,
+.baiten-pill--parent:focus-visible {
+  background: rgba(242, 229, 203, 0.94);
+  color: #1c1b19;
+  outline: none;
+}
+
+.baiten-kiosk__nav-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.baiten-kiosk__nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(24, 26, 30, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f4f1ea;
+  font-family: var(--baiten-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.baiten-kiosk__nav-link:hover,
+.baiten-kiosk__nav-link:focus-visible {
+  background: rgba(242, 229, 203, 0.94);
+  color: #1c1b19;
+  outline: none;
 }
 
 .baiten-kiosk__topbar-center {
@@ -990,6 +1045,74 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
   align-items: flex-end;
   box-sizing: border-box;
   padding: 0 24px;
+}
+
+.baiten-bay-slide.is-multi-row {
+  align-items: flex-start;
+  padding-top: 16px;
+  padding-bottom: 24px;
+}
+
+.baiten-rack-rows {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.baiten-rack-rows.is-multi-row {
+  gap: 34px;
+}
+
+/* 任意フッター（設定時のみ表示。売店ラックでは右下控えめピルで非スクロール収容を維持） */
+.baiten-kiosk-footer {
+  position: relative;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-family: var(--baiten-sans);
+  font-size: 11.5px;
+  color: rgba(244, 241, 234, 0.86);
+}
+
+.baiten-kiosk-footer.is-stand {
+  position: fixed;
+  right: 16px;
+  bottom: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(18, 20, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+}
+
+.baiten-kiosk-footer.is-list {
+  padding: 14px 20px 22px;
+}
+
+.baiten-kiosk-footer__links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.baiten-kiosk-footer__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #f2e5cb;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.baiten-kiosk-footer__link:hover {
+  text-decoration: underline;
 }
 
 .baiten-bay-arrow {

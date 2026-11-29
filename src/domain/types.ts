@@ -157,6 +157,8 @@ export interface EditionSpec {
   readonly number?: number;
   readonly title: string;
   readonly publishedAt: string;
+  /** 売店ラックへこの号を個別に陳列するか（未指定は最新号のみ陳列、過去号はバックナンバーのみ） */
+  readonly displayOnRack?: boolean;
   readonly articles?: readonly string[];
   readonly sheets?: readonly SheetSpec[];
 }
@@ -200,6 +202,12 @@ export interface PublicationConfig {
   readonly paperFinish?: PaperFinish;
   readonly binding?: BindingStyle;
   readonly cover?: MagazineCoverSpec;
+  /**
+   * 売店ラックへ陳列するか（既定 `true`）。
+   * `false` にしても一覧・検索・バックナンバー・直URLからは常に閲覧可能。
+   * 同一カテゴリーの全冊が `false` の場合、そのカテゴリーの最新1冊は自動で陳列される。
+   */
+  readonly displayOnRack?: boolean;
   readonly order?: number;
   readonly description?: string;
   readonly accentColor?: string;
@@ -264,6 +272,7 @@ export interface ComposedEdition {
   readonly label: string;
   readonly title: string;
   readonly publishedAt: string;
+  readonly displayOnRack?: boolean;
   readonly sheets: readonly ComposedSheet[];
   readonly leadArticle: Article | null;
   readonly articleCount: number;
@@ -299,11 +308,36 @@ export interface EditionRoute {
   readonly path: string;
 }
 
+export interface SiteLink {
+  readonly label: string;
+  readonly href: string;
+  readonly external?: boolean;
+}
+
+export interface SiteFooterConfig {
+  readonly text?: string;
+  readonly links?: readonly SiteLink[];
+}
+
+/**
+ * サブパス配置や親サイト（ブログ・ポータル・3D空間等）との行き来を定義する汎用ナビゲーション設定。
+ * 未設定時は一切表示しない。
+ */
+export interface SiteNavigationConfig {
+  /** 親サイトへ戻る動線（売店ヘッダー左端・アーカイブ等へ表示） */
+  readonly parentLink?: SiteLink;
+  /** ヘッダー補助リンク（外部・親サイト内の別セクション等） */
+  readonly headerLinks?: readonly SiteLink[];
+  /** 任意フッター（テキストとリンク一覧） */
+  readonly footer?: SiteFooterConfig;
+}
+
 export interface ComposedSite {
   readonly title: string;
   readonly description?: string;
   readonly entryView: SiteEntryView;
   readonly defaultPublicationId: string | null;
+  readonly navigation?: SiteNavigationConfig;
   readonly publications: readonly ComposedPublication[];
   readonly routes: readonly ArticleRoute[];
   readonly editionRoutes: readonly EditionRoute[];
