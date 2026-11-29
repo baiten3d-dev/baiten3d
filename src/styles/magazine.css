@@ -1522,7 +1522,7 @@
   font-size: inherit;
 }
 
-/* 横書き雑誌：本文フロー内の縦罫レス比較スペック表 */
+/* 横書き雑誌：本文フロー内の縦罫レス比較スペック表（自動改行せず横スクロール） */
 .baiten-mag-prose.is-horizontal .baiten-figure--table {
   margin: 12px 0 14px;
   padding: 0;
@@ -1530,10 +1530,16 @@
   border-top: 2.5px solid #1c1b18;
   border-bottom: 1.5px solid rgba(28, 27, 24, 0.25);
   background: transparent;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 
 .baiten-mag-prose.is-horizontal .baiten-figure--table table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
   font-size: calc(14px * var(--baiten-mag-text-scale, 1));
   line-height: 1.5;
@@ -1543,16 +1549,29 @@
   background: var(--baiten-accent, #0f766e);
   color: #ffffff;
   border: 0;
-  padding: 6px 9px;
+  padding: 6px 10px;
   text-align: left;
   font-weight: 800;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .baiten-mag-prose.is-horizontal .baiten-figure--table td {
   border: 0;
   border-bottom: 1px solid rgba(28, 27, 24, 0.1);
-  padding: 6px 9px;
+  padding: 6px 10px;
   text-align: left;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.baiten-mag-prose.is-horizontal .baiten-figure--table th code,
+.baiten-mag-prose.is-horizontal .baiten-figure--table td code {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .baiten-mag-prose.is-horizontal .baiten-figure--table tbody tr:nth-child(even) td {
@@ -1878,7 +1897,7 @@
   }
   .baiten-mag-prose.is-horizontal .baiten-figure--table th,
   .baiten-mag-prose.is-horizontal .baiten-figure--table td {
-    padding: 5px 6px;
+    padding: 6px 9px;
   }
   .baiten-mag-toc__page {
     font-size: 18px;

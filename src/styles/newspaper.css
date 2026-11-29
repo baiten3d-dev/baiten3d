@@ -1457,7 +1457,8 @@
 }
 
 .baiten-lightbox__html table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
 }
 
@@ -1465,6 +1466,9 @@
 .baiten-lightbox__html td {
   border: 1px solid rgba(27, 26, 24, 0.24);
   padding: 8px 10px;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 /* ノートPC (1280x720) トップバーコンパクト化 */
@@ -3242,13 +3246,25 @@
   overflow-x: auto;
 }
 
+.baiten-clipping-prose .baiten-figure--table {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
 .baiten-clipping-prose .baiten-figure table {
+  width: max-content;
+  min-width: 100%;
   font-size: 13px;
 }
 
 .baiten-clipping-prose .baiten-figure th,
 .baiten-clipping-prose .baiten-figure td {
   padding: 6px 10px;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .baiten-clipping-footer {
