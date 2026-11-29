@@ -27,6 +27,12 @@ import {
 } from "react";
 import { clampSafeTierCount } from "../../domain/layout";
 import {
+  applyRelativeLoupeDrag,
+  computeInitialLoupeLogical,
+  computeLoupeGeometry,
+  screenPointToLoupeLogical,
+} from "../../domain/loupe";
+import {
   normalizeOverlayTone,
   publicationStyleToCssVars,
   resolvePublicationStyle,
@@ -60,7 +66,7 @@ const DESKTOP_LOGICAL_W = 1660;
 const DESKTOP_LOGICAL_H = 1040;
 const MOBILE_LOGICAL_W = 760;
 const MOBILE_LOGICAL_H = 1060;
-const LOGICAL_BODY_PX = 8.4;
+const MOBILE_LOUPE_TOUCH_LIFT_PX = 36;
 
 interface LogicalRect {
   readonly x: number;
@@ -233,7 +239,13 @@ function BroadsheetNewspaperViewer({
   const stagingPageRef = useRef<HTMLDivElement | null>(null);
 
   const [stageBox, setStageBox] = useState({ width: 1440, height: 860 });
-  const [loupeLogical, setLoupeLogical] = useState({ lx: 1120, ly: 420 });
+  const [loupeLogical, setLoupeLogical] = useState(() =>
+    computeInitialLoupeLogical({
+      logicalWidth: DESKTOP_LOGICAL_W,
+      logicalHeight: DESKTOP_LOGICAL_H,
+      isMobile: false,
+    })
+  );
   const [focusRect, setFocusRect] = useState<LogicalRect | null>(null);
   const [panOffset, setPanOffset] = useState({ dx: 0, dy: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -245,6 +257,16 @@ function BroadsheetNewspaperViewer({
     baseDx: number;
     baseDy: number;
     moved: boolean;
+  } | null>(null);
+  const loupeDragRef = useRef<{
+    pointerId: number;
+    mode: "relative" | "direct";
+    startClientX: number;
+    startClientY: number;
+    startLx: number;
+    startLy: number;
+    moved: boolean;
+    startedInsideLens: boolean;
   } | null>(null);
   const suppressNextClickRef = useRef(false);
   const touchStartXRef = useRef<number | null>(null);
@@ -615,12 +637,12 @@ function BroadsheetNewspaperViewer({
   ]);
 
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (focusedSlug || clippingArticle || lightbox) return;
+    if (focusedSlug || clippingArticle || lightbox || magnifierOn) return;
     touchStartXRef.current = event.touches[0]?.clientX ?? null;
   };
 
   const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
-    if (focusedSlug || clippingArticle || lightbox) return;
+    if (focusedSlug || clippingArticle || lightbox || magnifierOn) return;
     const startX = touchStartXRef.current;
     const endX = event.changedTouches[0]?.clientX ?? null;
     touchStartXRef.current = null;
@@ -829,32 +851,39 @@ function BroadsheetNewspaperViewer({
     logicalH,
   ]);
 
-  // 大型ルーペ（広視野レンズ維持）＆ 案A：拡大中心は端まで 1:1 追従し、レンズ本体のみ画面内へクランプ
-  const loupeDiameter = Math.round(
-    Math.max(440, Math.min(stageBox.height * 0.8, stageBox.width * 0.44, 680))
-  );
-  const targetLoupeBodyPx = Math.max(
-    12.5,
-    Math.min(16, 11.5 + (stageBox.width - 1024) * 0.005)
-  );
-  const loupeMagnifiedScale = targetLoupeBodyPx / LOGICAL_BODY_PX;
+  // 大型ルーペ（PC / モバイル共通：拡大中心は端まで追従し、レンズ本体のみ画面内へクランプ）
+  const loupeGeo = computeLoupeGeometry({
+    kind: "newspaper",
+    stageWidth: stageBox.width,
+    stageHeight: stageBox.height,
+    logicalWidth: logicalW,
+    logicalHeight: logicalH,
+    fitScale,
+    isMobile,
+    logicalX: loupeLogical.lx,
+    logicalY: loupeLogical.ly,
+  });
+  const {
+    diameter: loupeDiameter,
+    magnifiedScale: loupeMagnifiedScale,
+    rawScreenX: rawLoupeScreenX,
+    rawScreenY: rawLoupeScreenY,
+    screenX: loupeScreenX,
+    screenY: loupeScreenY,
+  } = loupeGeo;
 
-  const rawLoupeScreenX = overviewX + loupeLogical.lx * fitScale;
-  const rawLoupeScreenY = overviewY + loupeLogical.ly * fitScale;
-  const loupeRadius = loupeDiameter / 2;
-  const loupeEdgeMargin = 12;
-  const minLensX = Math.min(stageBox.width / 2, loupeRadius + loupeEdgeMargin);
-  const maxLensX = Math.max(
-    stageBox.width / 2,
-    stageBox.width - loupeRadius - loupeEdgeMargin
-  );
-  const minLensY = Math.min(stageBox.height / 2, loupeRadius + loupeEdgeMargin);
-  const maxLensY = Math.max(
-    stageBox.height / 2,
-    stageBox.height - loupeRadius - loupeEdgeMargin
-  );
-  const loupeScreenX = Math.max(minLensX, Math.min(maxLensX, rawLoupeScreenX));
-  const loupeScreenY = Math.max(minLensY, Math.min(maxLensY, rawLoupeScreenY));
+  const enableMagnifier = useCallback(() => {
+    setFocusedSlug(null);
+    setTocOpen(false);
+    setLoupeLogical(
+      computeInitialLoupeLogical({
+        logicalWidth: logicalW,
+        logicalHeight: logicalH,
+        isMobile,
+      })
+    );
+    setMagnifierOn(true);
+  }, [logicalW, logicalH, isMobile]);
 
   // 記事クリック：同一レイアウトのままインプレイス「記事拡大」（別ページ遷移なし）
   const handleOpenArticle = useCallback(
@@ -910,9 +939,57 @@ function BroadsheetNewspaperViewer({
       const rect = stageRef.current.getBoundingClientRect();
       const sx = event.clientX - rect.left;
       const sy = event.clientY - rect.top;
-      const lx = Math.max(0, Math.min(logicalW, (sx - overviewX) / fitScale));
-      const ly = Math.max(0, Math.min(logicalH, (sy - overviewY) / fitScale));
-      setLoupeLogical({ lx, ly });
+      const lDrag = loupeDragRef.current;
+
+      if (lDrag && lDrag.pointerId === event.pointerId) {
+        const dx = event.clientX - lDrag.startClientX;
+        const dy = event.clientY - lDrag.startClientY;
+        if (!lDrag.moved && Math.hypot(dx, dy) > 8) {
+          lDrag.moved = true;
+        }
+        event.preventDefault();
+        if (lDrag.mode === "relative") {
+          setLoupeLogical(
+            applyRelativeLoupeDrag({
+              startLogicalX: lDrag.startLx,
+              startLogicalY: lDrag.startLy,
+              deltaScreenX: dx,
+              deltaScreenY: dy,
+              fitScale,
+              logicalWidth: logicalW,
+              logicalHeight: logicalH,
+            })
+          );
+        } else {
+          setLoupeLogical(
+            screenPointToLoupeLogical({
+              screenX: sx,
+              screenY: sy,
+              stageWidth: stageBox.width,
+              stageHeight: stageBox.height,
+              logicalWidth: logicalW,
+              logicalHeight: logicalH,
+              fitScale,
+              touchLiftPx: MOBILE_LOUPE_TOUCH_LIFT_PX,
+            })
+          );
+        }
+        return;
+      }
+
+      if (event.pointerType === "mouse" || !isMobile) {
+        setLoupeLogical(
+          screenPointToLoupeLogical({
+            screenX: sx,
+            screenY: sy,
+            stageWidth: stageBox.width,
+            stageHeight: stageBox.height,
+            logicalWidth: logicalW,
+            logicalHeight: logicalH,
+            fitScale,
+          })
+        );
+      }
       return;
     }
 
@@ -940,6 +1017,61 @@ function BroadsheetNewspaperViewer({
   };
 
   const handleStagePointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (
+      magnifierOn &&
+      !focusedSlug &&
+      !clippingArticle &&
+      stageRef.current &&
+      (isMobile || event.pointerType !== "mouse")
+    ) {
+      const rect = stageRef.current.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const distToLens = Math.hypot(sx - loupeScreenX, sy - loupeScreenY);
+      const startedInsideLens = distToLens <= loupeDiameter / 2 + 12;
+
+      if (startedInsideLens) {
+        loupeDragRef.current = {
+          pointerId: event.pointerId,
+          mode: "relative",
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          startLx: loupeLogical.lx,
+          startLy: loupeLogical.ly,
+          moved: false,
+          startedInsideLens: true,
+        };
+      } else {
+        const jumped = screenPointToLoupeLogical({
+          screenX: sx,
+          screenY: sy,
+          stageWidth: stageBox.width,
+          stageHeight: stageBox.height,
+          logicalWidth: logicalW,
+          logicalHeight: logicalH,
+          fitScale,
+          touchLiftPx: MOBILE_LOUPE_TOUCH_LIFT_PX,
+        });
+        setLoupeLogical(jumped);
+        loupeDragRef.current = {
+          pointerId: event.pointerId,
+          mode: "direct",
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          startLx: jumped.lx,
+          startLy: jumped.ly,
+          moved: false,
+          startedInsideLens: false,
+        };
+      }
+      try {
+        stageRef.current.setPointerCapture(event.pointerId);
+      } catch {
+        // テスト環境・未サポートブラウザでは無視
+      }
+      return;
+    }
+
     if (!focusedSlug || clippingArticle) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const target = event.target as HTMLElement | null;
@@ -955,6 +1087,25 @@ function BroadsheetNewspaperViewer({
   };
 
   const handleStagePointerUp = (event: PointerEvent<HTMLElement>) => {
+    const lDrag = loupeDragRef.current;
+    if (lDrag && lDrag.pointerId === event.pointerId) {
+      if (lDrag.moved || !lDrag.startedInsideLens) {
+        suppressNextClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 160);
+      }
+      try {
+        if (stageRef.current?.hasPointerCapture(event.pointerId)) {
+          stageRef.current.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // 無視
+      }
+      loupeDragRef.current = null;
+      return;
+    }
+
     const drag = dragStateRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (drag.moved) {
@@ -1015,6 +1166,10 @@ function BroadsheetNewspaperViewer({
   };
 
   const handleLoupeActivate = (clientX: number, clientY: number) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     // 画面端クランプ時でも「レンズ中央で実際に見ている紙面座標」を基準にヒット判定する
     const stageRect = stageRef.current?.getBoundingClientRect();
     const probeX = stageRect ? stageRect.left + rawLoupeScreenX : clientX;
@@ -1256,6 +1411,7 @@ function BroadsheetNewspaperViewer({
         <div className="baiten-reader-topbar__left">
           {focusedBlock ? (
             <button
+              aria-label="紙面全体へ戻る"
               className="baiten-glass-btn"
               onClick={() => {
                 setTocOpen(false);
@@ -1264,10 +1420,14 @@ function BroadsheetNewspaperViewer({
               type="button"
             >
               <ChevronLeft aria-hidden="true" size={16} />
-              <span>紙面全体へ戻る</span>
+              <span>
+                <span className="baiten-mobile-hide">紙面</span>全体へ
+                <span className="baiten-mobile-hide">戻る</span>
+              </span>
             </button>
           ) : (
             <button
+              aria-label="売店へ戻る"
               className="baiten-glass-btn"
               onClick={() => {
                 if (onBackToStand) {
@@ -1279,12 +1439,16 @@ function BroadsheetNewspaperViewer({
               type="button"
             >
               <Store aria-hidden="true" size={16} />
-              <span>売店へ戻る</span>
+              <span>
+                売店<span className="baiten-mobile-hide">へ戻る</span>
+              </span>
             </button>
           )}
         </div>
 
-        <div className="baiten-reader-topbar__center">
+        <div
+          className={`baiten-reader-topbar__center${focusedBlock ? " is-hidden-mobile" : ""}`}
+        >
           <div
             aria-label="閲覧モード切替"
             className="baiten-segmented baiten-segmented--reader"
@@ -1306,11 +1470,7 @@ function BroadsheetNewspaperViewer({
             <button
               aria-selected={magnifierOn && !focusedBlock}
               className={`baiten-segmented__btn${magnifierOn && !focusedBlock ? " is-active" : ""}`}
-              onClick={() => {
-                setFocusedSlug(null);
-                setTocOpen(false);
-                setMagnifierOn(true);
-              }}
+              onClick={enableMagnifier}
               role="tab"
               type="button"
             >
@@ -1333,13 +1493,14 @@ function BroadsheetNewspaperViewer({
           {focusedBlock ? (
             <>
               <button
+                aria-label="切り抜きで全文"
                 className="baiten-glass-btn"
                 onClick={() => handleOpenClipping(focusedBlock.article)}
                 type="button"
               >
                 <Scissors aria-hidden="true" size={14} />
                 <span className="baiten-glass-btn__clip-label">
-                  切り抜きで全文
+                  <span className="baiten-mobile-hide">切り抜きで</span>全文
                 </span>
               </button>
               <fieldset
@@ -1388,6 +1549,7 @@ function BroadsheetNewspaperViewer({
               {publication.editions.length > 0 ? (
                 <button
                   aria-expanded={backNumbersOpen}
+                  aria-label="バックナンバー"
                   className={`baiten-glass-btn${backNumbersOpen ? " is-highlighted" : ""}`}
                   onClick={() => {
                     if (onOpenBackNumbers) {
@@ -1399,7 +1561,9 @@ function BroadsheetNewspaperViewer({
                   type="button"
                 >
                   <Newspaper aria-hidden="true" size={15} />
-                  <span>バックナンバー</span>
+                  <span className="baiten-glass-btn__label">
+                    バックナンバー
+                  </span>
                 </button>
               ) : null}
               <button
@@ -1492,8 +1656,8 @@ function BroadsheetNewspaperViewer({
           </div>
         </div>
 
-        {/* 大型光学虫眼鏡（案A：広視野を維持したまま画面端でレンズ本体のみクランプ・カーソル非表示） */}
-        {magnifierOn && !focusedBlock && !clippingArticle && !isMobile ? (
+        {/* 大型光学虫眼鏡（PC / モバイル共通：広視野を維持したまま画面端でレンズ本体のみクランプ） */}
+        {magnifierOn && !focusedBlock && !clippingArticle ? (
           <OpticalLoupe
             diameter={loupeDiameter}
             logicalHeight={logicalH}

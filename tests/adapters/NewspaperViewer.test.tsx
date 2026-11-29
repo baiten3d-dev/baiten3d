@@ -349,4 +349,62 @@ describe("NewspaperViewer", () => {
     });
     expect(rig.style.transform).not.toBe(beforeTransform);
   });
+
+  it("モバイル幅(390x844)でも虫眼鏡モードを有効化でき、タッチドラッグで移動できる", () => {
+    const origGetRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.classList?.contains("baiten-stage")) {
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 390,
+          bottom: 844,
+          width: 390,
+          height: 844,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return origGetRect.call(this);
+    };
+
+    try {
+      const { container } = render(
+        <NewspaperViewer publication={publication} />
+      );
+      fireEvent.click(screen.getByRole("tab", { name: "虫眼鏡" }));
+      const loupe = screen.getByTestId("baiten-optical-loupe");
+      expect(loupe).toBeInTheDocument();
+
+      const loupeWrap = container.querySelector(".baiten-loupe") as HTMLElement;
+      const widthPx = Number.parseFloat(loupeWrap.style.width);
+      expect(widthPx).toBeLessThan(390);
+      expect(widthPx).toBeGreaterThanOrEqual(210);
+
+      const beforeTop = loupeWrap.style.top;
+      const stage = container.querySelector(".baiten-stage") as HTMLElement;
+      fireEvent.pointerDown(stage, {
+        pointerId: 2,
+        pointerType: "touch",
+        clientX: 120,
+        clientY: 620,
+      });
+      fireEvent.pointerMove(stage, {
+        pointerId: 2,
+        pointerType: "touch",
+        clientX: 160,
+        clientY: 650,
+      });
+      fireEvent.pointerUp(stage, {
+        pointerId: 2,
+        pointerType: "touch",
+        clientX: 160,
+        clientY: 650,
+      });
+      expect(loupeWrap.style.top).not.toBe(beforeTop);
+    } finally {
+      Element.prototype.getBoundingClientRect = origGetRect;
+    }
+  });
 });

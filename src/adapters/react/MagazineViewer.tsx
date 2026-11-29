@@ -25,6 +25,12 @@ import {
   useState,
 } from "react";
 import {
+  applyRelativeLoupeDrag,
+  computeInitialLoupeLogical,
+  computeLoupeGeometry,
+  screenPointToLoupeLogical,
+} from "../../domain/loupe";
+import {
   publicationStyleToCssVars,
   resolvePublicationStyle,
 } from "../../domain/publicationStyle";
@@ -92,6 +98,7 @@ const DESKTOP_COVER_H = 1120;
 const MOBILE_PAGE_W = 720;
 const MOBILE_PAGE_H = 1020;
 const MOBILE_BREAKPOINT = 768;
+const MOBILE_LOUPE_TOUCH_LIFT_PX = 36;
 const COVER_TRAVEL_MS = 260;
 const COVER_HINGE_MS = 480;
 
@@ -207,12 +214,24 @@ export function MagazineViewer({
   const [isDraggingFocus, setIsDraggingFocus] = useState(false);
 
   const [magnifierOn, setMagnifierOn] = useState(false);
-  const [loupePos, setLoupePos] = useState({
-    screenX: 640,
-    screenY: 380,
-    logicalX: DESKTOP_SPREAD_W * 0.5,
-    logicalY: DESKTOP_SPREAD_H * 0.45,
-  });
+  const [loupeLogical, setLoupeLogical] = useState(() =>
+    computeInitialLoupeLogical({
+      logicalWidth: DESKTOP_SPREAD_W,
+      logicalHeight: DESKTOP_SPREAD_H,
+      isMobile: false,
+    })
+  );
+  const loupeDragRef = useRef<{
+    pointerId: number;
+    mode: "relative" | "direct";
+    startClientX: number;
+    startClientY: number;
+    startLx: number;
+    startLy: number;
+    moved: boolean;
+    startedInsideLens: boolean;
+  } | null>(null);
+  const suppressNextLoupeClickRef = useRef(false);
   const [clippingArticle, setClippingArticle] = useState<Article | null>(null);
   const [backNumbersOpen, setBackNumbersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -926,7 +945,7 @@ export function MagazineViewer({
   );
 
   const handleStageTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (focusedSlug) return;
+    if (focusedSlug || magnifierOn) return;
     const t = event.touches[0];
     if (!t) return;
     swipeStartRef.current = { x: t.clientX, y: t.clientY };
@@ -935,7 +954,7 @@ export function MagazineViewer({
   const handleStageTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
     const start = swipeStartRef.current;
     swipeStartRef.current = null;
-    if (!start || focusedSlug) return;
+    if (!start || focusedSlug || magnifierOn) return;
     const t = event.changedTouches[0];
     if (!t) return;
     const dx = t.clientX - start.x;
@@ -948,7 +967,119 @@ export function MagazineViewer({
     }
   };
 
+  const loupeGeo = computeLoupeGeometry({
+    kind: "magazine",
+    stageWidth: stageBox.width,
+    stageHeight: stageBox.height,
+    logicalWidth: logicalW,
+    logicalHeight: logicalH,
+    fitScale: baseScale,
+    isMobile,
+    logicalX: loupeLogical.lx,
+    logicalY: loupeLogical.ly,
+  });
+
+  const enableMagnifier = useCallback(() => {
+    setFocusedSlug(null);
+    setLoupeLogical(
+      computeInitialLoupeLogical({
+        logicalWidth: logicalW,
+        logicalHeight: logicalH,
+        isMobile,
+      })
+    );
+    setMagnifierOn(true);
+  }, [logicalW, logicalH, isMobile]);
+
+  const handleLoupeActivate = (clientX: number, clientY: number) => {
+    if (suppressNextLoupeClickRef.current) {
+      suppressNextLoupeClickRef.current = false;
+      return;
+    }
+    const stageRect = stageRef.current?.getBoundingClientRect();
+    const probeX = stageRect ? stageRect.left + loupeGeo.rawScreenX : clientX;
+    const probeY = stageRect ? stageRect.top + loupeGeo.rawScreenY : clientY;
+    if (
+      probeX > 0 &&
+      probeY > 0 &&
+      typeof document.elementsFromPoint === "function"
+    ) {
+      for (const el of document.elementsFromPoint(probeX, probeY)) {
+        const hit = (el as HTMLElement).closest?.("[data-article-slug]");
+        const slug = hit?.getAttribute("data-article-slug");
+        if (slug) {
+          handleOpenArticle(slug);
+          return;
+        }
+      }
+    }
+    const fallbackSlug =
+      firstSheet?.blocks[0]?.article.slug ??
+      secondSheet?.blocks[0]?.article.slug;
+    if (fallbackSlug) {
+      handleOpenArticle(fallbackSlug);
+    }
+  };
+
   const handleFocusPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (
+      magnifierOn &&
+      !isCoverView &&
+      !focusedBlock &&
+      stageRef.current &&
+      (isMobile || event.pointerType !== "mouse")
+    ) {
+      const rect = stageRef.current.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const distToLens = Math.hypot(
+        sx - loupeGeo.screenX,
+        sy - loupeGeo.screenY
+      );
+      const startedInsideLens = distToLens <= loupeGeo.diameter / 2 + 12;
+
+      if (startedInsideLens) {
+        loupeDragRef.current = {
+          pointerId: event.pointerId,
+          mode: "relative",
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          startLx: loupeLogical.lx,
+          startLy: loupeLogical.ly,
+          moved: false,
+          startedInsideLens: true,
+        };
+      } else {
+        const jumped = screenPointToLoupeLogical({
+          screenX: sx,
+          screenY: sy,
+          stageWidth: stageBox.width,
+          stageHeight: stageBox.height,
+          logicalWidth: logicalW,
+          logicalHeight: logicalH,
+          fitScale: baseScale,
+          touchLiftPx: MOBILE_LOUPE_TOUCH_LIFT_PX,
+        });
+        setLoupeLogical(jumped);
+        loupeDragRef.current = {
+          pointerId: event.pointerId,
+          mode: "direct",
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          startLx: jumped.lx,
+          startLy: jumped.ly,
+          moved: false,
+          startedInsideLens: false,
+        };
+      }
+      try {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      } catch {
+        // テスト環境等では無視
+      }
+      return;
+    }
+
     if (!focusedBlock) return;
     if ((event.target as HTMLElement | null)?.closest("button, a")) return;
     focusDragRef.current = {
@@ -964,6 +1095,64 @@ export function MagazineViewer({
   };
 
   const handleFocusPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (magnifierOn && !isCoverView && !focusedBlock && stageRef.current) {
+      const rect = stageRef.current.getBoundingClientRect();
+      const sx = event.clientX - rect.left;
+      const sy = event.clientY - rect.top;
+      const lDrag = loupeDragRef.current;
+
+      if (lDrag && lDrag.pointerId === event.pointerId) {
+        const dx = event.clientX - lDrag.startClientX;
+        const dy = event.clientY - lDrag.startClientY;
+        if (!lDrag.moved && Math.hypot(dx, dy) > 8) {
+          lDrag.moved = true;
+        }
+        event.preventDefault();
+        if (lDrag.mode === "relative") {
+          setLoupeLogical(
+            applyRelativeLoupeDrag({
+              startLogicalX: lDrag.startLx,
+              startLogicalY: lDrag.startLy,
+              deltaScreenX: dx,
+              deltaScreenY: dy,
+              fitScale: baseScale,
+              logicalWidth: logicalW,
+              logicalHeight: logicalH,
+            })
+          );
+        } else {
+          setLoupeLogical(
+            screenPointToLoupeLogical({
+              screenX: sx,
+              screenY: sy,
+              stageWidth: stageBox.width,
+              stageHeight: stageBox.height,
+              logicalWidth: logicalW,
+              logicalHeight: logicalH,
+              fitScale: baseScale,
+              touchLiftPx: MOBILE_LOUPE_TOUCH_LIFT_PX,
+            })
+          );
+        }
+        return;
+      }
+
+      if (event.pointerType === "mouse" || !isMobile) {
+        setLoupeLogical(
+          screenPointToLoupeLogical({
+            screenX: sx,
+            screenY: sy,
+            stageWidth: stageBox.width,
+            stageHeight: stageBox.height,
+            logicalWidth: logicalW,
+            logicalHeight: logicalH,
+            fitScale: baseScale,
+          })
+        );
+      }
+      return;
+    }
+
     const drag = focusDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.startX;
@@ -978,6 +1167,23 @@ export function MagazineViewer({
   };
 
   const handleFocusPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    const lDrag = loupeDragRef.current;
+    if (lDrag && lDrag.pointerId === event.pointerId) {
+      if (lDrag.moved || !lDrag.startedInsideLens) {
+        suppressNextLoupeClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextLoupeClickRef.current = false;
+        }, 160);
+      }
+      try {
+        event.currentTarget.releasePointerCapture?.(event.pointerId);
+      } catch {
+        // 無視
+      }
+      loupeDragRef.current = null;
+      return;
+    }
+
     const drag = focusDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     focusDragRef.current = null;
@@ -1081,43 +1287,6 @@ export function MagazineViewer({
     return rightSheet;
   }, [isRtl, rightSheet, sheets, turning]);
 
-  const loupeDiameter = Math.max(
-    420,
-    Math.min(640, Math.round(Math.min(stageBox.width, stageBox.height) * 0.68))
-  );
-
-  const handleStageMouseMove = (event: MouseEvent<HTMLDivElement>) => {
-    if (!magnifierOn || isMobile || isCoverView || focusedBlock) return;
-    const stageEl = stageRef.current;
-    if (!stageEl) return;
-    const rect = stageEl.getBoundingClientRect();
-    const rawX = event.clientX - rect.left;
-    const rawY = event.clientY - rect.top;
-    const renderedW = logicalW * baseScale;
-    const renderedH = logicalH * baseScale;
-    const offsetX = (rect.width - renderedW) / 2;
-    const offsetY = (rect.height - renderedH) / 2;
-    const logicalX = Math.max(
-      0,
-      Math.min(logicalW, (rawX - offsetX) / Math.max(0.01, baseScale))
-    );
-    const logicalY = Math.max(
-      0,
-      Math.min(logicalH, (rawY - offsetY) / Math.max(0.01, baseScale))
-    );
-    const half = loupeDiameter / 2;
-    const pad = 12;
-    const screenX =
-      rect.width > loupeDiameter + pad * 2
-        ? Math.max(half + pad, Math.min(rect.width - half - pad, rawX))
-        : rect.width / 2;
-    const screenY =
-      rect.height > loupeDiameter + pad * 2
-        ? Math.max(half + pad, Math.min(rect.height - half - pad, rawY))
-        : rect.height / 2;
-    setLoupePos({ screenX, screenY, logicalX, logicalY });
-  };
-
   const turnOverlay =
     turning && turning.phase === "animating" ? (
       <NewspaperTurn3D
@@ -1185,7 +1354,7 @@ export function MagazineViewer({
       assetBase={assetBase}
       binding={binding}
       focusedSlug={null}
-      isMobile={false}
+      isMobile={isMobile}
       isRtl={isRtl}
       isVertical={isVertical}
       leftSheet={leftSheet}
@@ -1234,27 +1403,36 @@ export function MagazineViewer({
         <div className="baiten-reader-topbar__left">
           {focusedBlock ? (
             <button
+              aria-label="紙面全体へ戻る"
               className="baiten-glass-btn"
               onClick={() => setFocusedSlug(null)}
               type="button"
             >
               <ChevronLeft aria-hidden="true" size={16} />
-              <span>紙面全体へ戻る</span>
+              <span>
+                <span className="baiten-mobile-hide">紙面</span>全体へ
+                <span className="baiten-mobile-hide">戻る</span>
+              </span>
             </button>
           ) : (
             <button
+              aria-label="売店へ戻る"
               className="baiten-glass-btn"
               onClick={handleBackClick}
               type="button"
             >
               <Store aria-hidden="true" size={16} />
-              <span>売店へ戻る</span>
+              <span>
+                売店<span className="baiten-mobile-hide">へ戻る</span>
+              </span>
             </button>
           )}
         </div>
 
-        <div className="baiten-reader-topbar__center">
-          {!isMobile && !isCoverView ? (
+        <div
+          className={`baiten-reader-topbar__center${focusedBlock ? " is-hidden-mobile" : ""}`}
+        >
+          {!isCoverView ? (
             <div
               aria-label="閲覧モード切替"
               className="baiten-segmented baiten-segmented--reader"
@@ -1276,8 +1454,11 @@ export function MagazineViewer({
                 aria-selected={magnifierOn && !focusedBlock}
                 className={`baiten-segmented__btn${magnifierOn && !focusedBlock ? " is-active" : ""}`}
                 onClick={() => {
-                  setFocusedSlug(null);
-                  setMagnifierOn((v) => !v);
+                  if (magnifierOn && !focusedBlock) {
+                    setMagnifierOn(false);
+                  } else {
+                    enableMagnifier();
+                  }
                 }}
                 role="tab"
                 type="button"
@@ -1302,12 +1483,15 @@ export function MagazineViewer({
           {focusedBlock ? (
             <>
               <button
+                aria-label="全文リーダー"
                 className="baiten-glass-btn"
                 onClick={() => setClippingArticle(focusedBlock.article)}
                 type="button"
               >
                 <BookOpen aria-hidden="true" size={15} />
-                <span>全文リーダー</span>
+                <span className="baiten-glass-btn__clip-label">
+                  全文<span className="baiten-mobile-hide">リーダー</span>
+                </span>
               </button>
               <fieldset aria-label="拡大倍率" className="baiten-zoom-stepper">
                 <button
@@ -1342,6 +1526,7 @@ export function MagazineViewer({
           ) : (
             <>
               <button
+                aria-label="バックナンバー"
                 className="baiten-glass-btn"
                 onClick={() => {
                   if (onOpenBackNumbers) {
@@ -1353,7 +1538,7 @@ export function MagazineViewer({
                 type="button"
               >
                 <Newspaper aria-hidden="true" size={15} />
-                <span>バックナンバー</span>
+                <span className="baiten-glass-btn__label">バックナンバー</span>
               </button>
               <button
                 aria-label="検索"
@@ -1371,6 +1556,7 @@ export function MagazineViewer({
                 <span className="baiten-glass-btn__label">検索</span>
               </button>
               <button
+                aria-label="目次"
                 className="baiten-glass-btn"
                 onClick={() => {
                   if (onOpenSheetList) {
@@ -1391,13 +1577,20 @@ export function MagazineViewer({
 
       <main
         className={`baiten-stage${focusedBlock ? " is-focused" : ""}${isDraggingFocus ? " is-dragging" : ""}${magnifierOn ? " is-magnifier-active" : ""}`}
+        data-mode={
+          focusedBlock
+            ? "article-focus"
+            : magnifierOn
+              ? "magnifier"
+              : "overview"
+        }
         onClick={(event) => {
           if (focusedBlock && event.target === event.currentTarget) {
             setFocusedSlug(null);
           }
         }}
         onKeyDown={() => {}}
-        onMouseMove={handleStageMouseMove}
+        onPointerCancel={handleFocusPointerUp}
         onPointerDown={handleFocusPointerDown}
         onPointerMove={handleFocusPointerMove}
         onPointerUp={handleFocusPointerUp}
@@ -1434,16 +1627,17 @@ export function MagazineViewer({
           )}
         </div>
 
-        {magnifierOn && !isMobile && !isCoverView && !focusedBlock ? (
+        {magnifierOn && !isCoverView && !focusedBlock ? (
           <OpticalLoupe
-            diameter={loupeDiameter}
+            diameter={loupeGeo.diameter}
             logicalHeight={logicalH}
             logicalWidth={logicalW}
-            logicalX={loupePos.logicalX}
-            logicalY={loupePos.logicalY}
-            magnifiedScale={1.55}
-            screenX={loupePos.screenX}
-            screenY={loupePos.screenY}
+            logicalX={loupeLogical.lx}
+            logicalY={loupeLogical.ly}
+            magnifiedScale={loupeGeo.magnifiedScale}
+            onActivate={handleLoupeActivate}
+            screenX={loupeGeo.screenX}
+            screenY={loupeGeo.screenY}
           >
             <div
               className="baiten-mag-loupe-host"
