@@ -251,4 +251,56 @@ describe("紙面ブロック組版とサイト編成", () => {
       composed.layoutWarnings.some((w) => w.code === "CELL_COLLISION")
     ).toBe(true);
   });
+
+  it("雑誌で paginateBy: 'h2' を指定した長編記事のみ H2 単位で自動改ページされ、通常記事は1ページに収まる", () => {
+    const longBody = [
+      "導入テキスト。",
+      "",
+      "## 第1節 紙面の構造",
+      "第一節の本文です。",
+      "",
+      "## 第2節 光と影の設計",
+      "第二節の本文です。",
+    ].join("\n");
+
+    const splitArticle: Article = {
+      slug: "long-essay",
+      file: "01-long-essay.md",
+      title: "長編連載",
+      publishedAt: "2026-11-29",
+      summary: "導入",
+      body: longBody,
+      paginateBy: "h2",
+    };
+    const normalArticle: Article = {
+      slug: "normal-article",
+      file: "02-normal.md",
+      title: "通常記事",
+      publishedAt: "2026-11-29",
+      summary: "通常",
+      body: longBody,
+    };
+
+    const pub = composePublication(
+      {
+        id: "monthly-pixel",
+        title: "MONTHLY PIXEL",
+        category: "デザイン",
+        format: "magazine",
+        theme: "classic",
+        scene: "morning-table",
+      },
+      [splitArticle, normalArticle]
+    );
+
+    // 1P: 導入 / 2P: 第1節 / 3P: 第2節 / 4P: 通常記事（分割されない）
+    expect(pub.sheets).toHaveLength(4);
+    expect(pub.sheets[0]?.blocks[0]?.article.body).toContain("導入テキスト");
+    expect(pub.sheets[1]?.sectionLabel).toBe("第1節 紙面の構造");
+    expect(pub.sheets[1]?.blocks[0]?.article.body).toContain("第一節の本文");
+    expect(pub.sheets[1]?.blocks[0]?.article.body).not.toContain("第二節");
+    expect(pub.sheets[2]?.sectionLabel).toBe("第2節 光と影の設計");
+    expect(pub.sheets[2]?.blocks[0]?.article.body).toContain("第二節の本文");
+    expect(pub.sheets[3]?.blocks[0]?.article.slug).toBe("normal-article");
+  });
 });

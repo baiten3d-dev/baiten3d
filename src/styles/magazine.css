@@ -40,6 +40,17 @@
   filter: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.48));
 }
 
+.baiten-mag-cover.is-static {
+  cursor: default;
+  pointer-events: none;
+  transition: none;
+}
+
+.baiten-mag-cover.is-static:hover {
+  transform: none;
+  filter: none;
+}
+
 .baiten-mag-cover__plate {
   position: absolute;
   inset: 0;
@@ -266,7 +277,81 @@
   height: 82px;
 }
 
-/* ── 表紙 ⇔ 1–2P 見開きの 3D ヒンジ開閉アニメーション（Grimoire3D 準拠・LTR/RTL対応） ── */
+/* ── 表紙 ⇔ 見開き 2段階可逆アニメーション（1: 机上水平スライド / 2: 背軸3Dヒンジ） ── */
+.baiten-mag-cover-travel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* 1660×1120 見開き座標系で中央(left: 407.5px) ⇔ 2P半面(±370px) を正確往復 */
+.baiten-mag-cover-travel__book {
+  position: absolute;
+  top: 0;
+  left: 407.5px;
+  width: 845px;
+  height: 1120px;
+  will-change: transform;
+}
+
+.baiten-mag-cover-travel.is-open.is-ltr .baiten-mag-cover-travel__book {
+  animation: baitenCoverTravelOpenLtr 260ms cubic-bezier(0.28, 0.08, 0.22, 1)
+    forwards;
+}
+
+.baiten-mag-cover-travel.is-close.is-ltr .baiten-mag-cover-travel__book {
+  animation: baitenCoverTravelCloseLtr 260ms cubic-bezier(0.28, 0.08, 0.22, 1)
+    forwards;
+}
+
+.baiten-mag-cover-travel.is-open.is-rtl .baiten-mag-cover-travel__book {
+  animation: baitenCoverTravelOpenRtl 260ms cubic-bezier(0.28, 0.08, 0.22, 1)
+    forwards;
+}
+
+.baiten-mag-cover-travel.is-close.is-rtl .baiten-mag-cover-travel__book {
+  animation: baitenCoverTravelCloseRtl 260ms cubic-bezier(0.28, 0.08, 0.22, 1)
+    forwards;
+}
+
+@keyframes baitenCoverTravelOpenLtr {
+  0% {
+    transform: translate3d(0px, 0, 0);
+  }
+  100% {
+    transform: translate3d(370px, 0, 0);
+  }
+}
+
+@keyframes baitenCoverTravelCloseLtr {
+  0% {
+    transform: translate3d(370px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0px, 0, 0);
+  }
+}
+
+@keyframes baitenCoverTravelOpenRtl {
+  0% {
+    transform: translate3d(0px, 0, 0);
+  }
+  100% {
+    transform: translate3d(-370px, 0, 0);
+  }
+}
+
+@keyframes baitenCoverTravelCloseRtl {
+  0% {
+    transform: translate3d(-370px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0px, 0, 0);
+  }
+}
+
 .baiten-mag-cover-hinge {
   position: absolute;
   inset: 0;
@@ -295,19 +380,19 @@
 }
 
 .baiten-mag-cover-hinge.is-open.is-ltr .baiten-mag-cover-hinge__leaf {
-  animation: baitenCoverOpenLtr 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+  animation: baitenCoverOpenLtr 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 .baiten-mag-cover-hinge.is-close.is-ltr .baiten-mag-cover-hinge__leaf {
-  animation: baitenCoverCloseLtr 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+  animation: baitenCoverCloseLtr 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 .baiten-mag-cover-hinge.is-open.is-rtl .baiten-mag-cover-hinge__leaf {
-  animation: baitenCoverOpenRtl 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+  animation: baitenCoverOpenRtl 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 .baiten-mag-cover-hinge.is-close.is-rtl .baiten-mag-cover-hinge__leaf {
-  animation: baitenCoverCloseRtl 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+  animation: baitenCoverCloseRtl 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 .baiten-mag-cover-hinge__front,
@@ -333,19 +418,19 @@
 
 /* 90度通過時点で確実に表面→見返し裏面へ切り替え（親のscale/transform下でも反転透過させない） */
 .baiten-mag-cover-hinge.is-open .baiten-mag-cover-hinge__front {
-  animation: baitenHingeFrontOut 560ms linear forwards;
+  animation: baitenHingeFrontOut 480ms linear forwards;
 }
 
 .baiten-mag-cover-hinge.is-open .baiten-mag-cover-hinge__inside {
-  animation: baitenHingeInsideIn 560ms linear forwards;
+  animation: baitenHingeInsideIn 480ms linear forwards;
 }
 
 .baiten-mag-cover-hinge.is-close .baiten-mag-cover-hinge__front {
-  animation: baitenHingeInsideIn 560ms linear forwards;
+  animation: baitenHingeInsideIn 480ms linear forwards;
 }
 
 .baiten-mag-cover-hinge.is-close .baiten-mag-cover-hinge__inside {
-  animation: baitenHingeFrontOut 560ms linear forwards;
+  animation: baitenHingeFrontOut 480ms linear forwards;
 }
 
 @keyframes baitenHingeFrontOut {
@@ -384,12 +469,34 @@
 
 .baiten-mag-book.is-cover-open.is-ltr .baiten-mag-book__plate,
 .baiten-mag-book.is-cover-open.is-ltr .baiten-mag-page--left {
-  animation: baitenPageRevealLtr 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+  animation: baitenPageRevealLtr 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 .baiten-mag-book.is-cover-open.is-rtl .baiten-mag-book__plate,
 .baiten-mag-book.is-cover-open.is-rtl .baiten-mag-page--right {
-  animation: baitenPageRevealRtl 560ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+  animation: baitenPageRevealRtl 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+.baiten-mag-book.is-cover-close.is-ltr .baiten-mag-book__plate,
+.baiten-mag-book.is-cover-close.is-ltr .baiten-mag-page--left,
+.baiten-mag-book.is-cover-close.is-ltr .baiten-mag-gutter {
+  animation: baitenPageHide 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+.baiten-mag-book.is-cover-close.is-rtl .baiten-mag-book__plate,
+.baiten-mag-book.is-cover-close.is-rtl .baiten-mag-page--right,
+.baiten-mag-book.is-cover-close.is-rtl .baiten-mag-gutter {
+  animation: baitenPageHide 480ms cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
+}
+
+@keyframes baitenPageHide {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 @keyframes baitenCoverOpenLtr {
@@ -833,7 +940,42 @@
   text-overflow: ellipsis;
 }
 
-/* ── 特集・記事ページ本体（横書き / 縦書き統一＋1ページ内自然スクロール） ── */
+/* ── 特集・記事ページ本体（横書きはページ全体縦スクロール／縦書きは本文のみ右→左スクロール） ── */
+.baiten-mag-page-scroll-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.baiten-mag-page-scroll-wrap.has-more-scroll::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 8px;
+  bottom: 0;
+  height: 36px;
+  background: linear-gradient(
+    180deg,
+    rgba(250, 249, 246, 0) 0%,
+    rgba(250, 249, 246, 0.92) 100%
+  );
+  pointer-events: none;
+}
+
+.baiten-mag-page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 6px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(28, 27, 24, 0.28) transparent;
+}
+
 .baiten-mag-blocks {
   flex: 1;
   min-height: 0;
@@ -841,6 +983,12 @@
   flex-direction: column;
   gap: 16px;
   overflow: hidden;
+}
+
+.baiten-mag-blocks.is-horizontal {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding-bottom: 18px;
 }
 
 .baiten-mag-article {
@@ -851,6 +999,11 @@
   gap: 12px;
   overflow: hidden;
   transition: opacity 200ms ease;
+}
+
+.baiten-mag-blocks.is-horizontal .baiten-mag-article {
+  flex: 0 0 auto;
+  overflow: visible;
 }
 
 .baiten-mag-article--framed {
@@ -1158,6 +1311,7 @@
 @media (prefers-reduced-motion: reduce) {
   .baiten-mag-cover,
   .baiten-mag-cover__corner-curl,
+  .baiten-mag-cover-travel__book,
   .baiten-mag-cover-hinge__leaf,
   .baiten-mag-book {
     animation: none !important;

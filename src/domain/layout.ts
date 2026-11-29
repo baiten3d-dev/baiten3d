@@ -734,6 +734,38 @@ function composeRemainingSheets(
         continue;
       }
 
+      if (article.paginateBy === "h2") {
+        const h2Pages = splitArticleBodyByH2(article);
+        for (let idx = 0; idx < h2Pages.length; idx += 1) {
+          const part = h2Pages[idx];
+          if (!part) continue;
+          const slicedArticle: Article = {
+            ...article,
+            title: idx === 0 ? article.title : part.title,
+            subtitle: idx === 0 ? article.subtitle : undefined,
+            heroImage: idx === 0 ? article.heroImage : undefined,
+            heroCaption: idx === 0 ? article.heroCaption : undefined,
+            body: part.body,
+          };
+          sheets.push({
+            page,
+            template:
+              idx === 0 && article.heroImage
+                ? "magazine-feature"
+                : "magazine-editorial",
+            sectionLabel: part.sectionLabel ?? article.kicker,
+            blocks: [
+              createPlacedBlock(slicedArticle, {
+                file: article.file,
+                role: page === 1 ? "lead" : "standard",
+              }),
+            ],
+          });
+          page += 1;
+        }
+        continue;
+      }
+
       sheets.push({
         page,
         template: article.heroImage ? "magazine-feature" : "magazine-editorial",
@@ -766,6 +798,50 @@ function composeRemainingSheets(
   }
 
   return sheets;
+}
+
+function splitArticleBodyByH2(article: Article): {
+  readonly title: string;
+  readonly sectionLabel?: string;
+  readonly body: string;
+}[] {
+  const lines = article.body.replace(/\r\n/g, "\n").split("\n");
+  const sections: { title: string; sectionLabel?: string; lines: string[] }[] =
+    [{ title: article.title, sectionLabel: article.kicker, lines: [] }];
+
+  for (const line of lines) {
+    const match = line.match(/^##\s+(.+)$/);
+    if (match?.[1]) {
+      const heading = match[1].replace(/[*_`]/g, "").trim();
+      const curr = sections[sections.length - 1];
+      if (curr?.lines.some((l) => l.trim().length > 0)) {
+        sections.push({ title: heading, sectionLabel: heading, lines: [] });
+      } else if (curr) {
+        curr.title = heading;
+        curr.sectionLabel = heading;
+      }
+      continue;
+    }
+    sections[sections.length - 1]?.lines.push(line);
+  }
+
+  const nonEmpty = sections
+    .map((s) => ({
+      title: s.title,
+      sectionLabel: s.sectionLabel,
+      body: s.lines.join("\n").trim(),
+    }))
+    .filter((s) => s.body.length > 0);
+
+  return nonEmpty.length > 0
+    ? nonEmpty
+    : [
+        {
+          title: article.title,
+          sectionLabel: article.kicker,
+          body: article.body,
+        },
+      ];
 }
 
 function buildEditionRecord(

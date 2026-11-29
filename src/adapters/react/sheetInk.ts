@@ -203,7 +203,9 @@ export async function captureSheetCanvas(
     ]);
 
     // ページ内スクロール位置をキャプチャに反映し、めくり面にはブラウザのスクロールバーを写り込ませない
-    const scrollHost = pageEl.querySelector<HTMLElement>(".baiten-mag-scroll");
+    const scrollHost = pageEl.querySelector<HTMLElement>(
+      ".baiten-mag-page-scroll, .baiten-mag-scroll"
+    );
     const scrollInner = scrollHost?.firstElementChild as HTMLElement | null;
     const savedTransform = scrollInner?.style.transform ?? "";
     const savedOverflow = scrollHost?.style.overflow ?? "";
