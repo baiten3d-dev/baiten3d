@@ -204,7 +204,7 @@ describe("NewspaperViewer", () => {
     expect(
       container.querySelector(".baiten-12dan-bottom-column")
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "3面へ移動" }));
+    fireEvent.click(screen.getByRole("button", { name: /3面/ }));
     expect(screen.getByText(/3面 \/ 全3面/)).toBeInTheDocument();
     expect(screen.getByText("三面の本文。")).toBeInTheDocument();
   });
