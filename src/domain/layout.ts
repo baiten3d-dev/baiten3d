@@ -502,6 +502,49 @@ function composeSheets(
 
     if (rawBlocks.length === 0) continue;
 
+    // 雑誌の単一記事シートで paginateBy: "h2" が指定されている場合も自動改ページ展開する
+    if (
+      format === "magazine" &&
+      rawBlocks.length === 1 &&
+      rawBlocks[0]?.article.paginateBy === "h2"
+    ) {
+      const baseBlock = rawBlocks[0];
+      const article = baseBlock.article;
+      const h2Pages = splitArticleBodyByH2(article);
+      let currentPage = Math.max(sheetSpec.page, nextPageNumber(sheets));
+      for (let idx = 0; idx < h2Pages.length; idx += 1) {
+        const part = h2Pages[idx];
+        if (!part) continue;
+        const slicedArticle: Article = {
+          ...article,
+          title: idx === 0 ? article.title : part.title,
+          subtitle: idx === 0 ? article.subtitle : undefined,
+          heroImage: idx === 0 ? article.heroImage : undefined,
+          heroCaption: idx === 0 ? article.heroCaption : undefined,
+          body: part.body,
+          bodyHtml: part.bodyHtml,
+        };
+        sheets.push({
+          page: currentPage,
+          template:
+            idx === 0
+              ? template
+              : template === "magazine-feature"
+                ? "magazine-editorial"
+                : template,
+          sectionLabel:
+            idx === 0
+              ? (sheetSpec.sectionLabel ?? part.sectionLabel ?? article.kicker)
+              : (part.sectionLabel ?? article.kicker),
+          columns: sheetSpec.columns,
+          rows: sheetSpec.rows,
+          blocks: [{ ...baseBlock, article: slicedArticle }],
+        });
+        currentPage += 1;
+      }
+      continue;
+    }
+
     // 1ページ1画像（full-bleed-image）または pages[] を持つ記事はページ単位の全面画像シートへ自動展開する
     if (
       template === "full-bleed-image" ||

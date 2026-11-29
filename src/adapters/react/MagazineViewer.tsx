@@ -76,7 +76,11 @@ import { NewspaperTurn3D } from "./NewspaperTurn3D";
 import type { NewspaperViewerProps } from "./NewspaperViewer";
 import { OpticalLoupe } from "./OpticalLoupe";
 import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
-import { readInitialPageParam, syncReaderUrl } from "./readerUrl";
+import {
+  readInitialHashId,
+  readInitialPageParam,
+  syncReaderUrl,
+} from "./readerUrl";
 import { captureSheetCanvas } from "./sheetInk";
 import { isInsideHorizontallyScrollable } from "./touchScrollGuard";
 
@@ -218,6 +222,59 @@ export function MagazineViewer({
 
   const initialLanding = useMemo(() => {
     const loc = findEditionAndSheetForSlug(initialArticleSlug ?? null);
+    const editionSheets =
+      (initialEditionId
+        ? publication.editions.find((e) => e.id === initialEditionId)?.sheets
+        : undefined) ??
+      (loc.editionId
+        ? publication.editions.find((e) => e.id === loc.editionId)?.sheets
+        : undefined) ??
+      publication.latestEdition?.sheets ??
+      publication.sheets;
+
+    // URL に `?p=N` が明示されている場合は、記事直リンクであっても該当ページへ直接着地させる
+    // （`paginateBy: "h2"` で同一 slug が複数ページへ分割された記事の 2P 以降へ直接飛べるようにする）
+    let resolvedSheetIndex = loc.sheetIndex;
+    let resolvedSheet = loc.sheet;
+    let resolvedLandedPage: number | null = null;
+    const requestedPage = readInitialPageParam(editionSheets.length);
+    if (requestedPage !== null) {
+      const idxByPage = editionSheets.findIndex(
+        (s) => s.page === requestedPage
+      );
+      const targetIdx = idxByPage >= 0 ? idxByPage : requestedPage - 1;
+      const targetSheet = editionSheets[targetIdx];
+      if (targetSheet) {
+        resolvedSheetIndex = targetIdx;
+        resolvedSheet = targetSheet;
+        if (initialArticleSlug) {
+          resolvedLandedPage = targetSheet.page;
+        }
+      }
+    } else if (initialArticleSlug) {
+      const hashId = readInitialHashId();
+      if (hashId) {
+        const escapedHash = hashId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const attrRe = new RegExp(
+          `(?:id|data-heading-id)="${escapedHash}"`,
+          "i"
+        );
+        const hashIdx = editionSheets.findIndex((s) =>
+          s.blocks.some(
+            (b) =>
+              b.article.slug === initialArticleSlug &&
+              (b.article.headings?.some((h) => h.id === hashId) ||
+                (b.article.bodyHtml ? attrRe.test(b.article.bodyHtml) : false))
+          )
+        );
+        if (hashIdx >= 0) {
+          resolvedSheetIndex = hashIdx;
+          resolvedSheet = editionSheets[hashIdx];
+          resolvedLandedPage = editionSheets[hashIdx]?.page ?? null;
+        }
+      }
+    }
+
     const isInitialMobile =
       typeof window !== "undefined"
         ? window.innerWidth < MOBILE_BREAKPOINT
@@ -226,16 +283,31 @@ export function MagazineViewer({
       publicationKind: "magazine",
       isMobile: isInitialMobile,
       articleSlug: initialArticleSlug,
-      sheetTemplate: loc.sheet?.template,
+      sheetTemplate: resolvedSheet?.template,
     });
-    const article =
-      loc.article ??
-      (initialArticleSlug
-        ? publication.allArticles.find((a) => a.slug === initialArticleSlug)
-        : undefined) ??
-      null;
-    return { ...loc, mode, article };
-  }, [findEditionAndSheetForSlug, initialArticleSlug, publication.allArticles]);
+    const fullArticle = initialArticleSlug
+      ? publication.allArticles.find((a) => a.slug === initialArticleSlug)
+      : undefined;
+    const article = fullArticle ?? loc.article ?? null;
+    return {
+      ...loc,
+      sheetIndex: resolvedSheetIndex,
+      sheet: resolvedSheet,
+      landedPage: resolvedLandedPage,
+      editionSheetsLength: editionSheets.length,
+      requestedPage,
+      mode,
+      article,
+    };
+  }, [
+    findEditionAndSheetForSlug,
+    initialArticleSlug,
+    initialEditionId,
+    publication.allArticles,
+    publication.editions,
+    publication.latestEdition?.sheets,
+    publication.sheets,
+  ]);
 
   const [selectedEditionId, setSelectedEditionId] = useState<
     string | undefined
@@ -253,20 +325,29 @@ export function MagazineViewer({
     if (initialArticleSlug) {
       return initialLanding.sheetIndex;
     }
-    const maxPages =
-      publication.latestEdition?.sheets.length ?? publication.sheets.length;
-    const p = readInitialPageParam(maxPages);
-    if (p !== null) return p - 1;
-    if (initialEditionId && maxPages > 0) return 0;
+    if (initialLanding.requestedPage !== null) {
+      return initialLanding.sheetIndex;
+    }
+    if (initialEditionId && initialLanding.editionSheetsLength > 0) return 0;
     return -1;
   });
 
   const [focusedSlug, setFocusedSlug] = useState<string | null>(() =>
     initialLanding.mode === "focus" ? (initialArticleSlug ?? null) : null
   );
+  const [focusedPage, setFocusedPage] = useState<number | null>(() =>
+    initialLanding.mode === "focus"
+      ? (initialLanding.sheet?.page ?? null)
+      : null
+  );
   const [landedSlug, setLandedSlug] = useState<string | null>(() =>
     initialLanding.mode === "page" || initialLanding.mode === "clipping"
       ? (initialArticleSlug ?? null)
+      : null
+  );
+  const [landedPage, setLandedPage] = useState<number | null>(() =>
+    initialLanding.mode === "page" || initialLanding.mode === "clipping"
+      ? initialLanding.landedPage
       : null
   );
   const [focusZoom, setFocusZoom] = useState(1.3);
@@ -413,6 +494,13 @@ export function MagazineViewer({
 
   const focusedBlock = useMemo(() => {
     if (!focusedSlug) return null;
+    if (focusedPage !== null) {
+      const exactSheet = sheets.find((s) => s.page === focusedPage);
+      const exactHit = exactSheet?.blocks.find(
+        (b) => b.article.slug === focusedSlug
+      );
+      if (exactHit) return exactHit;
+    }
     for (const s of sheets) {
       const hit = s.blocks.find((b) => b.article.slug === focusedSlug);
       if (hit) return hit;
@@ -429,7 +517,7 @@ export function MagazineViewer({
           imageSpan: fallback.heroImage ? 1 : 0,
         } satisfies PlacedBlock)
       : null;
-  }, [focusedSlug, publication.allArticles, sheets]);
+  }, [focusedPage, focusedSlug, publication.allArticles, sheets]);
 
   useEffect(() => {
     const onResize = () => {
@@ -440,6 +528,7 @@ export function MagazineViewer({
   }, []);
 
   // 閲覧中のページ位置（?p=N）および記事拡大・記事リーダー・個別記事着地時の正規URL（/{pub}/{slug}/）を履歴同期
+  // paginateBy: h2 等で同一 slug が複数ページへ分割されている場合、2ページ目以降は `/{pub}/{slug}/?p=N` で位置を保持する
   useEffect(() => {
     const visibleArticleSlugs = [
       ...(firstSheet?.blocks.map((b) => b.article.slug) ?? []),
@@ -454,10 +543,42 @@ export function MagazineViewer({
       clippingArticle?.slug ??
       focusedSlug ??
       (preserveLanded ? landedSlug : null);
-    const currentPage =
-      isCoverView || coverTransition
-        ? null
-        : (firstSheet?.page ?? alignedCursor + 1);
+
+    let currentPage: number | null;
+    if (isCoverView || coverTransition) {
+      currentPage = null;
+    } else if (
+      focusedPage !== null &&
+      (firstSheet?.page === focusedPage || secondSheet?.page === focusedPage)
+    ) {
+      currentPage = focusedPage;
+    } else if (
+      landedPage !== null &&
+      (firstSheet?.page === landedPage || secondSheet?.page === landedPage)
+    ) {
+      currentPage = landedPage;
+    } else if (
+      activeSlug &&
+      !firstSheet?.blocks.some((b) => b.article.slug === activeSlug) &&
+      secondSheet?.blocks.some((b) => b.article.slug === activeSlug)
+    ) {
+      currentPage = secondSheet.page;
+    } else {
+      currentPage = firstSheet?.page ?? alignedCursor + 1;
+    }
+
+    const firstPageOfActiveSlug = activeSlug
+      ? (sheets.find((s) => s.blocks.some((b) => b.article.slug === activeSlug))
+          ?.page ?? null)
+      : null;
+    const preservePageWithArticle = Boolean(
+      activeSlug &&
+        !clippingArticle &&
+        currentPage !== null &&
+        firstPageOfActiveSlug !== null &&
+        currentPage !== firstPageOfActiveSlug
+    );
+
     syncReaderUrl({
       assetBase,
       publicationId: publication.config.id,
@@ -466,21 +587,25 @@ export function MagazineViewer({
       page: currentPage,
       omitPageOne: false,
       articleSlug: activeSlug,
+      preservePageWithArticle,
       push: false,
     });
   }, [
     activeEdition?.id,
     alignedCursor,
     assetBase,
-    clippingArticle?.slug,
+    clippingArticle,
     coverTransition,
     firstSheet,
+    focusedPage,
     focusedSlug,
     isCoverView,
+    landedPage,
     landedSlug,
     publication.config.id,
     publication.latestEdition?.id,
     secondSheet,
+    sheets,
   ]);
 
   // 初回表示の2.2秒間だけ上下HUDを見せて操作導線を伝え、読書中は自動フェードアウト
@@ -594,9 +719,13 @@ export function MagazineViewer({
     const spreadEl = spreadGridRef.current;
     if (!spreadEl) return;
     const escaped = focusedSlug.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-    const blockEl = spreadEl.querySelector<HTMLElement>(
-      `[data-article-slug="${escaped}"]`
-    );
+    const blockEl =
+      (focusedPage !== null
+        ? spreadEl.querySelector<HTMLElement>(
+            `.baiten-mag-sheet[data-page="${focusedPage}"] [data-article-slug="${escaped}"], .baiten-mag-sheet[data-page="${focusedPage}"][data-article-slug="${escaped}"]`
+          )
+        : null) ??
+      spreadEl.querySelector<HTMLElement>(`[data-article-slug="${escaped}"]`);
     if (!blockEl) {
       setFocusTargetRect(null);
       return;
@@ -655,6 +784,7 @@ export function MagazineViewer({
   }, [
     alignedCursor,
     coverTransition,
+    focusedPage,
     focusedSlug,
     isCoverView,
     isMobile,
@@ -735,7 +865,9 @@ export function MagazineViewer({
     (rawTarget: number) => {
       if (turning || coverTransition) return;
       setFocusedSlug(null);
+      setFocusedPage(null);
       setLandedSlug(null);
+      setLandedPage(null);
       setMagnifierOn(false);
 
       // 表紙へ閉じる（まず3Dでパタンと閉じてから中央へ逆スライド）
@@ -983,8 +1115,10 @@ export function MagazineViewer({
       if (event.key === "Escape") {
         if (lightbox) setLightbox(null);
         else if (clippingArticle) setClippingArticle(null);
-        else if (focusedSlug) setFocusedSlug(null);
-        else if (magnifierOn) setMagnifierOn(false);
+        else if (focusedSlug) {
+          setFocusedSlug(null);
+          setFocusedPage(null);
+        } else if (magnifierOn) setMagnifierOn(false);
         else if (backNumbersOpen) setBackNumbersOpen(false);
         else if (searchOpen) setSearchOpen(false);
         else if (sheetListOpen) setSheetListOpen(false);
@@ -1051,7 +1185,13 @@ export function MagazineViewer({
       }
       setMagnifierOn(false);
       setFocusedSlug(null);
+      setFocusedPage(null);
       setLandedSlug(slug);
+      setLandedPage(
+        preferredSheetIndex !== undefined
+          ? (sheets[preferredSheetIndex]?.page ?? null)
+          : null
+      );
     },
     [
       alignedCursor,
@@ -1060,30 +1200,47 @@ export function MagazineViewer({
       isMobile,
       onSelectArticle,
       selectedEditionId,
-      sheets.length,
+      sheets,
       turnToCursor,
     ]
   );
 
   const handleOpenArticle = useCallback(
-    (slug: string) => {
+    (slug: string, targetPage?: number) => {
       if (onSelectArticle) {
         onSelectArticle(slug);
       }
-      const loc = findEditionAndSheetForSlug(slug);
-      if (loc.editionId && loc.editionId !== selectedEditionId) {
-        setSelectedEditionId(loc.editionId);
+      let targetSheetIndex = -1;
+      let resolvedPage: number | null = targetPage ?? null;
+      if (targetPage !== undefined) {
+        targetSheetIndex = sheets.findIndex(
+          (s) =>
+            s.page === targetPage &&
+            s.blocks.some((b) => b.article.slug === slug)
+        );
+        if (targetSheetIndex < 0) {
+          targetSheetIndex = sheets.findIndex((s) => s.page === targetPage);
+        }
       }
-      if (loc.sheetIndex >= 0) {
+      if (targetSheetIndex < 0) {
+        const loc = findEditionAndSheetForSlug(slug);
+        if (loc.editionId && loc.editionId !== selectedEditionId) {
+          setSelectedEditionId(loc.editionId);
+        }
+        targetSheetIndex = loc.sheetIndex;
+        resolvedPage = loc.sheet?.page ?? resolvedPage;
+      }
+      if (targetSheetIndex >= 0) {
         const targetSpread = isMobile
-          ? loc.sheetIndex
-          : Math.floor(loc.sheetIndex / 2) * 2;
+          ? targetSheetIndex
+          : Math.floor(targetSheetIndex / 2) * 2;
         if (isCoverView || targetSpread !== alignedCursor) {
-          turnToCursor(loc.sheetIndex);
+          turnToCursor(targetSheetIndex);
         }
       }
       setMagnifierOn(false);
       setFocusedSlug(slug);
+      setFocusedPage(resolvedPage);
       setFocusZoom(1.3);
       setFocusPan({ x: 0, y: 0 });
     },
@@ -1094,8 +1251,19 @@ export function MagazineViewer({
       isMobile,
       onSelectArticle,
       selectedEditionId,
+      sheets,
       turnToCursor,
     ]
+  );
+
+  // 分割ページ上から「全文リーダー」を開いた場合でも、スライス片ではなく記事全文を表示する
+  const handleOpenClipping = useCallback(
+    (article: Article) => {
+      const fullArticle =
+        publication.allArticles.find((a) => a.slug === article.slug) ?? article;
+      setClippingArticle(fullArticle);
+    },
+    [publication.allArticles]
   );
 
   const handleFigureClick = useCallback(
@@ -1179,6 +1347,7 @@ export function MagazineViewer({
 
   const enableMagnifier = useCallback(() => {
     setFocusedSlug(null);
+    setFocusedPage(null);
     setLoupeLogical(
       computeInitialLoupeLogical({
         logicalWidth: logicalW,
@@ -1206,16 +1375,22 @@ export function MagazineViewer({
         const hit = (el as HTMLElement).closest?.("[data-article-slug]");
         const slug = hit?.getAttribute("data-article-slug");
         if (slug) {
-          handleOpenArticle(slug);
+          const pageAttr = hit
+            ?.closest<HTMLElement>("[data-page]")
+            ?.getAttribute("data-page");
+          const parsedPage = pageAttr ? Number.parseInt(pageAttr, 10) : NaN;
+          handleOpenArticle(
+            slug,
+            Number.isFinite(parsedPage) ? parsedPage : undefined
+          );
           return;
         }
       }
     }
-    const fallbackSlug =
-      firstSheet?.blocks[0]?.article.slug ??
-      secondSheet?.blocks[0]?.article.slug;
+    const fallbackSheet = firstSheet?.blocks[0] ? firstSheet : secondSheet;
+    const fallbackSlug = fallbackSheet?.blocks[0]?.article.slug;
     if (fallbackSlug) {
-      handleOpenArticle(fallbackSlug);
+      handleOpenArticle(fallbackSlug, fallbackSheet?.page);
     }
   };
 
@@ -1450,7 +1625,9 @@ export function MagazineViewer({
     setSelectedEditionId(editionId);
     setPageCursor(-1);
     setFocusedSlug(null);
+    setFocusedPage(null);
     setLandedSlug(null);
+    setLandedPage(null);
     setBackNumbersOpen(false);
     onSelectEdition?.(editionId);
   };
@@ -1535,6 +1712,7 @@ export function MagazineViewer({
       assetBase={assetBase}
       binding={binding}
       coverTransition={coverTransition}
+      focusedPage={focusedPage}
       focusedSlug={focusedSlug}
       isMobile={isMobile}
       isRtl={isRtl}
@@ -1544,7 +1722,7 @@ export function MagazineViewer({
       onFigureClick={handleFigureClick}
       onFigureKeyDown={handleFigureKeyDown}
       onJumpToSheet={handleJumpToSheet}
-      onOpenClipping={setClippingArticle}
+      onOpenClipping={handleOpenClipping}
       onSelectArticle={handleOpenArticle}
       publication={publication}
       rightPageRef={rightPageRef}
@@ -1564,6 +1742,7 @@ export function MagazineViewer({
       allSheets={sheets}
       assetBase={assetBase}
       binding={binding}
+      focusedPage={null}
       focusedSlug={null}
       isMobile={isMobile}
       isRtl={isRtl}
@@ -1572,7 +1751,7 @@ export function MagazineViewer({
       onFigureClick={handleFigureClick}
       onFigureKeyDown={handleFigureKeyDown}
       onJumpToSheet={handleJumpToSheet}
-      onOpenClipping={setClippingArticle}
+      onOpenClipping={handleOpenClipping}
       onSelectArticle={handleOpenArticle}
       publication={publication}
       rightSheet={rightSheet}
@@ -1618,7 +1797,10 @@ export function MagazineViewer({
             <button
               aria-label="紙面全体へ戻る"
               className="baiten-glass-btn"
-              onClick={() => setFocusedSlug(null)}
+              onClick={() => {
+                setFocusedSlug(null);
+                setFocusedPage(null);
+              }}
               type="button"
             >
               <ChevronLeft aria-hidden="true" size={16} />
@@ -1657,6 +1839,7 @@ export function MagazineViewer({
                 onClick={() => {
                   setMagnifierOn(false);
                   setFocusedSlug(null);
+                  setFocusedPage(null);
                 }}
                 role="tab"
                 type="button"
@@ -1833,6 +2016,7 @@ export function MagazineViewer({
         onClick={(event) => {
           if (focusedBlock && event.target === event.currentTarget) {
             setFocusedSlug(null);
+            setFocusedPage(null);
           }
         }}
         onKeyDown={() => {}}
@@ -2025,7 +2209,9 @@ export function MagazineViewer({
           alignedCursor < 0 ? 0 : Math.floor(alignedCursor / 2)
         }
         onClose={() => setSheetListOpen(false)}
-        onJumpToSpread={(spreadIdx) => handleJumpToSheet(spreadIdx * 2)}
+        onJumpToSpread={(spreadIdx, sheetIdx) =>
+          handleJumpToSheet(sheetIdx ?? spreadIdx * 2)
+        }
         onSelectArticle={(slug, sheetIdx) => {
           setSheetListOpen(false);
           handleNavigateToArticle(slug, sheetIdx);
@@ -2266,6 +2452,7 @@ function MagazineBookSpread({
   stagingSheet,
   stagingSide = "left",
   focusedSlug,
+  focusedPage,
   assetBase,
   isMobile,
   isRtl,
@@ -2292,6 +2479,7 @@ function MagazineBookSpread({
   readonly stagingSheet?: ComposedSheet | null;
   readonly stagingSide?: "left" | "right";
   readonly focusedSlug: string | null;
+  readonly focusedPage: number | null;
   readonly assetBase: string;
   readonly isMobile: boolean;
   readonly isRtl: boolean;
@@ -2303,7 +2491,7 @@ function MagazineBookSpread({
   readonly spreadOverlay?: ReactNode;
   readonly coverOverlay?: ReactNode;
   readonly onJumpToSheet: (sheetIdx: number) => void;
-  readonly onSelectArticle: (slug: string) => void;
+  readonly onSelectArticle: (slug: string, sheetPage?: number) => void;
   readonly onOpenClipping: (article: Article) => void;
   readonly onFigureClick: (
     event: MouseEvent<HTMLElement>,
@@ -2353,6 +2541,7 @@ function MagazineBookSpread({
                 allSheets={allSheets}
                 assetBase={assetBase}
                 edition={activeEdition}
+                focusedPage={focusedPage}
                 focusedSlug={focusedSlug}
                 isVertical={isVertical}
                 onFigureClick={onFigureClick}
@@ -2377,6 +2566,7 @@ function MagazineBookSpread({
                   allSheets={allSheets}
                   assetBase={assetBase}
                   edition={activeEdition}
+                  focusedPage={focusedPage}
                   focusedSlug={focusedSlug}
                   isVertical={isVertical}
                   onFigureClick={onFigureClick}
@@ -2404,6 +2594,7 @@ function MagazineBookSpread({
                   allSheets={allSheets}
                   assetBase={assetBase}
                   edition={activeEdition}
+                  focusedPage={focusedPage}
                   focusedSlug={focusedSlug}
                   isVertical={isVertical}
                   onFigureClick={onFigureClick}
@@ -2441,6 +2632,7 @@ function MagazineBookSpread({
               allSheets={allSheets}
               assetBase={assetBase}
               edition={activeEdition}
+              focusedPage={null}
               focusedSlug={null}
               isVertical={isVertical}
               onFigureClick={onFigureClick}
@@ -2469,6 +2661,7 @@ function MagazinePageCanvas({
   sheet,
   side,
   focusedSlug,
+  focusedPage,
   assetBase,
   isVertical,
   onJumpToSheet,
@@ -2483,10 +2676,11 @@ function MagazinePageCanvas({
   readonly sheet: ComposedSheet;
   readonly side: "left" | "right";
   readonly focusedSlug: string | null;
+  readonly focusedPage: number | null;
   readonly assetBase: string;
   readonly isVertical: boolean;
   readonly onJumpToSheet: (sheetIdx: number) => void;
-  readonly onSelectArticle: (slug: string) => void;
+  readonly onSelectArticle: (slug: string, sheetPage?: number) => void;
   readonly onOpenClipping: (article: Article) => void;
   readonly onFigureClick: (
     event: MouseEvent<HTMLElement>,
@@ -2642,13 +2836,15 @@ function MagazinePageCanvas({
         <MagazineArticleBlock
           assetPrefix={assetPrefix}
           block={block}
+          focusedPage={focusedPage}
           focusedSlug={focusedSlug}
           isVertical={isVertical}
-          key={block.article.slug}
+          key={`${sheet.page}-${block.article.slug}`}
           onFigureClick={onFigureClick}
           onFigureKeyDown={onFigureKeyDown}
           onOpenClipping={onOpenClipping}
           onSelectArticle={onSelectArticle}
+          sheetPage={sheet.page}
         />
       ))}
     </div>
@@ -2745,8 +2941,10 @@ function MagazineHorizontalPageScroll({
 
 function MagazineArticleBlock({
   block,
+  sheetPage,
   assetPrefix,
   focusedSlug,
+  focusedPage,
   isVertical,
   onSelectArticle,
   onOpenClipping,
@@ -2754,10 +2952,12 @@ function MagazineArticleBlock({
   onFigureKeyDown,
 }: {
   readonly block: PlacedBlock;
+  readonly sheetPage: number;
   readonly assetPrefix: string;
   readonly focusedSlug: string | null;
+  readonly focusedPage: number | null;
   readonly isVertical: boolean;
-  readonly onSelectArticle: (slug: string) => void;
+  readonly onSelectArticle: (slug: string, sheetPage?: number) => void;
   readonly onOpenClipping: (article: Article) => void;
   readonly onFigureClick: (
     event: MouseEvent<HTMLElement>,
@@ -2768,7 +2968,9 @@ function MagazineArticleBlock({
     articleTitle: string
   ) => void;
 }): JSX.Element {
-  const isFocused = focusedSlug === block.article.slug;
+  const isFocused =
+    focusedSlug === block.article.slug &&
+    (focusedPage === null || focusedPage === sheetPage);
   const isDimmed = Boolean(focusedSlug && !isFocused);
   const paragraphs = useMemo(
     () => extractMagazineParagraphs(block.article),
@@ -2885,7 +3087,7 @@ function MagazineArticleBlock({
         </div>
         <button
           className="baiten-mag-title-btn"
-          onClick={() => onSelectArticle(block.article.slug)}
+          onClick={() => onSelectArticle(block.article.slug, sheetPage)}
           title={`${block.article.title}を拡大して読む`}
           type="button"
         >

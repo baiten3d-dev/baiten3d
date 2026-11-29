@@ -15,6 +15,17 @@ export function readInitialPageParam(maxPages: number): number | null {
   return Math.min(maxPages, parsed);
 }
 
+export function readInitialHashId(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.location.hash.replace(/^#/, "").trim();
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export interface SyncReaderUrlOptions {
   readonly assetBase: string;
   readonly publicationId: string;
@@ -26,6 +37,11 @@ export interface SyncReaderUrlOptions {
   readonly omitPageOne?: boolean;
   /** 記事拡大・全文リーダーで個別記事を開いている場合のスラッグ */
   readonly articleSlug?: string | null;
+  /**
+   * 同一スラッグの記事が `paginateBy: "h2"` 等で複数ページへ分割されている場合に、
+   * 2ページ目以降でも `/{pub}/{slug}/?p=N` としてページ位置を URL へ保持する。
+   */
+  readonly preservePageWithArticle?: boolean;
   /** 記事を開く等の明示操作は pushState、ページめくりは replaceState */
   readonly push?: boolean;
 }
@@ -38,6 +54,7 @@ export function syncReaderUrl({
   page,
   omitPageOne = false,
   articleSlug,
+  preservePageWithArticle = false,
   push = false,
 }: SyncReaderUrlOptions): void {
   if (typeof window === "undefined") return;
@@ -68,7 +85,7 @@ export function syncReaderUrl({
   }
 
   if (
-    !articleSlug &&
+    (!articleSlug || preservePageWithArticle) &&
     page !== null &&
     page >= 1 &&
     !(omitPageOne && page === 1)

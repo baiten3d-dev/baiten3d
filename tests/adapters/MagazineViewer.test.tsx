@@ -701,4 +701,115 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
       });
     }
   });
+
+  it("paginateBy: h2 で分割された4ページ目の直リンク(?p=4)は4Pへ着地し、4Pのタイトルクリックでも1Pへ戻らず4Pだけを拡大する", () => {
+    const h2Pub = composePublication(
+      {
+        id: "h2-nav-mag",
+        title: "H2改ページ検証誌",
+        category: "特集",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+      },
+      [
+        makeArticle({
+          slug: "deep-dive",
+          file: "01-deep-dive.md",
+          title: "長編連載の第1章",
+          paginateBy: "h2",
+          body: [
+            "## 第1節 導入",
+            "SEC1_UNIQUE_BODY",
+            "",
+            "## 第2節 背景",
+            "SEC2_UNIQUE_BODY",
+            "",
+            "## 第3節 分析",
+            "SEC3_UNIQUE_BODY",
+            "",
+            "## 第4節 結論",
+            "SEC4_UNIQUE_BODY",
+          ].join("\n"),
+          bodyHtml: [
+            "<h2>第1節 導入</h2><p>SEC1_UNIQUE_BODY</p>",
+            "<h2>第2節 背景</h2><p>SEC2_UNIQUE_BODY</p>",
+            "<h2>第3節 分析</h2><p>SEC3_UNIQUE_BODY</p>",
+            "<h2>第4節 結論</h2><p>SEC4_UNIQUE_BODY</p>",
+          ].join(""),
+        }),
+      ]
+    );
+
+    expect(h2Pub.sheets).toHaveLength(4);
+
+    const origWidth = window.innerWidth;
+    const origPath = `${window.location.pathname}${window.location.search}`;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
+    window.history.replaceState({}, "", "/h2-nav-mag/deep-dive/?p=4");
+
+    try {
+      const { container } = render(
+        <MagazineViewer
+          assetBase="/"
+          initialArticleSlug="deep-dive"
+          publication={h2Pub}
+        />
+      );
+
+      // 1P ではなく 3–4P 見開きへ直接着地し、?p=4 が URL に維持される
+      const sheets = Array.from(
+        container.querySelectorAll<HTMLElement>(".baiten-mag-sheet")
+      );
+      expect(sheets.map((s) => s.getAttribute("data-page"))).toEqual([
+        "3",
+        "4",
+      ]);
+      expect(window.location.pathname).toBe("/h2-nav-mag/deep-dive/");
+      expect(window.location.search).toBe("?p=4");
+
+      // 4ページ目の見出しをクリックしても 1P へ戻らず 3–4P のまま 4P だけがフォーカスされる
+      const page4Sheet = container.querySelector<HTMLElement>(
+        '.baiten-mag-sheet[data-page="4"]'
+      );
+      expect(page4Sheet).not.toBeNull();
+      const page4TitleBtn = page4Sheet?.querySelector<HTMLButtonElement>(
+        ".baiten-mag-title-btn"
+      );
+      expect(page4TitleBtn).not.toBeNull();
+      if (page4TitleBtn) {
+        fireEvent.click(page4TitleBtn);
+      }
+
+      const sheetsAfterClick = Array.from(
+        container.querySelectorAll<HTMLElement>(".baiten-mag-sheet")
+      );
+      expect(sheetsAfterClick.map((s) => s.getAttribute("data-page"))).toEqual([
+        "3",
+        "4",
+      ]);
+      const page3Article = container.querySelector<HTMLElement>(
+        '.baiten-mag-sheet[data-page="3"] .baiten-mag-article'
+      );
+      const page4Article = container.querySelector<HTMLElement>(
+        '.baiten-mag-sheet[data-page="4"] .baiten-mag-article'
+      );
+      expect(page4Article?.classList.contains("is-focused-block")).toBe(true);
+      expect(page3Article?.classList.contains("is-dimmed-block")).toBe(true);
+      expect(window.location.search).toBe("?p=4");
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+      window.history.replaceState({}, "", origPath);
+    }
+  });
 });

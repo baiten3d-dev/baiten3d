@@ -327,11 +327,17 @@ function renderEditionPage(
 ): string {
   const prefix = relativeRootPrefix(routePath);
   // 最新号・過去号は重複インデックス防止のため見出しと冒頭抜粋＋個別記事リンクのみ出力する
+  // 同一 slug が paginateBy: h2 等で複数ページへ分割されている場合、2ページ目以降は ?p=N 付きで直接着地させる
+  const seenArticleSlugs = new Set<string>();
   const sheetHtml = edition.sheets
     .map((sheet) => {
       const blocks = sheet.blocks
         .map((block) => {
-          const articleHref = `${prefix}${pub.config.id}/${block.article.slug}/`;
+          const isContinuation = seenArticleSlugs.has(block.article.slug);
+          seenArticleSlugs.add(block.article.slug);
+          const articleHref = isContinuation
+            ? `${prefix}${pub.config.id}/${block.article.slug}/?p=${sheet.page}`
+            : `${prefix}${pub.config.id}/${block.article.slug}/`;
           const img = block.article.heroImage
             ? `<img src="${prefix}${escapeHtml(pub.config.id)}/${escapeHtml(block.article.heroImage)}" alt="${escapeHtml(block.article.heroCaption ?? block.article.title)}" loading="lazy" width="640" height="480">`
             : "";
