@@ -1,7 +1,0 @@
-title: 本日の新聞
-description: 駅の売店に並ぶリアルな3D新聞・定期刊行物でニュースと技術記事を読むサンプルサイト
-siteUrl: https://baiten3d.example.com/
-articlesDir: ./articles
-outDir: ./dist
-entryView: stand
-entryZoomAnimation: subtle

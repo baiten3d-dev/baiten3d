@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 import { buildStaticSite } from "../../src/adapters/static/buildStaticSite";
 import { serveStaticSite } from "../../src/adapters/static/serveStaticSite";
 
-const EXAMPLE_DIR = resolve(import.meta.dirname, "../../examples/newsstand");
+const PROJECT_DIR = resolve(import.meta.dirname, "../..");
 
 describe("静的SEOサイト生成とプレビュー配信", () => {
   it("永久不変記事URL・canonical・JSON-LD・抜粋非重複・アーカイブ・sitemapを正しく出力する", async () => {
     const outDir = await mkdtemp(join(tmpdir(), "baiten3d-static-test-"));
     try {
       const result = await buildStaticSite({
-        projectDir: EXAMPLE_DIR,
+        projectDir: PROJECT_DIR,
         outDir,
       });
 
@@ -26,7 +26,7 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
         "utf8"
       );
       expect(articleHtml).toContain(
-        '<link rel="canonical" href="https://baiten3d.example.com/it-news/webgpu-era/">'
+        '<link rel="canonical" href="https://baiten3d-dev.github.io/baiten3d/it-news/webgpu-era/">'
       );
       expect(articleHtml).toContain('"@type":"NewsArticle"');
       expect(articleHtml).toContain('"@type":"BreadcrumbList"');
@@ -40,7 +40,7 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
         "utf8"
       );
       expect(latestHtml).toContain(
-        '<link rel="canonical" href="https://baiten3d.example.com/it-news/">'
+        '<link rel="canonical" href="https://baiten3d-dev.github.io/baiten3d/it-news/">'
       );
       expect(latestHtml).toContain('href="../it-news/webgpu-era/"');
       expect(latestHtml).not.toContain("baiten-figure--mermaid");
@@ -51,7 +51,7 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
         "utf8"
       );
       expect(archiveHtml).toContain(
-        '<link rel="canonical" href="https://baiten3d.example.com/it-news/archive/">'
+        '<link rel="canonical" href="https://baiten3d-dev.github.io/baiten3d/it-news/archive/">'
       );
       expect(archiveHtml).toContain("paper-lighting-design");
       expect(archiveHtml).toContain("extra-v1-launch");
@@ -59,10 +59,10 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
       // 4. sitemap.xml と search-index.json と favicon.svg
       const sitemap = await readFile(join(outDir, "sitemap.xml"), "utf8");
       expect(sitemap).toContain(
-        "<loc>https://baiten3d.example.com/it-news/webgpu-era/</loc>"
+        "<loc>https://baiten3d-dev.github.io/baiten3d/it-news/webgpu-era/</loc>"
       );
       expect(sitemap).toContain(
-        "<loc>https://baiten3d.example.com/it-news/archive/</loc>"
+        "<loc>https://baiten3d-dev.github.io/baiten3d/it-news/archive/</loc>"
       );
 
       const searchJson = JSON.parse(
@@ -81,7 +81,7 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
 
   it("プレビューサーバーが gzip 配信と個別記事・トップページ応答を行える", async () => {
     const server = await serveStaticSite({
-      projectDir: EXAMPLE_DIR,
+      projectDir: PROJECT_DIR,
       port: 0,
       watchFiles: false,
     });
@@ -90,13 +90,13 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
       expect(rootRes.status).toBe(200);
       expect(rootRes.headers.get("content-type")).toContain("text/html");
       const rootHtml = await rootRes.text();
-      expect(rootHtml).toContain("IT情報新聞");
+      expect(rootHtml).toContain("バイテン開発新報");
       expect(rootHtml).toContain("グリモアスポーツ");
 
       const articleRes = await fetch(`${server.url}it-news/webgpu-era/`);
       expect(articleRes.status).toBe(200);
       const articleHtml = await articleRes.text();
-      expect(articleHtml).toContain("次世代Web出版が本格始動");
+      expect(articleHtml).toContain("Baiten3D 立体出版が本格始動");
     } finally {
       await server.close();
     }
@@ -106,7 +106,7 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
     const outDir = await mkdtemp(join(tmpdir(), "baiten3d-subpath-test-"));
     try {
       await buildStaticSite({
-        projectDir: EXAMPLE_DIR,
+        projectDir: PROJECT_DIR,
         outDir,
         siteUrl: "https://example.com/baiten",
       });

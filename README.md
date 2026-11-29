@@ -1,93 +1,38 @@
 # Baiten3D
 
-Markdown 記事を、駅の売店（キオスク）に並ぶリアルな **3D 日本式新聞（完全縦書き・右開き）** として公開・閲覧できる React 19 コンポーネントライブラリ＆ SEO 静的サイトジェネレータです。
+Markdown と画像フォルダから、駅の売店（キオスク）に並ぶ **12 段組み 3D 日本式新聞・雑誌・週刊誌・1 ページ 1 画像コミック** を生成・公開できる React 19 ライブラリ＆ SEO 静的サイトジェネレータです。
+
+- **公式ドキュメント兼ライブデモ（GitHub Pages）**: https://baiten3d-dev.github.io/baiten3d/
 
 ## 特徴
 
-- **駅の売店（ニューススタンド）体験**：カテゴリごとに異なる新聞社（`IT情報新聞`・`グリモアスポーツ`・`日刊設計経済`・`夕刊くらし新報` など）が Blender Cycles 物理レンダリングのブラッシュド金属ラック＆クロームワイヤーポケットに並び、検索と「売店 / 一覧」切替にも対応します。
-- **本物の日本式新聞（完全縦書き・右開き・実写古紙プレート）**：実写の再生新聞紙プレートの上に `writing-mode: vertical-rl` 活字を `mix-blend-mode: multiply` で重ね、右開き見開き（1面右・2面左）、3 読書背景シーン（`morning-table`・`cafe-table`・`night-desk`）× 4 新聞社テーマ（`it-broadsheet`・`sports`・`economic`・`culture`）を描画します。
-- **2 段ハイブリッド拡大読み（単一読書モード）**：PC では手前・大きめ光学虫眼鏡（Blender 物理ルーペ枠＋2.15×鮮明DOM拡大）で8行分の縦書きを流し読みでき、記事クリックで 180% 記事フォーカス拡大（縦書きスクロール熟読・倍率調整・目次ジャンプ・図表ライトボックス）へ遷移します。
-- **右開き 3D 紙面めくり＆バックナンバー／全記事アーカイブ**：静止時は軽量 DOM（Core Web Vitals / Lighthouse 最適化）を保ち、めくり時のみ Three.js を遅延読込して滑らかな C カーブ紙面めくりを描画します。通常号の自動ロールオーバーに加え、`特集号`・`号外` の切替ドロワーと `/<pub>/archive/` 全記事索引シートを備えます。
-- **SEO・静的配信前提**：記事ごとの恒久不変 URL（`/<pub>/<slug>/`）に本文全文と自己参照 `canonical`・`NewsArticle`＋`BreadcrumbList` JSON-LD・OGP を一本化し、最新号・号別・アーカイブページには抜粋とリンクのみを載せることで重複コンテンツを防ぎます。
+- **駅の売店（新聞ラック ⇔ 雑誌・週刊誌ラック）**：Blender Cycles 物理レンダリングの金属ラック・クローム保持ワイヤー・アルミ銘板へ、新聞と雑誌/週刊誌を横スライド式に陳列します。`displayOnRack` による陳列 ON/OFF（カテゴリー最新 1 冊保証・5 冊以上の自動多段棚）に対応。
+- **新聞 12 段組み＆統一トークン設計**：ジャンル固有のハードコードを持たず、`accentColor`・`paperTint`・`masthead`・`photoTreatment`・`headlineStyle: photo-overlay` などの直交トークンであらゆる紙面を表現します。めくり時は自然紙端（デックルエッジ）付きの Three.js 弧長保存 3D シェーダーを遅延読込します。
+- **雑誌・週刊誌・1 ページ 1 画像（漫画／写真集）**：表紙 1 枚絵（`cover.image`）と 2 段階可逆スライド⇔3D ヒンジ開閉、左開き横書き（ページ全体縦スクロール）と右開き縦書き（本文右→左スクロール）、`paginateBy: "h2"` 自動改ページ、`pages[]` による 1 ページ 1 画像展開、雑誌専用の「記事リーダー」を備えます。
+- **サブパス配置＆親サイト行き来動線**：`siteUrl` にサブパス（例: `https://example.com/baiten/`）を指定するだけで `canonical`・`sitemap.xml`・相対 `baiten-root` が自動解決され、`navigation.parentLink` / `headerLinks` / `footer` で親サイトと自然に行き来できます。
+- **SEO 永久 URL ＆ Core Web Vitals 最適化**：記事ごとの恒久 URL（`/{pub}/{slug}/`）に全文・`canonical`・`NewsArticle`＋`BreadcrumbList` JSON-LD を出力し、通常号の自動押し出しや号外・特集号・全記事アーカイブ（`/{pub}/archive/`）を備えます。
 
-## インストール
-
-```bash
-npm install baiten3d
-```
-
-- 必要環境：Node.js 22 以上、React 19（ライブラリ利用時）
-
-## 1. CLI で静的サイトを生成・プレビューする
+## クイックスタート
 
 ```bash
-# ローカルプレビュー（gzip配信・ファイル監視・ライブリロード）
-npx baiten3d serve --project-dir examples/newsstand --port 4173
+npm install --save-dev baiten3d
 
-# SEO最適化済み静的サイト一式を出力
-npx baiten3d build \
-  --project-dir examples/newsstand \
-  --out-dir dist \
-  --site-url https://news.example.com
+# このリポジトリの公式ドキュメント兼デモをローカルで開く
+npx baiten3d serve --project-dir . --port 4173
+
+# 静的サイト一式を出力する（baiten.yml を自動読込）
+npx baiten3d build --project-dir .
 ```
 
-### `baiten.yml` 設定例
+## 公式ドキュメント（本リポジトリ `docs/` に収録）
 
-```yaml
-title: 本日の新聞
-description: Markdown記事をリアルな3D新聞として読めるニューススタンド
-articlesDir: articles
-outDir: dist
-siteUrl: https://news.example.com
-entryView: stand
-entryZoomAnimation: subtle
-```
+本リポジトリ直下の [`baiten.yml`](baiten.yml) と `docs/` 自体が Baiten3D で組まれた公式ドキュメント兼デモになっています。
 
-各新聞社フォルダ（`articles/<publication-id>/index.md`）で `theme`（`it-broadsheet` / `sports` / `economic` / `culture`）・`scene`（`morning-table` / `cafe-table` / `night-desk`）・`editions`（`special` / `extra`）・`sheets`（段組レイアウト）を定義できます。
-
-## 2. React 19 アプリへ組み込む
-
-```tsx
-import "baiten3d/styles.css";
-import {
-  ArchiveIndexView,
-  NewspaperViewer,
-  NewsstandView,
-  composeSite,
-} from "baiten3d";
-
-const site = composeSite(
-  [
-    {
-      config: {
-        id: "it-news",
-        title: "IT情報新聞",
-        category: "IT・技術",
-        format: "newspaper",
-        theme: "it-broadsheet",
-        scene: "morning-table",
-      },
-      articles: [
-        {
-          slug: "webgpu-era",
-          file: "webgpu-era.md",
-          title: "次世代Web出版が本格始動",
-          publishedAt: "2026-11-28",
-          summary: "Markdownから立体紙面を自動組版する。",
-          body: "記事本文をここへ記述します。",
-        },
-      ],
-    },
-  ],
-  { title: "本日の新聞" }
-);
-
-export function App() {
-  return <NewsstandView site={site} />;
-  // または <NewspaperViewer publication={site.publications[0]} />
-  // または <ArchiveIndexView publication={site.publications[0]} />
-}
-```
+- **新聞ラック**：`バイテン開発新報`（リリースノート・号外・特集号）ほか 4 紙デモ
+- **雑誌・週刊誌ラック**：
+  1. `docs/getting-started/` — **『BAITEN3D 入門』**（導入・CLI・`baiten.yml`・React 組み込み・操作ガイド）
+  2. `docs/writing-syntax/` — **『組版・書き方ハンドブック』**（`index.md`・12 段組み・雑誌組版・`paginateBy: "h2"`・表紙 1 枚絵・`pages[]`・図表/Mermaid）
+  3. `docs/publishing-guide/` — **『週刊バイテン』**（静的ビルド・GitHub Pages 公開・サブパス＆親サイト動線・`displayOnRack`・SEO 設計）
 
 ## 開発・検証コマンド
 
@@ -97,11 +42,7 @@ npm run check
 npm run typecheck
 npm test -- --run
 npm run build
+node cli/cli.js build --project-dir .
 ```
 
-## ドキュメント
-
-- [要件・設計ベースライン](docs/requirements/overview.md)
-- [アーキテクチャ・シナリオ](docs/system/architecture.md)
-- [画面案と実画面比較・Lighthouse計測記録](docs/design/README.md)
-- [開発ガイド・規約](CONTRIBUTING.md)
+開発規約の詳細は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。

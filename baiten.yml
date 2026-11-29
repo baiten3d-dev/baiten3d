@@ -1,0 +1,20 @@
+title: 本日の新聞
+description: Markdownから駅の売店・12段組み3D新聞・雑誌・週刊誌・1ページ1画像コミックを静的生成するオープンソース出版フレームワーク Baiten3D の公式ドキュメント兼ライブデモ
+articlesDir: docs
+outDir: dist-site
+siteUrl: https://baiten3d-dev.github.io/baiten3d/
+entryView: stand
+navigation:
+  headerLinks:
+    - label: GitHub
+      href: https://github.com/baiten3d-dev/baiten3d
+      external: true
+  footer:
+    text: Baiten3D 公式ドキュメント・デモ
+    links:
+      - label: GitHub
+        href: https://github.com/baiten3d-dev/baiten3d
+        external: true
+      - label: Issues
+        href: https://github.com/baiten3d-dev/baiten3d/issues
+        external: true
