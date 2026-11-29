@@ -1580,13 +1580,17 @@
   display: block;
 }
 
-/* ── 縦書き週刊誌：上下2段組み縦書き＋引き締まった行間＋網掛け囲み ── */
+/* ── 縦書き雑誌（純日本語エッセイ・小説・コラム向けのシンプルな1段縦書き） ── */
 .baiten-mag-sheet.is-vertical .baiten-mag-title {
   font-family: var(--baiten-serif);
-  font-size: 25px;
+  font-size: 24px;
   line-height: 1.24;
-  border-left: 4px solid var(--baiten-accent, #c71a22);
+  border-left: 4px solid var(--baiten-accent, #8e2629);
   padding-left: 11px;
+}
+
+.baiten-mag-sheet.is-vertical .baiten-mag-photo img {
+  max-height: 190px;
 }
 
 .baiten-mag-sheet.is-vertical .baiten-mag-article__head {
@@ -1596,43 +1600,37 @@
 
 .baiten-mag-prose.is-vertical {
   height: 100%;
-  width: 100%;
-  min-width: 100%;
+  min-height: 220px;
   box-sizing: border-box;
   writing-mode: vertical-rl;
   text-orientation: mixed;
   direction: ltr;
   text-align: justify;
   line-break: strict;
-  column-count: 2;
-  column-gap: 18px;
-  column-rule: 1px solid rgba(28, 27, 24, 0.22);
-  column-fill: auto;
   font-family: var(--baiten-serif);
-  font-size: 12.6px;
-  line-height: 1.56;
-  letter-spacing: 0.015em;
+  font-size: 14px;
+  line-height: 1.72;
+  letter-spacing: 0.02em;
   color: #1c1b18;
-  padding: 2px 2px 4px 12px;
+  padding: 2px 2px 4px 18px;
 }
 
 .baiten-mag-prose.is-vertical p {
-  margin: 0 0 0 6px;
+  margin: 0 0 0 9px;
   text-indent: 1em;
 }
 
 .baiten-mag-prose.is-vertical h2,
 .baiten-mag-prose.is-vertical .baiten-mag-subhead {
-  margin: 0 6px 0 9px;
-  padding: 7px 5px;
+  margin: 0 8px 0 12px;
+  padding: 8px 6px;
   font-family: var(--baiten-sans);
-  font-size: 12.8px;
+  font-size: 13.5px;
   font-weight: 800;
-  line-height: 1.32;
+  line-height: 1.35;
   background: #181715;
   color: #ffffff;
-  border-right: 3px solid var(--baiten-accent, #c71a22);
-  break-after: avoid;
+  border-right: 3px solid var(--baiten-accent, #8e2629);
 }
 
 .baiten-mag-prose.is-vertical h2 code {
@@ -1642,25 +1640,24 @@
 }
 
 .baiten-mag-prose.is-vertical h3 {
-  margin: 0 4px 0 6px;
+  margin: 0 6px 0 8px;
   font-family: var(--baiten-sans);
-  font-size: 12.2px;
+  font-size: 13px;
   font-weight: 800;
-  color: var(--baiten-accent, #c71a22);
-  break-after: avoid;
+  color: var(--baiten-accent, #8e2629);
 }
 
 .baiten-mag-prose.is-vertical h3::before {
   content: "■";
-  margin-bottom: 3px;
+  margin-bottom: 4px;
   font-size: 0.78em;
 }
 
-/* 縦書き週刊誌の箇条書き：微細網掛け＋二重罫の要点囲みコラム */
+/* 縦書き雑誌の箇条書き：微細網掛け＋二重罫の要点囲みコラム */
 .baiten-mag-prose.is-vertical ul,
 .baiten-mag-prose.is-vertical ol {
-  margin: 0 5px 0 9px;
-  padding: 9px 8px;
+  margin: 0 6px 0 11px;
+  padding: 10px 9px;
   list-style: none;
   border: 1.5px solid #1b1a18;
   outline: 1px solid rgba(27, 26, 24, 0.45);
@@ -1671,37 +1668,35 @@
     transparent 0.55px
   );
   background-size: 3.5px 3.5px;
-  break-inside: avoid;
 }
 
 .baiten-mag-prose.is-vertical ul > li,
 .baiten-mag-prose.is-vertical ol > li {
-  margin: 0 0 0 5px;
+  margin: 0 0 0 6px;
   text-indent: 0;
-  line-height: 1.5;
-  font-size: 12px;
+  line-height: 1.56;
+  font-size: 13px;
 }
 
 .baiten-mag-prose.is-vertical ul > li::before,
 .baiten-mag-prose.is-vertical ol > li::before {
   content: "■";
-  color: var(--baiten-accent, #c71a22);
+  color: var(--baiten-accent, #8e2629);
   font-size: 0.72em;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 
-/* 縦書き週刊誌の引用：アクセント縦罫の抜粋強調帯 */
+/* 縦書き雑誌の引用：アクセント縦罫の抜粋強調帯 */
 .baiten-mag-prose.is-vertical blockquote {
-  margin: 0 5px 0 9px;
-  padding: 8px 7px;
-  border-right: 3px solid var(--baiten-accent, #c71a22);
-  background: var(--baiten-accent-soft, rgba(199, 26, 34, 0.065));
+  margin: 0 6px 0 11px;
+  padding: 9px 8px;
+  border-right: 3px solid var(--baiten-accent, #8e2629);
+  background: var(--baiten-accent-soft, rgba(142, 38, 41, 0.065));
   font-family: var(--baiten-sans);
-  font-size: 12.2px;
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.48;
+  line-height: 1.52;
   color: #181715;
-  break-inside: avoid;
 }
 
 .baiten-mag-prose.is-vertical blockquote p {

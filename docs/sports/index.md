@@ -5,7 +5,7 @@ format: newspaper
 theme: bold
 scene: morning-table
 order: 2
-accentColor: "#c71a22"
+accentColor: "#8e2629"
 paperTint: "#efeae0"
 photoTreatment: color
 headlineFont: sans
@@ -50,7 +50,7 @@ sheets:
         row: 8
         colSpan: 3
         rowSpan: 5
-        headlineStyle: horizontal-banner
+        headlineStyle: solid
         tiers: 2
       - file: 05-home-crowd-roar.md
         role: standard
@@ -79,7 +79,7 @@ sheets:
         row: 7
         colSpan: 4
         rowSpan: 6
-        headlineStyle: horizontal-banner
+        headlineStyle: solid
         tiers: 2
       - file: 07-pitch-velocity-data.md
         role: standard

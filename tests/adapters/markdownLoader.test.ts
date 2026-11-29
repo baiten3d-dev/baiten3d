@@ -110,8 +110,9 @@ describe("新聞社ディレクトリ読込と号編成", () => {
       (p) => p.config.id === "publishing-guide"
     );
     expect(publishingGuide?.config.format).toBe("magazine");
-    expect(publishingGuide?.writingMode).toBe("vertical-rl");
-    expect(publishingGuide?.readingDirection).toBe("rtl");
+    expect(publishingGuide?.writingMode).toBe("horizontal-tb");
+    expect(publishingGuide?.readingDirection).toBe("ltr");
+    expect(publishingGuide?.config.binding).toBe("saddle");
 
     const itPaper = site.publications.find((p) => p.config.id === "it-news");
     expect(itPaper).toBeDefined();

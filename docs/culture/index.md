@@ -56,10 +56,9 @@ sheets:
         colSpan: 5
         rowSpan: 4
         imageSpan: 2
-        headlineStyle: photo-overlay
-        overlayPosition: right
-        overlayTone: paper
-        tiers: 1
+        headlineStyle: ruled
+        boxStyle: framed
+        tiers: 2
       - file: 02-column-yuhi.md
         role: column-box
         col: 1
