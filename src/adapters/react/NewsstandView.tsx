@@ -192,18 +192,19 @@ export function NewsstandView({
     0,
     bays.findIndex((bay) => bay.id === activeBayId)
   );
+  const resolvedActiveBayId = bays[activeBayIndex]?.id ?? activeBayId;
   const [mountedBays, setMountedBays] = useState<
     ReadonlySet<"newspaper" | "magazine">
-  >(() => new Set([activeBayId]));
+  >(() => new Set([resolvedActiveBayId]));
 
   useEffect(() => {
     setMountedBays((prev) => {
-      if (prev.has(activeBayId)) return prev;
+      if (prev.has(resolvedActiveBayId)) return prev;
       const next = new Set(prev);
-      next.add(activeBayId);
+      next.add(resolvedActiveBayId);
       return next;
     });
-  }, [activeBayId]);
+  }, [resolvedActiveBayId]);
   const hasMultipleBays = bays.length > 1;
   const prevBay = activeBayIndex > 0 ? bays[activeBayIndex - 1] : null;
   const nextBay =
@@ -518,7 +519,10 @@ export function NewsstandView({
                                       }
                                       edition={slot.edition}
                                       key={slot.key}
-                                      loadMedia={mountedBays.has(bay.id)}
+                                      loadMedia={
+                                        bay.id === resolvedActiveBayId ||
+                                        mountedBays.has(bay.id)
+                                      }
                                       onOpen={() =>
                                         handleOpenPublication(
                                           slot.publication.config.id,

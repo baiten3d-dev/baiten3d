@@ -584,10 +584,10 @@ export function MagazineViewer({
     stageBox.width,
   ]);
 
-  // 記事フォーカス拡大時の対象矩形を計測
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ページ移動・画面幅切替時に座標を再計測する
+  // 記事フォーカス拡大時の対象矩形を計測（長文スクロール記事でもシート可視領域内へクランプし画面外飛散を防ぐ）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ページ移動・開閉・画面幅切替時に座標を再計測する
   useEffect(() => {
-    if (!focusedSlug || isCoverView) {
+    if (!focusedSlug || isCoverView || coverTransition || turning) {
       setFocusTargetRect(null);
       return;
     }
@@ -602,21 +602,66 @@ export function MagazineViewer({
       return;
     }
     const bookRoot = spreadEl.parentElement ?? spreadEl;
-    let x = 0;
-    let y = 0;
-    let node: HTMLElement | null = blockEl;
-    while (node && node !== bookRoot) {
-      x += node.offsetLeft;
-      y += node.offsetTop;
-      node = node.offsetParent as HTMLElement | null;
+    const measureRelativeToBook = (el: HTMLElement): FocusRect => {
+      let x = 0;
+      let y = 0;
+      let node: HTMLElement | null = el;
+      let guard = 0;
+      while (node && node !== bookRoot && guard < 16) {
+        x += node.offsetLeft - node.scrollLeft;
+        y += node.offsetTop - node.scrollTop;
+        const parent = node.offsetParent as HTMLElement | null;
+        if (!parent || !bookRoot.contains(parent)) break;
+        node = parent;
+        guard += 1;
+      }
+      return {
+        x,
+        y,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
+      };
+    };
+
+    const fullBookBounds: FocusRect = {
+      x: 0,
+      y: 0,
+      width: logicalW,
+      height: logicalH,
+    };
+    const sheetEl = blockEl.closest<HTMLElement>(".baiten-mag-sheet");
+    const measuredSheet = sheetEl ? measureRelativeToBook(sheetEl) : null;
+    const bounds: FocusRect =
+      measuredSheet && measuredSheet.width > 16 && measuredSheet.height > 16
+        ? measuredSheet
+        : fullBookBounds;
+    const raw = measureRelativeToBook(blockEl);
+
+    // 記事本文が縦に数千pxあっても、親シートの可視領域との交差矩形へ収める
+    const left = Math.max(bounds.x, raw.x);
+    const top = Math.max(bounds.y, raw.y);
+    const right = Math.min(bounds.x + bounds.width, raw.x + raw.width);
+    const bottom = Math.min(bounds.y + bounds.height, raw.y + raw.height);
+    if (right - left > 16 && bottom - top > 16) {
+      setFocusTargetRect({
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+      });
+    } else {
+      setFocusTargetRect(bounds);
     }
-    setFocusTargetRect({
-      x,
-      y,
-      width: blockEl.offsetWidth,
-      height: blockEl.offsetHeight,
-    });
-  }, [alignedCursor, focusedSlug, isCoverView, isMobile]);
+  }, [
+    alignedCursor,
+    coverTransition,
+    focusedSlug,
+    isCoverView,
+    isMobile,
+    logicalH,
+    logicalW,
+    turning,
+  ]);
 
   // 記事拡大中のマウスホイール／トラックパッド2本指スクロールで直感的にパン移動
   useEffect(() => {
@@ -977,6 +1022,49 @@ export function MagazineViewer({
     startTurn,
   ]);
 
+  const handleNavigateToArticle = useCallback(
+    (slug: string, preferredSheetIndex?: number) => {
+      if (onSelectArticle) {
+        onSelectArticle(slug);
+      }
+      const loc = findEditionAndSheetForSlug(slug);
+      const targetSheetIndex =
+        preferredSheetIndex !== undefined &&
+        preferredSheetIndex >= 0 &&
+        preferredSheetIndex < sheets.length
+          ? preferredSheetIndex
+          : loc.sheetIndex;
+      if (
+        preferredSheetIndex === undefined &&
+        loc.editionId &&
+        loc.editionId !== selectedEditionId
+      ) {
+        setSelectedEditionId(loc.editionId);
+      }
+      if (targetSheetIndex >= 0) {
+        const targetSpread = isMobile
+          ? targetSheetIndex
+          : Math.floor(targetSheetIndex / 2) * 2;
+        if (isCoverView || targetSpread !== alignedCursor) {
+          turnToCursor(targetSheetIndex);
+        }
+      }
+      setMagnifierOn(false);
+      setFocusedSlug(null);
+      setLandedSlug(slug);
+    },
+    [
+      alignedCursor,
+      findEditionAndSheetForSlug,
+      isCoverView,
+      isMobile,
+      onSelectArticle,
+      selectedEditionId,
+      sheets.length,
+      turnToCursor,
+    ]
+  );
+
   const handleOpenArticle = useCallback(
     (slug: string) => {
       if (onSelectArticle) {
@@ -1307,11 +1395,23 @@ export function MagazineViewer({
     if (!focusedBlock || !focusTargetRect || isCoverView) {
       return `translate3d(${baseX}px, ${baseY}px, 0px) scale(${baseScale})`;
     }
-    const targetCx = focusTargetRect.x + focusTargetRect.width / 2;
-    const targetCy = focusTargetRect.y + focusTargetRect.height / 2;
+    const targetCx = Math.max(
+      0,
+      Math.min(logicalW, focusTargetRect.x + focusTargetRect.width / 2)
+    );
+    const targetCy = Math.max(
+      0,
+      Math.min(logicalH, focusTargetRect.y + focusTargetRect.height / 2)
+    );
     const totalScale = baseScale * focusZoom;
-    const tx = stageBox.width / 2 - targetCx * totalScale + focusPan.x;
-    const ty = stageBox.height / 2 - targetCy * totalScale + focusPan.y;
+    const rawTx = stageBox.width / 2 - targetCx * totalScale + focusPan.x;
+    const rawTy = stageBox.height / 2 - targetCy * totalScale + focusPan.y;
+    const minTx = Math.min(baseX, stageBox.width - logicalW * totalScale - 32);
+    const maxTx = Math.max(baseX, 32);
+    const minTy = Math.min(baseY, stageBox.height - logicalH * totalScale - 32);
+    const maxTy = Math.max(baseY, 32);
+    const tx = Math.max(minTx, Math.min(maxTx, rawTx));
+    const ty = Math.max(minTy, Math.min(maxTy, rawTy));
     return `translate3d(${tx}px, ${ty}px, 0px) scale(${totalScale})`;
   }, [
     baseScale,
@@ -1914,19 +2014,21 @@ export function MagazineViewer({
         onClose={() => setSearchOpen(false)}
         onSelectArticle={(slug) => {
           setSearchOpen(false);
-          handleOpenArticle(slug);
+          handleNavigateToArticle(slug);
         }}
         open={searchOpen}
         publicationTitle={publication.config.title}
       />
 
       <SheetListDrawer
-        activeSpreadIndex={Math.max(0, alignedCursor)}
+        activeSpreadIndex={
+          alignedCursor < 0 ? 0 : Math.floor(alignedCursor / 2)
+        }
         onClose={() => setSheetListOpen(false)}
-        onJumpToSpread={handleJumpToSheet}
-        onSelectArticle={(slug) => {
+        onJumpToSpread={(spreadIdx) => handleJumpToSheet(spreadIdx * 2)}
+        onSelectArticle={(slug, sheetIdx) => {
           setSheetListOpen(false);
-          handleOpenArticle(slug);
+          handleNavigateToArticle(slug, sheetIdx);
         }}
         open={sheetListOpen}
         publicationTitle={publication.config.title}

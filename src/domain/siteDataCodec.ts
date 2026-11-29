@@ -26,8 +26,19 @@ export interface SiteMetaPayload {
   readonly editionRoutes: readonly EditionRoute[];
 }
 
+export interface CompactArticleSliceOverride {
+  readonly title?: string;
+  readonly subtitle?: string | null;
+  readonly heroImage?: string | null;
+  readonly heroCaption?: string | null;
+  readonly body?: string;
+  readonly bodyHtml?: string;
+}
+
 export interface CompactPlacedBlock extends Omit<PlacedBlock, "article"> {
   readonly articleSlug: string;
+  /** `paginateBy: "h2"` 等で同一 slug の記事が複数ページへ分割された際のページ固有差分 */
+  readonly articleOverride?: CompactArticleSliceOverride;
 }
 
 export interface CompactSheet extends Omit<ComposedSheet, "blocks"> {
@@ -154,6 +165,70 @@ export function encodeKioskSitePayload(
   };
 }
 
+function diffArticleSlice(
+  base: Article,
+  slice: Article
+): CompactArticleSliceOverride | undefined {
+  let hasDiff = false;
+  const override: {
+    title?: string;
+    subtitle?: string | null;
+    heroImage?: string | null;
+    heroCaption?: string | null;
+    body?: string;
+    bodyHtml?: string;
+  } = {};
+
+  if (slice.title !== base.title) {
+    override.title = slice.title;
+    hasDiff = true;
+  }
+  if (slice.subtitle !== base.subtitle) {
+    override.subtitle = slice.subtitle ?? null;
+    hasDiff = true;
+  }
+  if (slice.heroImage !== base.heroImage) {
+    override.heroImage = slice.heroImage ?? null;
+    hasDiff = true;
+  }
+  if (slice.heroCaption !== base.heroCaption) {
+    override.heroCaption = slice.heroCaption ?? null;
+    hasDiff = true;
+  }
+  if (slice.body !== base.body) {
+    override.body = slice.body;
+    hasDiff = true;
+  }
+  if (slice.bodyHtml !== base.bodyHtml) {
+    override.bodyHtml = slice.bodyHtml;
+    hasDiff = true;
+  }
+
+  return hasDiff ? override : undefined;
+}
+
+function applyArticleSliceOverride(
+  base: Article,
+  override?: CompactArticleSliceOverride
+): Article {
+  if (!override) return base;
+  return {
+    ...base,
+    ...(override.title !== undefined ? { title: override.title } : {}),
+    ...(override.subtitle !== undefined
+      ? { subtitle: override.subtitle ?? undefined }
+      : {}),
+    ...(override.heroImage !== undefined
+      ? { heroImage: override.heroImage ?? undefined }
+      : {}),
+    ...(override.heroCaption !== undefined
+      ? { heroCaption: override.heroCaption ?? undefined }
+      : {}),
+    ...(override.body !== undefined ? { body: override.body } : {}),
+    ...(override.bodyHtml !== undefined ? { bodyHtml: override.bodyHtml } : {}),
+  };
+}
+
 /**
  * 単一媒体の紙面・全号・全記事データを記事辞書で重複排除した軽量ペイロードへ変換する。
  */
@@ -189,9 +264,15 @@ export function encodeCompactPublicationPayload(
       ...(sheet.rows !== undefined ? { rows: sheet.rows } : {}),
       blocks: sheet.blocks.map((block) => {
         const { article, ...rest } = block;
+        const articleSlug = registerArticle(article);
+        const baseArticle = articles[articleSlug];
+        const articleOverride = baseArticle
+          ? diffArticleSlice(baseArticle, article)
+          : undefined;
         return {
           ...rest,
-          articleSlug: registerArticle(article),
+          articleSlug,
+          ...(articleOverride ? { articleOverride } : {}),
         };
       }),
     }));
@@ -256,10 +337,13 @@ export function decodeCompactPublicationPayload(
       ...(sheet.rows !== undefined ? { rows: sheet.rows } : {}),
       blocks: sheet.blocks
         .map((block): PlacedBlock | null => {
-          const article = articles[block.articleSlug];
-          if (!article) return null;
-          const { articleSlug: _slug, ...rest } = block;
-          return { ...rest, article };
+          const baseArticle = articles[block.articleSlug];
+          if (!baseArticle) return null;
+          const { articleSlug: _slug, articleOverride, ...rest } = block;
+          return {
+            ...rest,
+            article: applyArticleSliceOverride(baseArticle, articleOverride),
+          };
         })
         .filter((b): b is PlacedBlock => b !== null),
     }));
