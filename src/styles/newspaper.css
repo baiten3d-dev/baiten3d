@@ -1013,6 +1013,11 @@
   max-height: 130px;
 }
 
+.baiten-inner-block[data-row-span="4"] .baiten-inner-photo img,
+.baiten-inner-block[data-row-span="3"] .baiten-inner-photo img {
+  max-height: 102px;
+}
+
 .baiten-inner-photo--span-3 img {
   max-height: 220px;
 }

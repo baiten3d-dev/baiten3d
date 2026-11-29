@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { composeSite } from "../../src/application/composeSite";
 import {
+  clampSafeTierCount,
   composePublication,
   validateAndPackSheetBlocks,
 } from "../../src/domain/layout";
@@ -302,5 +303,39 @@ describe("紙面ブロック組版とサイト編成", () => {
     expect(pub.sheets[2]?.sectionLabel).toBe("第2節 光と影の設計");
     expect(pub.sheets[2]?.blocks[0]?.article.body).toContain("第二節の本文");
     expect(pub.sheets[3]?.blocks[0]?.article.slug).toBe("normal-article");
+  });
+
+  it("clampSafeTierCount は浅いブロックで明示 tiers: 2/3 が指定されても2〜3文字改行になる段数を構造的に1段へクランプする", () => {
+    // 写真付き rowSpan=4（有効本文高 ~130px）では 2段にすると1段60px未満になるため 1段へクランプ
+    expect(
+      clampSafeTierCount({
+        requestedTiers: 2,
+        availableHeightPx: 130,
+        maxTiers: 4,
+      })
+    ).toBe(1);
+    expect(
+      clampSafeTierCount({
+        requestedTiers: 3,
+        availableHeightPx: 95,
+        maxTiers: 4,
+      })
+    ).toBe(1);
+    // 十分な高さ（~240px）があれば 2段を許可する
+    expect(
+      clampSafeTierCount({
+        requestedTiers: 2,
+        availableHeightPx: 240,
+        maxTiers: 4,
+      })
+    ).toBe(2);
+    // 長大枠（~420px）では 4段まで許可する
+    expect(
+      clampSafeTierCount({
+        requestedTiers: 4,
+        availableHeightPx: 420,
+        maxTiers: 4,
+      })
+    ).toBe(4);
   });
 });

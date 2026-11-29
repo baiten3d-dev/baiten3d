@@ -894,6 +894,33 @@ function countArticlesInSheets(sheets: readonly ComposedSheet[]): number {
   return sheets.reduce((sum, sheet) => sum + sheet.blocks.length, 0);
 }
 
+/** 縦書き新聞の1段あたり最小論理高さ（8.1px明朝で約10.5文字を確保し、2〜3文字の極端な改行を構造的に防ぐ） */
+export const MIN_VERTICAL_TIER_HEIGHT_PX = 86;
+
+/**
+ * ブロックの有効本文高さから、2〜3文字改行が生じない安全な最大段数を算出・クランプする。
+ * YAML で明示指定された tiers であっても、1段あたり最小文字数を割り込む段数は許可しない。
+ */
+export function clampSafeTierCount(params: {
+  readonly requestedTiers?: number;
+  readonly availableHeightPx: number;
+  readonly maxTiers?: number;
+}): number {
+  const tierGapPx = 8;
+  const maxFit = Math.max(
+    1,
+    Math.floor(
+      (params.availableHeightPx + tierGapPx) /
+        (MIN_VERTICAL_TIER_HEIGHT_PX + tierGapPx)
+    )
+  );
+  const cap = Math.min(params.maxTiers ?? 4, maxFit);
+  if (params.requestedTiers !== undefined) {
+    return Math.max(1, Math.min(cap, Math.round(params.requestedTiers)));
+  }
+  return Math.max(1, Math.min(cap, Math.round(params.availableHeightPx / 94)));
+}
+
 function resolveWritingMode(config: PublicationConfig): WritingMode {
   if (config.writingMode) return config.writingMode;
   return config.format === "newspaper" ? "vertical-rl" : "horizontal-tb";
