@@ -1,5 +1,13 @@
-import { Newspaper, Search, X } from "lucide-react";
-import { type CSSProperties, type JSX, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Newspaper, Search, X } from "lucide-react";
+import {
+  type CSSProperties,
+  type JSX,
+  type TouchEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   publicationStyleToCssVars,
   resolvePublicationStyle,
@@ -40,6 +48,16 @@ export function NewsstandView({
 }: NewsstandViewProps): JSX.Element {
   const [mode, setMode] = useState<StandDisplayMode>("stand");
   const [query, setQuery] = useState("");
+  const [activeBayId, setActiveBayId] = useState<"newspaper" | "magazine">(
+    () => {
+      if (typeof window !== "undefined") {
+        const param = new URLSearchParams(window.location.search).get("bay");
+        if (param === "magazine") return "magazine";
+      }
+      return "newspaper";
+    }
+  );
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -106,12 +124,102 @@ export function NewsstandView({
     window.location.href = `${assetBase}${publicationId}/${articleSlug}/`;
   };
 
-  const isFourSlotDesktop = matchingPublications.length === 4;
+  const bays = useMemo(() => {
+    const newspapers = matchingPublications.filter(
+      (pub) => pub.config.format === "newspaper"
+    );
+    const magazines = matchingPublications.filter(
+      (pub) => pub.config.format === "magazine"
+    );
+    const list: {
+      readonly id: "newspaper" | "magazine";
+      readonly label: string;
+      readonly shortLabel: string;
+      readonly publications: readonly ComposedPublication[];
+    }[] = [];
+    if (newspapers.length > 0) {
+      list.push({
+        id: "newspaper",
+        label: "新聞ラック",
+        shortLabel: "新聞ラック",
+        publications: newspapers,
+      });
+    }
+    if (magazines.length > 0) {
+      list.push({
+        id: "magazine",
+        label: "雑誌・週刊誌ラック",
+        shortLabel: "雑誌ラック",
+        publications: magazines,
+      });
+    }
+    return list;
+  }, [matchingPublications]);
+
+  const activeBayIndex = Math.max(
+    0,
+    bays.findIndex((bay) => bay.id === activeBayId)
+  );
+  const hasMultipleBays = bays.length > 1;
+  const prevBay = activeBayIndex > 0 ? bays[activeBayIndex - 1] : null;
+  const nextBay =
+    activeBayIndex < bays.length - 1 ? bays[activeBayIndex + 1] : null;
+
+  useEffect(() => {
+    if (!hasMultipleBays || mode !== "stand") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "ArrowRight" && nextBay) {
+        event.preventDefault();
+        setActiveBayId(nextBay.id);
+      } else if (event.key === "ArrowLeft" && prevBay) {
+        event.preventDefault();
+        setActiveBayId(prevBay.id);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasMultipleBays, mode, nextBay, prevBay]);
+
+  const handleRackTouchStart = (event: TouchEvent<HTMLElement>) => {
+    const touch = event.touches[0];
+    if (!touch) return;
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleRackTouchEnd = (event: TouchEvent<HTMLElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || !hasMultipleBays) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+    if (dx < 0 && nextBay) {
+      setActiveBayId(nextBay.id);
+    } else if (dx > 0 && prevBay) {
+      setActiveBayId(prevBay.id);
+    }
+  };
 
   return (
     <div
       className="baiten-kiosk"
-      style={{ backgroundImage: `url(${kioskBgUrl})` }}
+      data-active-bay={bays[activeBayIndex]?.id ?? "newspaper"}
+      style={{
+        backgroundImage: `url(${kioskBgUrl})`,
+        backgroundPosition:
+          hasMultipleBays && activeBayIndex > 0 ? "58% center" : "46% center",
+      }}
     >
       <div className="baiten-kiosk__scrim" aria-hidden="true" />
 
@@ -123,7 +231,13 @@ export function NewsstandView({
       </header>
 
       <div className="baiten-kiosk__hero">
-        <h1 className="baiten-kiosk__title">{site.title}</h1>
+        <h1 className="baiten-kiosk__title">
+          {hasMultipleBays &&
+          bays[activeBayIndex]?.id === "magazine" &&
+          site.title === "本日の新聞"
+            ? "本日の雑誌・週刊誌"
+            : site.title}
+        </h1>
 
         <div className="baiten-kiosk__controls">
           <label className="baiten-search" aria-label="記事・新聞社を検索">
@@ -135,7 +249,11 @@ export function NewsstandView({
             <input
               className="baiten-search__input"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="記事・新聞社を検索"
+              placeholder={
+                hasMultipleBays
+                  ? "記事・新聞・雑誌を検索"
+                  : "記事・新聞社を検索"
+              }
               type="search"
               value={query}
             />
@@ -177,16 +295,49 @@ export function NewsstandView({
           </div>
         </div>
 
+        {hasMultipleBays && mode === "stand" ? (
+          <div
+            aria-label="売店ラック切替"
+            className="baiten-bay-pills"
+            role="tablist"
+          >
+            {bays.map((bay) => {
+              const active = bay.id === bays[activeBayIndex]?.id;
+              return (
+                <button
+                  aria-selected={active}
+                  className={`baiten-bay-pill${active ? " is-active" : ""}`}
+                  key={bay.id}
+                  onClick={() => setActiveBayId(bay.id)}
+                  role="tab"
+                  type="button"
+                >
+                  {bay.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         {normalizedQuery && mode === "stand" ? (
           <p className="baiten-kiosk__status" aria-live="polite">
-            {matchingPublications.length}紙・{matchingArticles.length}
+            {matchingPublications.length}
+            {matchingPublications.some((p) => p.config.format === "magazine")
+              ? "媒体"
+              : "紙"}
+            ・{matchingArticles.length}
             件の記事が見つかりました
           </p>
         ) : null}
       </div>
 
       {mode === "stand" ? (
-        <main className="baiten-rack-stage" aria-label="駅売店の新聞ラック">
+        <main
+          aria-label="駅売店の陳列ラック"
+          className="baiten-rack-stage"
+          onTouchEnd={handleRackTouchEnd}
+          onTouchStart={handleRackTouchStart}
+        >
           {matchingPublications.length === 0 ? (
             <div
               className="baiten-empty-card"
@@ -195,40 +346,107 @@ export function NewsstandView({
               <p>「{query}」に一致する新聞・記事は見つかりませんでした。</p>
             </div>
           ) : (
-            <div
-              className={`baiten-rack${isFourSlotDesktop ? " baiten-rack--quad" : ""}`}
-            >
-              {/* 背面レイヤー：Blender物理レンダリングの金属ラック本体 */}
-              {isFourSlotDesktop ? (
-                <div
-                  aria-hidden="true"
-                  className="baiten-rack__body-art"
-                  style={{ backgroundImage: `url(${kioskRackBodyUrl})` }}
-                />
+            <div className="baiten-bay-viewport">
+              {prevBay ? (
+                <button
+                  aria-label={`${prevBay.label}へ移動`}
+                  className="baiten-bay-arrow baiten-bay-arrow--left"
+                  onClick={() => setActiveBayId(prevBay.id)}
+                  type="button"
+                >
+                  <ChevronLeft aria-hidden="true" size={18} />
+                  <span>{prevBay.shortLabel}</span>
+                </button>
               ) : null}
 
-              {/* 中間レイヤー：二つ折り新聞の束＋金属プレート */}
-              <div className="baiten-rack__grid">
-                {matchingPublications.map((pub, idx) => (
-                  <FoldedNewspaperSlot
-                    assetBase={assetBase}
-                    defaultHighlighted={idx === 0 && !normalizedQuery}
-                    key={pub.config.id}
-                    onOpen={() => handleOpenPublication(pub.config.id)}
-                    publication={pub}
-                    usePerSlotWire={!isFourSlotDesktop}
-                  />
-                ))}
+              {nextBay ? (
+                <button
+                  aria-label={`${nextBay.label}へ移動`}
+                  className="baiten-bay-arrow baiten-bay-arrow--right"
+                  onClick={() => setActiveBayId(nextBay.id)}
+                  type="button"
+                >
+                  <span>{nextBay.shortLabel}</span>
+                  <ChevronRight aria-hidden="true" size={18} />
+                </button>
+              ) : null}
+
+              <div
+                className="baiten-bay-track"
+                style={{
+                  transform: `translateX(-${activeBayIndex * 100}%)`,
+                }}
+              >
+                {bays.map((bay) => {
+                  const isMagazineBay = bay.id === "magazine";
+                  const isFourSlotDesktop =
+                    !isMagazineBay && bay.publications.length === 4;
+                  return (
+                    <section
+                      aria-label={bay.label}
+                      className="baiten-bay-slide"
+                      key={bay.id}
+                    >
+                      <div
+                        className={`baiten-rack${isFourSlotDesktop ? " baiten-rack--quad" : ""}${isMagazineBay ? " baiten-rack--magazine" : ""}`}
+                      >
+                        {isFourSlotDesktop ? (
+                          <div
+                            aria-hidden="true"
+                            className="baiten-rack__body-art"
+                            style={{
+                              backgroundImage: `url(${kioskRackBodyUrl})`,
+                            }}
+                          />
+                        ) : null}
+
+                        <div
+                          className={`baiten-rack__grid${isMagazineBay ? " baiten-rack__grid--magazine" : ""}`}
+                        >
+                          {bay.publications.map((pub, idx) =>
+                            isMagazineBay ? (
+                              <MagazineRackSlot
+                                assetBase={assetBase}
+                                defaultHighlighted={
+                                  idx === 0 && !normalizedQuery
+                                }
+                                key={pub.config.id}
+                                onOpen={() =>
+                                  handleOpenPublication(pub.config.id)
+                                }
+                                publication={pub}
+                              />
+                            ) : (
+                              <FoldedNewspaperSlot
+                                assetBase={assetBase}
+                                defaultHighlighted={
+                                  idx === 0 && !normalizedQuery
+                                }
+                                key={pub.config.id}
+                                onOpen={() =>
+                                  handleOpenPublication(pub.config.id)
+                                }
+                                publication={pub}
+                                usePerSlotWire={!isFourSlotDesktop}
+                              />
+                            )
+                          )}
+                        </div>
+
+                        {isFourSlotDesktop ? (
+                          <div
+                            aria-hidden="true"
+                            className="baiten-rack__wires-art"
+                            style={{
+                              backgroundImage: `url(${kioskRackWiresUrl})`,
+                            }}
+                          />
+                        ) : null}
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
-
-              {/* 前面レイヤー：Blender物理レンダリングの連続クロームワイヤーケージ */}
-              {isFourSlotDesktop ? (
-                <div
-                  aria-hidden="true"
-                  className="baiten-rack__wires-art"
-                  style={{ backgroundImage: `url(${kioskRackWiresUrl})` }}
-                />
-              ) : null}
             </div>
           )}
         </main>
@@ -297,6 +515,99 @@ export function NewsstandView({
           </div>
         </main>
       )}
+    </div>
+  );
+}
+
+interface MagazineRackSlotProps {
+  readonly publication: ComposedPublication;
+  readonly assetBase: string;
+  readonly defaultHighlighted: boolean;
+  readonly onOpen: () => void;
+}
+
+function MagazineRackSlot({
+  publication,
+  assetBase,
+  defaultHighlighted,
+  onOpen,
+}: MagazineRackSlotProps): JSX.Element {
+  const { config, latestEdition, allArticles, readingDirection } = publication;
+  const pubStyle = useMemo(() => resolvePublicationStyle(config), [config]);
+  const styleVars = useMemo(
+    () => publicationStyleToCssVars(pubStyle),
+    [pubStyle]
+  );
+  const cover = config.cover;
+  const lead = latestEdition?.leadArticle ?? allArticles[0];
+  const heroPath = cover?.heroImage ?? lead?.heroImage;
+  const heroSrc = heroPath ? `${assetBase}${config.id}/${heroPath}` : undefined;
+  const logoStyle = cover?.logoStyle ?? "bold-banner";
+  const tagline = cover?.tagline ?? lead?.title ?? config.description ?? "";
+  const sublines = cover?.sublines ?? [];
+  const badge = cover?.badge ?? latestEdition?.label ?? "";
+
+  return (
+    <div className="baiten-slot baiten-slot--magazine">
+      <div className="baiten-slot__pocket baiten-slot__pocket--magazine">
+        <button
+          className={`baiten-mag-card baiten-mag-card--${logoStyle}${defaultHighlighted ? " is-featured" : ""}`}
+          data-binding={config.binding ?? "perfect"}
+          data-paper-finish={config.paperFinish ?? "matte"}
+          data-reading-direction={readingDirection}
+          onClick={onOpen}
+          style={styleVars as CSSProperties}
+          title={`${config.title}（${config.category}）を開く`}
+          type="button"
+        >
+          {heroSrc ? (
+            <img
+              alt=""
+              className="baiten-mag-card__photo"
+              decoding="async"
+              height={800}
+              src={heroSrc}
+              width={600}
+            />
+          ) : null}
+          <div aria-hidden="true" className="baiten-mag-card__scrim" />
+          <div aria-hidden="true" className="baiten-mag-card__sheen" />
+          <div aria-hidden="true" className="baiten-mag-card__spine" />
+
+          <div className="baiten-mag-card__content">
+            <div className="baiten-mag-card__top">
+              <div className="baiten-mag-card__logo">{config.title}</div>
+              {badge ? (
+                <span className="baiten-mag-card__badge">{badge}</span>
+              ) : null}
+            </div>
+
+            <div className="baiten-mag-card__bottom">
+              {tagline ? (
+                <p className="baiten-mag-card__tagline">{tagline}</p>
+              ) : null}
+              {sublines.length > 0 ? (
+                <ul className="baiten-mag-card__sublines">
+                  {sublines.slice(0, 2).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </div>
+        </button>
+
+        <div aria-hidden="true" className="baiten-mag-rail-bar" />
+      </div>
+
+      <div className="baiten-slot__ledge">
+        <span
+          className="baiten-plate"
+          style={{ backgroundImage: `url(${kioskPlaqueUrl})` }}
+        >
+          <span className="baiten-plate__label">{config.category}</span>
+        </span>
+      </div>
     </div>
   );
 }

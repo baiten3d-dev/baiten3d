@@ -87,7 +87,29 @@ describe("新聞社ディレクトリ読込と号編成", () => {
     );
 
     expect(site.entryView).toBe("stand");
-    expect(site.publications).toHaveLength(4);
+    expect(site.publications).toHaveLength(7);
+
+    const monthly = site.publications.find(
+      (p) => p.config.id === "monthly-pixel"
+    );
+    expect(monthly?.config.format).toBe("magazine");
+    expect(monthly?.writingMode).toBe("horizontal-tb");
+    expect(monthly?.readingDirection).toBe("ltr");
+
+    const weekly = site.publications.find(
+      (p) => p.config.id === "weekly-digital"
+    );
+    expect(weekly?.config.format).toBe("magazine");
+    expect(weekly?.writingMode).toBe("vertical-rl");
+    expect(weekly?.readingDirection).toBe("rtl");
+
+    const comic = site.publications.find((p) => p.config.id === "comic-baiten");
+    expect(comic?.config.format).toBe("magazine");
+    expect(comic?.readingDirection).toBe("rtl");
+    expect(comic?.sheets).toHaveLength(4);
+    expect(comic?.sheets.every((s) => s.template === "full-bleed-image")).toBe(
+      true
+    );
 
     const itPaper = site.publications.find((p) => p.config.id === "it-news");
     expect(itPaper).toBeDefined();

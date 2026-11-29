@@ -41,6 +41,30 @@ export interface MastheadSpec {
   readonly borderColor?: string;
 }
 
+export type PaperFinish = "matte" | "glossy" | "uncoated";
+
+export type BindingStyle = "perfect" | "saddle";
+
+export type CoverLogoStyle =
+  | "bold-banner"
+  | "editorial-serif"
+  | "vertical-stamp";
+
+export interface MagazineCoverSpec {
+  readonly heroImage?: string;
+  readonly logoStyle?: CoverLogoStyle;
+  readonly tagline?: string;
+  readonly sublines?: readonly string[];
+  readonly badge?: string;
+  readonly overlayColor?: string;
+}
+
+export interface ImagePageItem {
+  readonly src: string;
+  readonly alt?: string;
+  readonly caption?: string;
+}
+
 export type ReadingScene = "morning-table" | "cafe-table" | "night-desk";
 
 export type BlockRole = "lead" | "feature" | "standard" | "column-box";
@@ -115,6 +139,7 @@ export interface BlockSpec extends ArticleLayoutSpec {
 export interface SheetSpec {
   readonly page: number;
   readonly template?: string;
+  readonly sectionLabel?: string;
   readonly columns?: number;
   readonly rows?: number;
   readonly blocks: readonly BlockSpec[];
@@ -146,6 +171,8 @@ export interface Article {
   readonly figures?: readonly ArticleFigure[];
   readonly heroImage?: string;
   readonly heroCaption?: string;
+  /** 1ページ1画像（漫画・写真集・グラビア等）を自動ページ展開するための画像ページ配列 */
+  readonly pages?: readonly ImagePageItem[];
   readonly editionId?: string;
   readonly editionKind?: EditionKind;
   readonly pinned?: boolean;
@@ -160,6 +187,11 @@ export interface PublicationConfig {
   readonly format: PublicationFormat;
   readonly theme: NewspaperTheme;
   readonly scene: ReadingScene;
+  readonly writingMode?: WritingMode;
+  readonly readingDirection?: ReadingDirection;
+  readonly paperFinish?: PaperFinish;
+  readonly binding?: BindingStyle;
+  readonly cover?: MagazineCoverSpec;
   readonly order?: number;
   readonly description?: string;
   readonly accentColor?: string;
@@ -190,11 +222,14 @@ export interface PlacedBlock {
   readonly overlayBadge?: string;
   readonly boxStyle?: BoxStyle;
   readonly tiers?: number;
+  /** `full-bleed-image` テンプレート時に全面表示する対象ページ画像 */
+  readonly pageImage?: ImagePageItem;
 }
 
 export interface ComposedSheet {
   readonly page: number;
   readonly template: string;
+  readonly sectionLabel?: string;
   readonly columns?: number;
   readonly rows?: number;
   readonly blocks: readonly PlacedBlock[];
