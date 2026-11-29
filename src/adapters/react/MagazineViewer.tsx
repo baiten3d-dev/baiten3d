@@ -31,6 +31,19 @@ import {
   screenPointToLoupeLogical,
 } from "../../domain/loupe";
 import {
+  cycleMagazineTextSize,
+  getMagazineTextScale,
+  getMagazineTextSizePreset,
+  MAGAZINE_TEXT_SIZE_PRESETS,
+  MAGAZINE_TEXT_SIZE_STORAGE_KEY,
+  type MagazineTextSize,
+  MOBILE_MAGAZINE_COVER_H,
+  MOBILE_MAGAZINE_COVER_W,
+  MOBILE_MAGAZINE_PAGE_H,
+  MOBILE_MAGAZINE_PAGE_W,
+  parseMagazineTextSize,
+} from "../../domain/magazineTypography";
+import {
   publicationStyleToCssVars,
   resolvePublicationStyle,
 } from "../../domain/publicationStyle";
@@ -95,8 +108,6 @@ const DESKTOP_SPREAD_W = 1660;
 const DESKTOP_SPREAD_H = 1120;
 const DESKTOP_COVER_W = 845;
 const DESKTOP_COVER_H = 1120;
-const MOBILE_PAGE_W = 720;
-const MOBILE_PAGE_H = 1020;
 const MOBILE_BREAKPOINT = 768;
 const MOBILE_LOUPE_TOUCH_LIFT_PX = 36;
 const COVER_TRAVEL_MS = 260;
@@ -214,6 +225,28 @@ export function MagazineViewer({
   const [isDraggingFocus, setIsDraggingFocus] = useState(false);
 
   const [magnifierOn, setMagnifierOn] = useState(false);
+  const [textSize, setTextSize] = useState<MagazineTextSize>(() => {
+    if (typeof window === "undefined") return "standard";
+    try {
+      return parseMagazineTextSize(
+        window.localStorage.getItem(MAGAZINE_TEXT_SIZE_STORAGE_KEY)
+      );
+    } catch {
+      return "standard";
+    }
+  });
+  const handleChangeTextSize = useCallback((next: MagazineTextSize) => {
+    setTextSize(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(MAGAZINE_TEXT_SIZE_STORAGE_KEY, next);
+      } catch {
+        // プライベートブラウズ等で保存不可の場合はメモリ上のみ保持
+      }
+    }
+  }, []);
+  const textSizePreset = getMagazineTextSizePreset(textSize);
+  const textScale = getMagazineTextScale(textSize);
   const [loupeLogical, setLoupeLogical] = useState(() =>
     computeInitialLoupeLogical({
       logicalWidth: DESKTOP_SPREAD_W,
@@ -447,20 +480,24 @@ export function MagazineViewer({
   }, []);
 
   const logicalW = isMobile
-    ? MOBILE_PAGE_W
+    ? isCoverView
+      ? MOBILE_MAGAZINE_COVER_W
+      : MOBILE_MAGAZINE_PAGE_W
     : isCoverView
       ? DESKTOP_COVER_W
       : DESKTOP_SPREAD_W;
   const logicalH = isMobile
-    ? MOBILE_PAGE_H
+    ? isCoverView
+      ? MOBILE_MAGAZINE_COVER_H
+      : MOBILE_MAGAZINE_PAGE_H
     : isCoverView
       ? DESKTOP_COVER_H
       : DESKTOP_SPREAD_H;
 
-  // 画面いっぱい最大化（Blender物理プレート外周の透過シャドウ余白を差し引き、本本体を上下いっぱいへ配置）
+  // 画面いっぱい最大化（PCは透過シャドウ余白を差し引き、モバイルは上下HUDと重ならない新書判フィット）
   const baseScale = useMemo(() => {
-    const padX = isMobile ? 8 : 12;
-    const padY = isMobile ? 10 : 14;
+    const padX = isMobile ? 12 : 12;
+    const padY = isMobile ? 112 : 14;
     const availW = Math.max(240, stageBox.width - padX);
     const availH = Math.max(240, stageBox.height - padY);
     const visibleFactorW = isMobile ? 1 : isCoverView ? 0.89 : 0.9;
@@ -1381,6 +1418,7 @@ export function MagazineViewer({
       data-photo-treatment={pubStyle.photoTreatment}
       data-reading-direction={publication.readingDirection}
       data-scene={sceneKey}
+      data-text-size={textSize}
       data-writing-mode={publication.writingMode}
       dir="ltr"
       onPointerLeave={handleViewerPointerLeave}
@@ -1388,6 +1426,7 @@ export function MagazineViewer({
       style={
         {
           ...styleVars,
+          "--baiten-mag-text-scale": String(textScale),
           backgroundColor: scenePreset.fallbackColor,
           backgroundImage: `url(${scenePreset.backgroundUrl})`,
         } as CSSProperties
@@ -1525,6 +1564,39 @@ export function MagazineViewer({
             </>
           ) : (
             <>
+              {!isCoverView ? (
+                <>
+                  <fieldset
+                    aria-label="文字サイズ"
+                    className="baiten-mag-textsize baiten-mag-textsize--desktop"
+                  >
+                    {MAGAZINE_TEXT_SIZE_PRESETS.map((preset) => (
+                      <button
+                        aria-pressed={textSize === preset.id}
+                        className={`baiten-mag-textsize__btn${textSize === preset.id ? " is-active" : ""}`}
+                        key={preset.id}
+                        onClick={() => handleChangeTextSize(preset.id)}
+                        title={`文字サイズ: ${preset.label}（${preset.description}）`}
+                        type="button"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </fieldset>
+                  <button
+                    aria-label={`文字サイズ切替（現在：${textSizePreset.label}）`}
+                    className="baiten-glass-btn baiten-mag-textsize--mobile"
+                    onClick={() =>
+                      handleChangeTextSize(cycleMagazineTextSize(textSize))
+                    }
+                    type="button"
+                  >
+                    <span className="baiten-mag-textsize__mobile-tag">
+                      A{textSizePreset.shortLabel}
+                    </span>
+                  </button>
+                </>
+              ) : null}
               <button
                 aria-label="バックナンバー"
                 className="baiten-glass-btn"
