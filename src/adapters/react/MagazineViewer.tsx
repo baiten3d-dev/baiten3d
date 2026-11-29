@@ -1266,16 +1266,43 @@ export function MagazineViewer({
     [publication.allArticles]
   );
 
+  const resolveClickedFigureHost = useCallback(
+    (origin: HTMLElement | null, current: HTMLElement): HTMLElement | null => {
+      const isDirectFigure = current.matches(
+        ".baiten-figure, .baiten-mag-fig-box, [data-figure-kind]"
+      );
+      const figHost = isDirectFigure
+        ? current
+        : (origin?.closest<HTMLElement>(".baiten-figure, [data-figure-kind]") ??
+          null);
+      if (!figHost || !current.contains(figHost)) return null;
+      return figHost;
+    },
+    []
+  );
+
   const handleFigureClick = useCallback(
     (event: MouseEvent<HTMLElement>, articleTitle: string) => {
-      const origin = event.target as HTMLElement | null;
-      const figHost = event.currentTarget.classList.contains("baiten-mag-prose")
-        ? origin?.closest<HTMLElement>(".baiten-figure")
-        : event.currentTarget;
+      const figHost = resolveClickedFigureHost(
+        event.target as HTMLElement | null,
+        event.currentTarget
+      );
       if (!figHost) return;
       event.stopPropagation();
+      const kindAttr =
+        figHost.getAttribute("data-figure-kind") ??
+        figHost
+          .querySelector<HTMLElement>("[data-figure-kind]")
+          ?.getAttribute("data-figure-kind");
+      const kind =
+        kindAttr === "code" ||
+        kindAttr === "table" ||
+        kindAttr === "mermaid" ||
+        kindAttr === "image"
+          ? kindAttr
+          : undefined;
       const img = figHost.querySelector("img");
-      if (img) {
+      if (img && (!kind || kind === "image")) {
         setLightbox({
           kind: "image",
           title: articleTitle,
@@ -1284,26 +1311,32 @@ export function MagazineViewer({
         });
         return;
       }
+      const codeEl = figHost.querySelector("code");
       setLightbox({
-        kind: "table",
+        kind: kind ?? (codeEl ? "code" : "table"),
         title: articleTitle,
         html: figHost.innerHTML,
+        copyText: codeEl?.textContent ?? undefined,
       });
     },
-    []
+    [resolveClickedFigureHost]
   );
 
   const handleFigureKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>, articleTitle: string) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        handleFigureClick(
-          event as unknown as MouseEvent<HTMLElement>,
-          articleTitle
-        );
-      }
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const figHost = resolveClickedFigureHost(
+        event.target as HTMLElement | null,
+        event.currentTarget
+      );
+      if (!figHost) return;
+      event.preventDefault();
+      handleFigureClick(
+        event as unknown as MouseEvent<HTMLElement>,
+        articleTitle
+      );
     },
-    [handleFigureClick]
+    [handleFigureClick, resolveClickedFigureHost]
   );
 
   const handleStageTouchStart = (event: TouchEvent<HTMLDivElement>) => {
