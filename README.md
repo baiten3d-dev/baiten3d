@@ -38,6 +38,7 @@ npx baiten3d build --project-dir .
   1. `docs/getting-started/` — **『BAITEN3D 入門』**（導入・CLI・`baiten.yml` 最小＆フル構成・React 組み込み・操作ガイド）
   2. `docs/writing-syntax/` — **『組版・書き方ハンドブック』**（`index.md` 最小＆フル構成・12 段組み・雑誌組版・`paginateBy: "h2"`・AVIF 表紙 1 枚絵・`pages[]`・図表/Mermaid）
   3. `docs/publishing-guide/` — **『週刊バイテン』**（静的ビルド・GitHub Pages 公開・サブパス＆親サイト動線・`displayOnRack`・SEO 設計）
+  4. `docs/comic-guide/` — **『まんがでわかる Baiten3D』**（全 8 ページ右開きフルカラー紹介漫画・`pages[]` による 1 ページ 1 画像コミック実例）
 
 ## 開発・検証コマンド
 
