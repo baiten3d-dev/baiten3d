@@ -22,8 +22,8 @@
     "cli"
   ],
   "bin": {
-    "baiten3d": "./cli/cli.js",
-    "baiten": "./cli/cli.js"
+    "baiten3d": "cli/cli.js",
+    "baiten": "cli/cli.js"
   },
   "scripts": {
     "dev": "vite",
