@@ -872,25 +872,43 @@
 }
 
 .baiten-headstyle--horizontal-banner .baiten-inner-block__head {
-  background: linear-gradient(
-    90deg,
-    var(--baiten-accent-dark, #181715) 0%,
-    var(--baiten-accent, #181715) 100%
-  );
-  color: #f3eee2;
-  padding: 5px 8px;
-  border-bottom: 0;
-  box-shadow: inset 0 0 0 1px rgba(27, 26, 24, 0.24);
+  position: relative;
+  background: var(--baiten-accent-soft, rgba(44, 70, 99, 0.12));
+  color: var(--baiten-accent-ink, #141311);
+  border: 1.8px solid var(--baiten-accent-ink, #1b1a18);
+  outline: 1px solid var(--baiten-accent, rgba(27, 26, 24, 0.65));
+  outline-offset: -4px;
+  padding: 6px 10px;
+  overflow: hidden;
   mix-blend-mode: multiply;
+}
+
+.baiten-headstyle--horizontal-banner .baiten-inner-block__head::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--baiten-accent-ink, #1b1a18) 0px,
+    var(--baiten-accent-ink, #1b1a18) 0.75px,
+    transparent 0.75px,
+    transparent 5px
+  );
+  opacity: 0.085;
 }
 
 .baiten-headstyle--horizontal-banner .baiten-inner-block__kicker,
 .baiten-headstyle--horizontal-banner .baiten-inner-block__subtitle {
-  color: rgba(243, 238, 226, 0.88);
+  position: relative;
+  z-index: 1;
+  color: var(--baiten-accent-dark, #2d2b28);
 }
 
 .baiten-headstyle--horizontal-banner .baiten-inner-block__title {
-  color: #f6f1e5 !important;
+  position: relative;
+  z-index: 1;
+  color: var(--baiten-accent-ink, #141311) !important;
 }
 
 .baiten-inner-block__head {
@@ -3671,8 +3689,17 @@
   font-weight: 900;
   letter-spacing: 0.08em;
   text-align: center;
-  background: var(--baiten-accent, #1b1a18);
-  color: #f6f3eb;
+  background-color: var(--baiten-accent-soft, rgba(44, 70, 99, 0.13));
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(27, 26, 24, 0.08) 0px,
+    rgba(27, 26, 24, 0.08) 0.7px,
+    transparent 0.7px,
+    transparent 4.5px
+  );
+  color: var(--baiten-accent-ink, #141311);
+  border-top: 1.5px solid var(--baiten-accent-ink, #1b1a18);
+  border-bottom: 1px solid var(--baiten-accent-ink, #1b1a18);
   padding: 2px 3px;
   flex-shrink: 0;
 }

@@ -11,7 +11,7 @@ photoTreatment: warm
 headlineFont: serif
 kioskPreview: broadsheet
 masthead:
-  variant: solid-banner
+  variant: classic-frame
   pattern: lattice
   font: serif
   showPageLabel: true

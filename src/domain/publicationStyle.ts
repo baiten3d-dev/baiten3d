@@ -63,16 +63,16 @@ const CLASSIC_PRESET: PresetDefaults = {
 };
 
 const BOLD_PRESET: PresetDefaults = {
-  accentColor: "#c71a22",
+  accentColor: "#8e2629",
   paperTint: "#efeae0",
   plateFilter: "brightness(1.04) contrast(1.02)",
   photoTreatment: "color",
   headlineFont: "sans",
-  kioskPreview: "impact",
-  mastheadVariant: "solid-banner",
-  mastheadPattern: "none",
+  kioskPreview: "broadsheet",
+  mastheadVariant: "classic-frame",
+  mastheadPattern: "diagonal",
   mastheadFont: "sans",
-  mastheadShowPageLabel: false,
+  mastheadShowPageLabel: true,
 };
 
 const LEDGER_PRESET: PresetDefaults = {
@@ -95,7 +95,7 @@ const EDITORIAL_PRESET: PresetDefaults = {
   photoTreatment: "warm",
   headlineFont: "serif",
   kioskPreview: "broadsheet",
-  mastheadVariant: "solid-banner",
+  mastheadVariant: "classic-frame",
   mastheadPattern: "lattice",
   mastheadFont: "serif",
   mastheadShowPageLabel: true,

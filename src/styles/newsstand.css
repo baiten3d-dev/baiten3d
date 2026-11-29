@@ -451,6 +451,7 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
 }
 
 .baiten-mini-masthead {
+  position: relative;
   writing-mode: vertical-rl;
   text-orientation: upright;
   white-space: nowrap;
@@ -458,18 +459,24 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
   font-weight: 800;
   letter-spacing: 0.1em;
   padding: 6px 3px;
-  border: 1.5px solid var(--baiten-accent-dark, #1b1a18);
-  background: linear-gradient(
-    180deg,
-    var(--baiten-accent, #2c4663) 0%,
-    var(--baiten-accent-dark, #1e3147) 100%
+  border: 1.5px solid var(--baiten-accent-ink, #1b1a18);
+  outline: 1px solid var(--baiten-accent, rgba(27, 26, 24, 0.55));
+  outline-offset: -3.5px;
+  background-color: var(--baiten-accent-soft, rgba(44, 70, 99, 0.13));
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(27, 26, 24, 0.09) 0px,
+    rgba(27, 26, 24, 0.09) 0.7px,
+    transparent 0.7px,
+    transparent 4.5px
   );
-  color: #f8f6f0;
+  color: var(--baiten-accent-ink, #141311);
   text-align: center;
   line-height: 1.08;
   display: flex;
   align-items: center;
   justify-content: center;
+  mix-blend-mode: multiply;
 }
 
 .baiten-mini-side-col {
