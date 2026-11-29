@@ -874,9 +874,13 @@ export function MagazineViewer({
 
   const handleFigureClick = useCallback(
     (event: MouseEvent<HTMLElement>, articleTitle: string) => {
+      const origin = event.target as HTMLElement | null;
+      const figHost = event.currentTarget.classList.contains("baiten-mag-prose")
+        ? origin?.closest<HTMLElement>(".baiten-figure")
+        : event.currentTarget;
+      if (!figHost) return;
       event.stopPropagation();
-      const target = event.currentTarget;
-      const img = target.querySelector("img");
+      const img = figHost.querySelector("img");
       if (img) {
         setLightbox({
           kind: "image",
@@ -889,7 +893,7 @@ export function MagazineViewer({
       setLightbox({
         kind: "table",
         title: articleTitle,
-        html: target.innerHTML,
+        html: figHost.innerHTML,
       });
     },
     []
@@ -2303,6 +2307,18 @@ function MagazineArticleBlock({
     () => selectMagazineFigures(block.article, 1),
     [block.article]
   );
+  const richHtml = useMemo(() => {
+    const raw = block.article.bodyHtml?.trim();
+    if (!raw) return null;
+    return rewriteImgPrefix(raw, assetPrefix);
+  }, [assetPrefix, block.article.bodyHtml]);
+  const verticalProseHtml = useMemo(() => {
+    if (!richHtml) return null;
+    // 縦書き週刊誌では大型コード/表図版は上部の専用カードへ配置し、本文HTMLは2段縦書きフローで美しく組む
+    return stripEmbeddedFigures(richHtml);
+  }, [richHtml]);
+  const showDetachedFigures =
+    figs.length > 0 && (isVertical || richHtml === null);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [hasMoreScroll, setHasMoreScroll] = useState(false);
@@ -2397,12 +2413,15 @@ function MagazineArticleBlock({
         ) : null}
       </div>
 
-      {figs.length > 0 ? (
-        <div className="baiten-mag-figures" dir="ltr">
+      {showDetachedFigures ? (
+        <div
+          className={`baiten-mag-figures${isVertical ? " is-vertical-inset" : ""}`}
+          dir="ltr"
+        >
           {figs.map((fig) => (
             <button
               aria-label={`${block.article.title}の図表を拡大`}
-              className="baiten-mag-fig-box"
+              className={`baiten-mag-fig-box baiten-mag-fig-box--${fig.kind}`}
               // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown図表HTML
               dangerouslySetInnerHTML={{
                 __html: rewriteImgPrefix(fig.html, assetPrefix),
@@ -2416,7 +2435,7 @@ function MagazineArticleBlock({
         </div>
       ) : null}
 
-      {/* 縦書きは本文のみ右→左スクロール、横書きは上位のページ全体スクロールへ自然配置 */}
+      {/* 縦書きは2段組み本文のみ右→左スクロール、横書きは全Markdown要素を本文フローで組版 */}
       {isVertical ? (
         <div
           className={`baiten-mag-scroll-wrap${hasMoreScroll ? " has-more-scroll" : ""} is-vertical`}
@@ -2426,19 +2445,41 @@ function MagazineArticleBlock({
             onScroll={syncScrollHint}
             ref={scrollRef}
           >
-            <div className="baiten-mag-prose is-vertical">
-              {paragraphs.map((item) =>
-                item.kind === "heading" ? (
-                  <h3 className="baiten-mag-subhead" key={item.key}>
-                    {item.text}
-                  </h3>
-                ) : (
-                  <p key={item.key}>{item.text}</p>
-                )
-              )}
-            </div>
+            {verticalProseHtml ? (
+              // biome-ignore lint/a11y/noStaticElementInteractions: 記事本文内の図表(.baiten-figure)クリックを拡大モーダルへ委譲する
+              <div
+                className="baiten-mag-prose is-vertical is-rich"
+                // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown記事HTML
+                dangerouslySetInnerHTML={{ __html: verticalProseHtml }}
+                onClick={(event) => onFigureClick(event, block.article.title)}
+                onKeyDown={(event) =>
+                  onFigureKeyDown(event, block.article.title)
+                }
+              />
+            ) : (
+              <div className="baiten-mag-prose is-vertical">
+                {paragraphs.map((item) =>
+                  item.kind === "heading" ? (
+                    <h3 className="baiten-mag-subhead" key={item.key}>
+                      {item.text}
+                    </h3>
+                  ) : (
+                    <p key={item.key}>{item.text}</p>
+                  )
+                )}
+              </div>
+            )}
           </div>
         </div>
+      ) : richHtml ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: 記事本文内の図表(.baiten-figure)クリックを拡大モーダルへ委譲する
+        <div
+          className="baiten-mag-prose is-horizontal is-rich"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown記事HTML
+          dangerouslySetInnerHTML={{ __html: richHtml }}
+          onClick={(event) => onFigureClick(event, block.article.title)}
+          onKeyDown={(event) => onFigureKeyDown(event, block.article.title)}
+        />
       ) : (
         <div className="baiten-mag-prose is-horizontal">
           {paragraphs.map((item) =>
@@ -2533,4 +2574,14 @@ function rewriteImgPrefix(html: string, prefix: string): string {
   return html.replace(/src="(?!https?:|data:|\/|\.\.\/)([^"]+)"/g, (_, p) => {
     return `src="${prefix}${String(p).replace(/^\.\//, "")}"`;
   });
+}
+
+function stripEmbeddedFigures(html: string): string {
+  return html
+    .replace(
+      /<figure\b[^>]*class="[^"]*baiten-figure--(?:code|table|mermaid)[^"]*"[^>]*>[\s\S]*?<\/figure>/gi,
+      ""
+    )
+    .replace(/<h[23]\b[^>]*>[\s\S]*?<\/h[23]>\s*(?=<h[23]\b|$)/gi, "")
+    .trim();
 }

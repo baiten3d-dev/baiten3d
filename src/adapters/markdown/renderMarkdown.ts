@@ -212,9 +212,12 @@ function enrichEditorialHtml(rawHtml: string): {
           .find((token) => token.startsWith("language-"))
           ?.replace("language-", "");
         const kind = isMermaid ? "mermaid" : "code";
+        const safeLang = (language ?? "code")
+          .replace(/[^a-zA-Z0-9_+#.-]/g, "")
+          .toUpperCase();
         const wrapped = isMermaid
-          ? `<figure class="baiten-figure baiten-figure--mermaid" data-figure-id="${id}" data-figure-kind="mermaid"><div class="baiten-mermaid" data-mermaid="true">${codeInner}</div></figure>`
-          : `<figure class="baiten-figure baiten-figure--code" data-figure-id="${id}" data-figure-kind="code">${full}</figure>`;
+          ? `<figure class="baiten-figure baiten-figure--mermaid" data-figure-id="${id}" data-figure-kind="mermaid" data-language="MERMAID"><div class="baiten-mermaid" data-mermaid="true">${codeInner}</div></figure>`
+          : `<figure class="baiten-figure baiten-figure--code" data-figure-id="${id}" data-figure-kind="code" data-language="${safeLang || "CODE"}">${full}</figure>`;
         figures.push({ id, kind, language, html: wrapped });
         return wrapped;
       }

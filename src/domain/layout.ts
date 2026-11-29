@@ -746,6 +746,7 @@ function composeRemainingSheets(
             heroImage: idx === 0 ? article.heroImage : undefined,
             heroCaption: idx === 0 ? article.heroCaption : undefined,
             body: part.body,
+            bodyHtml: part.bodyHtml,
           };
           sheets.push({
             page,
@@ -804,6 +805,7 @@ function splitArticleBodyByH2(article: Article): {
   readonly title: string;
   readonly sectionLabel?: string;
   readonly body: string;
+  readonly bodyHtml?: string;
 }[] {
   const lines = article.body.replace(/\r\n/g, "\n").split("\n");
   const sections: { title: string; sectionLabel?: string; lines: string[] }[] =
@@ -825,12 +827,27 @@ function splitArticleBodyByH2(article: Article): {
     sections[sections.length - 1]?.lines.push(line);
   }
 
+  const htmlChunks = article.bodyHtml
+    ? article.bodyHtml
+        .split(/(?=<h2\b[^>]*>)/i)
+        .map((chunk) => chunk.trim())
+        .filter((chunk) => chunk.length > 0)
+    : [];
+
   const nonEmpty = sections
-    .map((s) => ({
-      title: s.title,
-      sectionLabel: s.sectionLabel,
-      body: s.lines.join("\n").trim(),
-    }))
+    .map((s, idx) => {
+      const rawHtml = htmlChunks[idx];
+      const cleanedHtml =
+        rawHtml !== undefined
+          ? rawHtml.replace(/^<h2\b[^>]*>[\s\S]*?<\/h2>\s*/i, "").trim()
+          : undefined;
+      return {
+        title: s.title,
+        sectionLabel: s.sectionLabel,
+        body: s.lines.join("\n").trim(),
+        bodyHtml: cleanedHtml && cleanedHtml.length > 0 ? cleanedHtml : rawHtml,
+      };
+    })
     .filter((s) => s.body.length > 0);
 
   return nonEmpty.length > 0
@@ -840,6 +857,7 @@ function splitArticleBodyByH2(article: Article): {
           title: article.title,
           sectionLabel: article.kicker,
           body: article.body,
+          bodyHtml: article.bodyHtml,
         },
       ];
 }
