@@ -1658,7 +1658,7 @@ export function MagazineViewer({
                     ))}
                   </fieldset>
                   <button
-                    aria-label={`文字サイズ切替（現在：${textSizePreset.label}）`}
+                    aria-label={`A${textSizePreset.shortLabel} 文字サイズ切替（現在：${textSizePreset.label}）`}
                     className="baiten-glass-btn baiten-mag-textsize--mobile"
                     onClick={() =>
                       handleChangeTextSize(cycleMagazineTextSize(textSize))
@@ -2754,7 +2754,9 @@ function MagazineArticleBlock({
           <img
             alt={block.article.heroCaption ?? block.article.title}
             decoding="async"
+            height={540}
             src={`${assetPrefix}${block.article.heroImage}`}
+            width={900}
           />
           {block.article.heroCaption ? (
             <figcaption>{block.article.heroCaption}</figcaption>

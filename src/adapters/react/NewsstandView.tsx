@@ -192,6 +192,18 @@ export function NewsstandView({
     0,
     bays.findIndex((bay) => bay.id === activeBayId)
   );
+  const [mountedBays, setMountedBays] = useState<
+    ReadonlySet<"newspaper" | "magazine">
+  >(() => new Set([activeBayId]));
+
+  useEffect(() => {
+    setMountedBays((prev) => {
+      if (prev.has(activeBayId)) return prev;
+      const next = new Set(prev);
+      next.add(activeBayId);
+      return next;
+    });
+  }, [activeBayId]);
   const hasMultipleBays = bays.length > 1;
   const prevBay = activeBayIndex > 0 ? bays[activeBayIndex - 1] : null;
   const nextBay =
@@ -425,7 +437,7 @@ export function NewsstandView({
             <div className="baiten-bay-viewport">
               {prevBay ? (
                 <button
-                  aria-label={`${prevBay.label}へ移動`}
+                  aria-label={`${prevBay.shortLabel}（${prevBay.label}へ移動）`}
                   className="baiten-bay-arrow baiten-bay-arrow--left"
                   onClick={() => setActiveBayId(prevBay.id)}
                   type="button"
@@ -437,7 +449,7 @@ export function NewsstandView({
 
               {nextBay ? (
                 <button
-                  aria-label={`${nextBay.label}へ移動`}
+                  aria-label={`${nextBay.shortLabel}（${nextBay.label}へ移動）`}
                   className="baiten-bay-arrow baiten-bay-arrow--right"
                   onClick={() => setActiveBayId(nextBay.id)}
                   type="button"
@@ -506,6 +518,7 @@ export function NewsstandView({
                                       }
                                       edition={slot.edition}
                                       key={slot.key}
+                                      loadMedia={mountedBays.has(bay.id)}
                                       onOpen={() =>
                                         handleOpenPublication(
                                           slot.publication.config.id,
@@ -672,6 +685,7 @@ interface MagazineRackSlotProps {
   readonly edition?: ComposedEdition;
   readonly assetBase: string;
   readonly defaultHighlighted: boolean;
+  readonly loadMedia?: boolean;
   readonly onOpen: () => void;
 }
 
@@ -680,6 +694,7 @@ function MagazineRackSlot({
   edition,
   assetBase,
   defaultHighlighted,
+  loadMedia = true,
   onOpen,
 }: MagazineRackSlotProps): JSX.Element {
   const { config, latestEdition, allArticles, readingDirection } = publication;
@@ -721,21 +736,27 @@ function MagazineRackSlot({
           type="button"
         >
           {/* Blender 実レンダリングの物理本シェル（小口の紙束積層＋接地影） */}
-          <img
-            alt=""
-            aria-hidden="true"
-            className="baiten-mag-card__plate"
-            decoding="async"
-            src={coverPlateUrl}
-          />
+          {loadMedia ? (
+            <img
+              alt=""
+              aria-hidden="true"
+              className="baiten-mag-card__plate"
+              decoding="async"
+              height={640}
+              loading="lazy"
+              src={coverPlateUrl}
+              width={480}
+            />
+          ) : null}
 
           <span className="baiten-mag-card__face">
-            {heroSrc ? (
+            {heroSrc && loadMedia ? (
               <img
                 alt={config.title}
                 className="baiten-mag-card__photo"
                 decoding="async"
                 height={1200}
+                loading="lazy"
                 src={heroSrc}
                 width={896}
               />

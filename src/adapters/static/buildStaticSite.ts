@@ -8,6 +8,10 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import {
+  encodeCompactPublicationPayload,
+  encodeKioskSitePayload,
+} from "../../domain/siteDataCodec";
 import type {
   Article,
   ArticleRoute,
@@ -60,8 +64,10 @@ interface RuntimeAssets {
   readonly scripts: readonly string[];
   readonly styles: readonly string[];
   readonly kioskBg?: string;
+  readonly foldedPlate?: string;
   readonly morningBg?: string;
   readonly spreadPlate?: string;
+  readonly mobileSheetPlate?: string;
 }
 
 const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#18191D"/><rect x="11" y="10" width="42" height="44" rx="3" fill="#EFECE4"/><line x1="17" y1="18" x2="47" y2="18" stroke="#1C1B19" stroke-width="2.5"/><line x1="17" y1="22" x2="47" y2="22" stroke="#1C1B19" stroke-width="1"/><rect x="35" y="27" width="12" height="21" fill="#1C1B19"/><line x1="17" y1="29" x2="31" y2="29" stroke="#1C1B19" stroke-width="2"/><line x1="17" y1="36" x2="31" y2="36" stroke="#1C1B19" stroke-width="1.5"/><line x1="17" y1="43" x2="31" y2="43" stroke="#1C1B19" stroke-width="1.5"/></svg>`;
@@ -116,22 +122,24 @@ export async function buildStaticSite(
     JSON.stringify(searchIndex),
     "utf8"
   );
+  const kioskPayload = encodeKioskSitePayload(site, {
+    siteUrl: siteUrl ?? null,
+    entryZoomAnimation: config.entryZoomAnimation ?? false,
+  });
   await writeFile(
-    join(outDir, "site-data.json"),
-    JSON.stringify({
-      title: site.title,
-      description: site.description,
-      siteUrl: siteUrl ?? null,
-      entryView: site.entryView,
-      entryZoomAnimation: config.entryZoomAnimation ?? false,
-      defaultPublicationId: site.defaultPublicationId,
-      navigation: site.navigation,
-      publications: site.publications,
-      routes: site.routes,
-      editionRoutes: site.editionRoutes,
-    }),
+    join(outDir, "kiosk-data.json"),
+    JSON.stringify(kioskPayload),
     "utf8"
   );
+  for (const pub of site.publications) {
+    const pubPayload = encodeCompactPublicationPayload(site, pub, {
+      siteUrl: siteUrl ?? null,
+      entryZoomAnimation: config.entryZoomAnimation ?? false,
+    });
+    const pubDataPath = join(outDir, pub.config.id, "pub-data.json");
+    await mkdir(dirname(pubDataPath), { recursive: true });
+    await writeFile(pubDataPath, JSON.stringify(pubPayload), "utf8");
+  }
 
   const writtenRoutes: string[] = [];
   const ctx: RenderContext = {
@@ -234,15 +242,11 @@ function renderStandHomePage(ctx: RenderContext): string {
   const items = site.publications
     .map((pub) => {
       const lead = pub.latestEdition?.leadArticle;
-      const img = lead?.heroImage
-        ? `<img src="./${escapeHtml(pub.config.id)}/${escapeHtml(lead.heroImage)}" alt="${escapeHtml(lead.heroCaption ?? lead.title)}" loading="lazy" width="480" height="360">`
-        : "";
       return `<article class="baiten-ssr-pub" data-pub="${escapeHtml(pub.config.id)}" data-theme="${escapeHtml(pub.config.theme)}">
   <a href="./${escapeHtml(pub.config.id)}/">
     <span class="baiten-ssr-category">${escapeHtml(pub.config.category)}</span>
     <h2>${escapeHtml(pub.config.title)}</h2>
     ${lead ? `<p class="baiten-ssr-headline">${escapeHtml(lead.title)}</p>` : ""}
-    ${img}
   </a>
   <p class="baiten-ssr-archive-link"><a href="./${escapeHtml(pub.config.id)}/archive/">全記事アーカイブ</a></p>
 </article>`;
@@ -580,17 +584,29 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
       (entry) =>
         `<script type="application/ld+json">${JSON.stringify(entry).replace(/</g, "\\u003c")}</script>`
     ),
+    ...ctx.runtimeAssets.scripts.map(
+      (src) => `<link rel="modulepreload" href="${prefix}${escapeHtml(src)}">`
+    ),
     ctx.runtimeAssets.scripts.length > 0
-      ? `<link rel="preload" as="fetch" crossorigin="anonymous" href="${prefix}site-data.json">`
+      ? doc.initialView.kind === "stand" ||
+        typeof doc.initialView.publicationId !== "string"
+        ? `<link rel="preload" as="fetch" crossorigin="anonymous" href="${prefix}kiosk-data.json">`
+        : `<link rel="preload" as="fetch" crossorigin="anonymous" href="${prefix}${escapeHtml(doc.initialView.publicationId)}/pub-data.json">`
+      : "",
+    doc.initialView.kind === "stand" && ctx.runtimeAssets.foldedPlate
+      ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.foldedPlate)}">`
       : "",
     doc.initialView.kind === "stand" && ctx.runtimeAssets.kioskBg
-      ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.kioskBg)}">`
+      ? `<link rel="preload" as="image" href="${prefix}${escapeHtml(ctx.runtimeAssets.kioskBg)}">`
       : "",
     doc.initialView.kind !== "stand" && ctx.runtimeAssets.morningBg
-      ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.morningBg)}">`
+      ? `<link rel="preload" as="image" href="${prefix}${escapeHtml(ctx.runtimeAssets.morningBg)}">`
       : "",
     doc.initialView.kind === "edition" && ctx.runtimeAssets.spreadPlate
-      ? `<link rel="preload" as="image" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.spreadPlate)}">`
+      ? `<link rel="preload" as="image" media="(min-width: 768px)" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.spreadPlate)}">`
+      : "",
+    doc.initialView.kind === "edition" && ctx.runtimeAssets.mobileSheetPlate
+      ? `<link rel="preload" as="image" media="(max-width: 767px)" fetchpriority="high" href="${prefix}${escapeHtml(ctx.runtimeAssets.mobileSheetPlate)}">`
       : "",
     ctx.runtimeAssets.styles.length > 0
       ? ctx.runtimeAssets.styles
@@ -813,8 +829,10 @@ async function copySiteRuntimeIfPresent(
     scripts,
     styles,
     kioskBg: findAsset("kiosk-bg-"),
+    foldedPlate: findAsset("folded-newsprint-blank-"),
     morningBg: findAsset("morning-table-bg-"),
     spreadPlate: findAsset("spread-newsprint-blank-"),
+    mobileSheetPlate: findAsset("mobile-sheet-blank-"),
   };
 }
 

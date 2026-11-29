@@ -1,5 +1,11 @@
 import { createRoot } from "react-dom/client";
 import "../styles/main.css";
+import {
+  type CompactPublicationPayload,
+  decodeCompactPublicationPayload,
+  type KioskSitePayload,
+} from "../domain/siteDataCodec";
+import type { ComposedPublication, ComposedSite } from "../domain/types";
 import { type InitialViewDescriptor, SiteApp } from "./App";
 
 async function bootstrap(): Promise<void> {
@@ -34,15 +40,41 @@ async function bootstrap(): Promise<void> {
     ? (JSON.parse(initialRaw) as InitialViewDescriptor)
     : { kind: "stand" };
 
-  const res = await fetch(`${normalizedBase}site-data.json`);
-  if (!res.ok) return;
-  const siteData = await res.json();
+  let initialSite: ComposedSite | null = null;
+  let initialFullPublication: ComposedPublication | null = null;
+
+  if (initialView.kind === "stand") {
+    const res = await fetch(`${normalizedBase}kiosk-data.json`);
+    if (!res.ok) return;
+    initialSite = (await res.json()) as KioskSitePayload;
+  } else {
+    const res = await fetch(
+      `${normalizedBase}${initialView.publicationId}/pub-data.json`
+    );
+    if (!res.ok) return;
+    const payload = (await res.json()) as CompactPublicationPayload;
+    const { siteMeta, publication } = decodeCompactPublicationPayload(payload);
+    initialFullPublication = publication;
+    initialSite = {
+      title: siteMeta.title,
+      ...(siteMeta.description ? { description: siteMeta.description } : {}),
+      entryView: siteMeta.entryView,
+      defaultPublicationId: siteMeta.defaultPublicationId,
+      ...(siteMeta.navigation ? { navigation: siteMeta.navigation } : {}),
+      publications: [publication],
+      routes: siteMeta.routes,
+      editionRoutes: siteMeta.editionRoutes,
+    };
+  }
+
+  if (!initialSite) return;
 
   createRoot(container).render(
     <SiteApp
       assetBase={normalizedBase}
+      initialFullPublication={initialFullPublication ?? undefined}
       initialView={initialView}
-      site={siteData}
+      site={initialSite}
     />
   );
 }

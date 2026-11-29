@@ -54,6 +54,7 @@
 
 .baiten-viewer[data-hud-top="hidden"] .baiten-reader-topbar {
   opacity: 0;
+  visibility: hidden;
   transform: translateY(-8px);
 }
 
@@ -63,6 +64,7 @@
 
 .baiten-viewer[data-hud-top="hidden"] .baiten-reader-topbar:focus-within {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
 }
 
@@ -707,6 +709,7 @@
 }
 
 .baiten-inline-subhead {
+  display: block;
   margin: 0 3px 0 6px;
   font-family: var(--baiten-sans);
   font-size: 10.5px;
@@ -3943,6 +3946,8 @@
 }
 
 .baiten-12dan-index__item {
+  flex: 1;
+  display: flex;
   border-bottom: 1px dotted rgba(27, 26, 24, 0.34);
   padding-bottom: 1.5px;
 }
@@ -3956,12 +3961,13 @@
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 0.5px 0;
+  padding: 2px 0;
   text-align: left;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 0.5px;
+  justify-content: center;
+  gap: 1px;
   color: #1b1a18;
 }
 

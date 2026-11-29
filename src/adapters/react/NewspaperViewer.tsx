@@ -719,12 +719,12 @@ function BroadsheetNewspaperViewer({
     sheetCursor,
   ]);
 
-  // 初回表示の2.4秒間だけ上下HUDを見せて操作導線を伝え、その後は読書へ集中できるよう自動フェードアウト
+  // 初回表示の3.6秒間だけ上下HUDを見せて操作導線を伝え、その後は読書へ集中できるよう自動フェードアウト
   useEffect(() => {
     if (typeof window === "undefined") return;
     hudTimerRef.current = window.setTimeout(() => {
       setHudReveal({ top: false, bottom: false });
-    }, 2400);
+    }, 3600);
     return () => {
       if (hudTimerRef.current !== null) {
         window.clearTimeout(hudTimerRef.current);
@@ -2528,9 +2528,9 @@ function SheetCanvas({
                 {indexSheets.slice(0, 4).map(({ sheet: s, idx }) => (
                   <li className="baiten-12dan-index__item" key={s.page}>
                     <button
-                      aria-label={`${s.page}面へ移動`}
                       className="baiten-12dan-index__btn"
                       onClick={() => onJumpToSheet(idx)}
+                      title={`${s.page}面へ移動`}
                       type="button"
                     >
                       <span className="baiten-12dan-index__page">
@@ -2795,9 +2795,9 @@ function SheetCanvas({
               ) : (
                 <>
                   <button
-                    aria-label={block.article.title}
                     className="baiten-inner-block__head"
                     onClick={() => onSelectArticle(block.article.slug)}
+                    title={`${block.article.title}を拡大して読む`}
                     type="button"
                   >
                     {block.article.kicker ? (
@@ -3096,9 +3096,7 @@ function ClippingLinkButton({
     : narrow
       ? "切抜"
       : "切り抜き";
-  const ariaLabel = truncated
-    ? `${article.title}の全文を横書き切り抜きで読む`
-    : `${article.title}を横書き切り抜きで読む`;
+  const ariaLabel = `${label}（${article.title}）`;
   return (
     <div
       className={`baiten-clip-trigger-row${compact ? " is-compact" : ""}${narrow ? " is-narrow" : ""}${truncated ? "" : " is-subtle"}`}
@@ -3113,7 +3111,11 @@ function ClippingLinkButton({
           event.stopPropagation();
           onOpenClipping(article);
         }}
-        title={ariaLabel}
+        title={
+          truncated
+            ? `${article.title}の全文を横書き切り抜きで読む`
+            : `${article.title}を横書き切り抜きで読む`
+        }
         type="button"
       >
         <Scissors aria-hidden="true" size={narrow ? 9 : 10} />
@@ -3132,13 +3134,13 @@ function TierContent({
     <>
       {units.map((unit) =>
         unit.kind === "heading" ? (
-          <h4
+          <span
             className="baiten-inline-subhead"
             data-heading-id={unit.id}
             key={unit.key}
           >
             {unit.text}
-          </h4>
+          </span>
         ) : (
           <p key={unit.key}>{unit.text}</p>
         )
@@ -3171,12 +3173,16 @@ function EmbeddedSheetFigure({
     <button
       aria-label={`${articleTitle}の図表を拡大`}
       className={`baiten-embedded-fig baiten-embedded-fig--${figure.kind}`}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown図表HTMLを表示
-      dangerouslySetInnerHTML={{ __html: html }}
       onClick={(event) => onFigureClick(event, articleTitle)}
       onKeyDown={(event) => onFigureKeyDown(event, articleTitle)}
       type="button"
-    />
+    >
+      <span
+        aria-hidden="true"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: サニタイズ済みMarkdown図表HTMLを表示
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </button>
   );
 }
 

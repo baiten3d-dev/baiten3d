@@ -208,14 +208,14 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: "雑誌・週刊誌ラックへ移動" })
+      screen.getByRole("button", { name: /雑誌・週刊誌ラックへ移動/ })
     );
     expect(container.querySelector(".baiten-kiosk")).toHaveAttribute(
       "data-active-bay",
       "magazine"
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "新聞ラックへ移動" }));
+    fireEvent.click(screen.getByRole("button", { name: /新聞ラックへ移動/ }));
     expect(container.querySelector(".baiten-kiosk")).toHaveAttribute(
       "data-active-bay",
       "newspaper"
