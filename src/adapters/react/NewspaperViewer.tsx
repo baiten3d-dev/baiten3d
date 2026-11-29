@@ -25,6 +25,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  MOBILE_VIEWPORT_BREAKPOINT,
+  resolveInitialArticleLanding,
+} from "../../domain/articleLanding";
 import { clampSafeTierCount } from "../../domain/layout";
 import {
   applyRelativeLoupeDrag,
@@ -209,10 +213,30 @@ function BroadsheetNewspaperViewer({
     const p = readInitialPageParam(sheets.length);
     return p !== null ? p - 1 : 0;
   });
-  const [focusedSlug, setFocusedSlug] = useState<string | null>(
-    initialArticleSlug ?? null
+
+  const initialLanding = useMemo(() => {
+    const isInitialMobile =
+      typeof window !== "undefined"
+        ? window.innerWidth < MOBILE_VIEWPORT_BREAKPOINT
+        : false;
+    const mode = resolveInitialArticleLanding({
+      publicationKind: "newspaper",
+      isMobile: isInitialMobile,
+      articleSlug: initialArticleSlug,
+    });
+    const article = initialArticleSlug
+      ? (publication.allArticles.find((a) => a.slug === initialArticleSlug) ??
+        null)
+      : null;
+    return { mode, article };
+  }, [initialArticleSlug, publication.allArticles]);
+
+  const [focusedSlug, setFocusedSlug] = useState<string | null>(() =>
+    initialLanding.mode === "focus" ? (initialArticleSlug ?? null) : null
   );
-  const [clippingArticle, setClippingArticle] = useState<Article | null>(null);
+  const [clippingArticle, setClippingArticle] = useState<Article | null>(() =>
+    initialLanding.mode === "clipping" ? initialLanding.article : null
+  );
   const [magnifierOn, setMagnifierOn] = useState(false);
   const [zoomStepIdx, setZoomStepIdx] = useState(DEFAULT_ZOOM_STEP_IDX); // 既定 130%
   const [tocOpen, setTocOpen] = useState(false);
@@ -239,7 +263,11 @@ function BroadsheetNewspaperViewer({
   const rightPageRef = useRef<HTMLDivElement | null>(null);
   const stagingPageRef = useRef<HTMLDivElement | null>(null);
 
-  const [stageBox, setStageBox] = useState({ width: 1440, height: 860 });
+  const [stageBox, setStageBox] = useState(() =>
+    typeof window !== "undefined"
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1440, height: 860 }
+  );
   const [loupeLogical, setLoupeLogical] = useState(() =>
     computeInitialLoupeLogical({
       logicalWidth: DESKTOP_LOGICAL_W,
@@ -272,7 +300,7 @@ function BroadsheetNewspaperViewer({
   const suppressNextClickRef = useRef(false);
   const touchStartXRef = useRef<number | null>(null);
 
-  const isMobile = stageBox.width < 768;
+  const isMobile = stageBox.width < MOBILE_VIEWPORT_BREAKPOINT;
   const logicalW = isMobile ? MOBILE_LOGICAL_W : DESKTOP_LOGICAL_W;
   const logicalH = isMobile ? MOBILE_LOGICAL_H : DESKTOP_LOGICAL_H;
   const pubStyle = useMemo(
@@ -2234,12 +2262,11 @@ function SheetCanvas({
                     ))}
                   </button>
 
-                  {showClippingLink ? (
-                    <ClippingLinkButton
-                      article={leadBlock.article}
-                      onOpenClipping={onOpenClipping}
-                    />
-                  ) : null}
+                  <ClippingLinkButton
+                    article={leadBlock.article}
+                    onOpenClipping={onOpenClipping}
+                    truncated={showClippingLink}
+                  />
                 </div>
               </div>
             ) : (
@@ -2342,12 +2369,11 @@ function SheetCanvas({
                       ))}
                     </button>
 
-                    {showClippingLink ? (
-                      <ClippingLinkButton
-                        article={leadBlock.article}
-                        onOpenClipping={onOpenClipping}
-                      />
-                    ) : null}
+                    <ClippingLinkButton
+                      article={leadBlock.article}
+                      onOpenClipping={onOpenClipping}
+                      truncated={showClippingLink}
+                    />
                   </div>
                 </div>
               </>
@@ -2383,13 +2409,12 @@ function SheetCanvas({
                       <TierContent units={subUnits} />
                     </div>
                   </button>
-                  {subTruncated ? (
-                    <ClippingLinkButton
-                      article={block.article}
-                      compact
-                      onOpenClipping={onOpenClipping}
-                    />
-                  ) : null}
+                  <ClippingLinkButton
+                    article={block.article}
+                    compact
+                    onOpenClipping={onOpenClipping}
+                    truncated={subTruncated}
+                  />
                 </article>
               );
             })}
@@ -2973,11 +2998,6 @@ function FittedArticleFlow({
         return;
       }
 
-      if (!fitState.truncated) {
-        setFitState({ maxChars: null, truncated: true });
-        return;
-      }
-
       let lo = 16;
       let hi = Math.max(16, totalChars - 1);
       let best = 16;
@@ -3004,7 +3024,6 @@ function FittedArticleFlow({
   }, [
     article.slug,
     flowClassName,
-    fitState.truncated,
     measureNonce,
     tierCount,
     totalChars,
@@ -3044,14 +3063,13 @@ function FittedArticleFlow({
         </div>
       </button>
 
-      {fitState.truncated ? (
-        <ClippingLinkButton
-          article={article}
-          compact
-          narrow={narrow}
-          onOpenClipping={onOpenClipping}
-        />
-      ) : null}
+      <ClippingLinkButton
+        article={article}
+        compact
+        narrow={narrow}
+        onOpenClipping={onOpenClipping}
+        truncated={fitState.truncated}
+      />
     </>
   );
 }
@@ -3060,32 +3078,42 @@ function ClippingLinkButton({
   article,
   compact = false,
   narrow = false,
+  truncated = true,
   onOpenClipping,
 }: {
   readonly article: Article;
   readonly compact?: boolean;
   readonly narrow?: boolean;
+  readonly truncated?: boolean;
   readonly onOpenClipping: (article: Article) => void;
 }): JSX.Element {
-  const label = narrow
-    ? "全文"
-    : compact
-      ? "切り抜きで全文"
-      : "続きを切り抜きで読む";
+  const label = truncated
+    ? narrow
+      ? "全文"
+      : compact
+        ? "切り抜きで全文"
+        : "続きを切り抜きで読む"
+    : narrow
+      ? "切抜"
+      : "切り抜き";
+  const ariaLabel = truncated
+    ? `${article.title}の全文を横書き切り抜きで読む`
+    : `${article.title}を横書き切り抜きで読む`;
   return (
     <div
-      className={`baiten-clip-trigger-row${compact ? " is-compact" : ""}${narrow ? " is-narrow" : ""}`}
+      className={`baiten-clip-trigger-row${compact ? " is-compact" : ""}${narrow ? " is-narrow" : ""}${truncated ? "" : " is-subtle"}`}
       dir="ltr"
     >
       <button
-        aria-label={`${article.title}の全文を新聞切り抜きで読む`}
-        className="baiten-clip-trigger"
+        aria-label={ariaLabel}
+        className={`baiten-clip-trigger${truncated ? "" : " is-subtle"}`}
         data-clipping-slug={article.slug}
+        data-clipping-truncated={truncated ? "true" : "false"}
         onClick={(event) => {
           event.stopPropagation();
           onOpenClipping(article);
         }}
-        title={`${article.title}の全文を新聞切り抜きで読む`}
+        title={ariaLabel}
         type="button"
       >
         <Scissors aria-hidden="true" size={narrow ? 9 : 10} />

@@ -407,4 +407,81 @@ describe("NewspaperViewer", () => {
       Element.prototype.getBoundingClientRect = origGetRect;
     }
   });
+
+  it("紙面に収まる短い記事を含む全ブロックに切り抜きボタンが表示され、クリックで横書き切り抜きモーダルが開く", () => {
+    const { container } = render(<NewspaperViewer publication={publication} />);
+
+    // 1面のリード記事・2面の各記事すべてに切り抜きトリガーが存在する
+    const leadClipBtn = container.querySelector(
+      '[data-clipping-slug="webgpu-era"]'
+    ) as HTMLButtonElement | null;
+    const subClipBtn = container.querySelector(
+      '[data-clipping-slug="cwv-design"]'
+    ) as HTMLButtonElement | null;
+    expect(leadClipBtn).not.toBeNull();
+    expect(subClipBtn).not.toBeNull();
+    // 短い記事は控えめ表示（is-subtle / truncated="false"）
+    expect(subClipBtn?.getAttribute("data-clipping-truncated")).toBe("false");
+    expect(subClipBtn?.classList.contains("is-subtle")).toBe(true);
+
+    // クリックすると横書き切り抜きモーダルが開く
+    if (subClipBtn) fireEvent.click(subClipBtn);
+    expect(
+      screen.getByRole("button", { name: "切り抜きを閉じる" })
+    ).toBeInTheDocument();
+  });
+
+  it("新聞の個別URL直接着地: PCは紙面拡大フォーカス、モバイルは横書き切り抜きモーダルが開いた状態で着地する", () => {
+    const origWidth = window.innerWidth;
+    try {
+      // 1) PC幅: 紙面拡大フォーカスで着地
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1280,
+      });
+      const pcRender = render(
+        <NewspaperViewer
+          initialArticleSlug="cwv-design"
+          publication={publication}
+        />
+      );
+      expect(
+        screen.getByRole("button", { name: "紙面全体へ戻る" })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "切り抜きを閉じる" })
+      ).not.toBeInTheDocument();
+      pcRender.unmount();
+
+      // 2) モバイル幅: 横書き切り抜きモーダルが開いた状態で着地し、閉じると紙面へ戻る
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 390,
+      });
+      render(
+        <NewspaperViewer
+          initialArticleSlug="cwv-design"
+          publication={publication}
+        />
+      );
+      expect(
+        screen.getByRole("button", { name: "切り抜きを閉じる" })
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "切り抜きを閉じる" }));
+      expect(
+        screen.queryByRole("button", { name: "切り抜きを閉じる" })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "紙面全体へ戻る" })
+      ).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+    }
+  });
 });
