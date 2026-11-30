@@ -141,4 +141,68 @@ describe("NewsstandView", () => {
     expect(coverImg).not.toBeNull();
     expect(coverImg?.getAttribute("src")).toBe("./mag-only/images/cover.avif");
   });
+
+  it("5冊以上の雑誌は4冊ごとに複数段へ分割され、ベイ切替で非アクティブベイのみ aria-hidden になる", () => {
+    const pubs = [
+      {
+        config: {
+          id: "news-1",
+          title: "テスト新聞",
+          category: "総合",
+          format: "newspaper" as const,
+          theme: "classic" as const,
+          scene: "morning-table" as const,
+        },
+        articles: [
+          {
+            slug: "n1",
+            file: "01.md",
+            title: "新聞記事",
+            publishedAt: "2026-11-30",
+            summary: "要約",
+            body: "本文",
+          },
+        ],
+      },
+      ...Array.from({ length: 5 }, (_, idx) => ({
+        config: {
+          id: `mag-${idx + 1}`,
+          title: `テスト雑誌${idx + 1}`,
+          category: `カテゴリ${idx + 1}`,
+          format: "magazine" as const,
+          theme: "classic" as const,
+          scene: "morning-table" as const,
+        },
+        articles: [
+          {
+            slug: `m-${idx + 1}`,
+            file: "01.md",
+            title: `記事${idx + 1}`,
+            publishedAt: "2026-11-30",
+            summary: "要約",
+            body: "本文",
+          },
+        ],
+      })),
+    ];
+
+    const multiSite = composeSite(pubs, { title: "多段検証売店" });
+    const { container } = render(<NewsstandView site={multiSite} />);
+
+    const magSlide = container.querySelector(
+      '.baiten-bay-slide[aria-label="雑誌・週刊誌ラック"]'
+    );
+    const newsSlide = container.querySelector(
+      '.baiten-bay-slide[aria-label="新聞ラック"]'
+    );
+    expect(newsSlide).toHaveAttribute("aria-hidden", "false");
+    expect(magSlide).toHaveAttribute("aria-hidden", "true");
+    expect(magSlide?.querySelectorAll(".baiten-rack--magazine")).toHaveLength(
+      2
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "雑誌・週刊誌ラック" }));
+    expect(newsSlide).toHaveAttribute("aria-hidden", "true");
+    expect(magSlide).toHaveAttribute("aria-hidden", "false");
+  });
 });
