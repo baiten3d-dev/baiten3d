@@ -74,11 +74,15 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
     expect(container.querySelector(".baiten-mag-cover__inner")).toBeNull();
 
     // 1. 表紙を開く：まず2P側半面へ水平スライド（stage: travel）
+    //    この間 .baiten-camera-rig は is-instant-rig で CSS transition の綱引きを無効化する
+    const rig = container.querySelector(".baiten-camera-rig") as HTMLElement;
+    expect(rig).toHaveClass("is-instant-rig");
     fireEvent.click(screen.getByRole("button", { name: "表紙を開く" }));
     expect(screen.getByTestId("baiten-cover-travel")).toHaveAttribute(
       "data-direction",
       "open"
     );
+    expect(rig).toHaveClass("is-instant-rig");
 
     // 2. スライド完了後、背を軸に3Dヒンジで開く（stage: hinge）
     act(() => {
@@ -894,6 +898,138 @@ describe("MagazineViewer & 1ページ1画像（full-bleed-image）", () => {
         writable: true,
         value: origWidth,
       });
+    }
+  });
+
+  it("paginateBy: h2 の改ページ URL(?p=4)アクセスおよびリーダー起動時は該当ページのみ表示し、必要時に記事全文へ切り替えられる", () => {
+    const h2Pub = composePublication(
+      {
+        id: "h2-reader-mag",
+        title: "H2リーダー検証誌",
+        category: "特集",
+        format: "magazine",
+        theme: "classic",
+        writingMode: "horizontal-tb",
+        readingDirection: "ltr",
+        scene: "morning-table",
+      },
+      [
+        makeArticle({
+          slug: "deep-dive",
+          file: "01-deep-dive.md",
+          title: "長編連載の第1章",
+          paginateBy: "h2",
+          body: [
+            "## 第1節 導入",
+            "SEC1_UNIQUE_BODY",
+            "",
+            "## 第2節 背景",
+            "SEC2_UNIQUE_BODY",
+            "",
+            "## 第3節 分析",
+            "SEC3_UNIQUE_BODY",
+            "",
+            "## 第4節 結論",
+            "SEC4_UNIQUE_BODY",
+          ].join("\n"),
+          bodyHtml: [
+            "<h2>第1節 導入</h2><p>SEC1_UNIQUE_BODY</p>",
+            "<h2>第2節 背景</h2><p>SEC2_UNIQUE_BODY</p>",
+            "<h2>第3節 分析</h2><p>SEC3_UNIQUE_BODY</p>",
+            "<h2>第4節 結論</h2><p>SEC4_UNIQUE_BODY</p>",
+          ].join(""),
+        }),
+      ]
+    );
+
+    const origWidth = window.innerWidth;
+    const origPath = `${window.location.pathname}${window.location.search}`;
+    try {
+      // 1) モバイルで ?p=4 へ直アクセス：4ページ目のセクションだけがリーダーに開き、?p=4 も維持される
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 390,
+      });
+      window.history.replaceState({}, "", "/h2-reader-mag/deep-dive/?p=4");
+
+      const mobileView = render(
+        <MagazineViewer
+          assetBase="/"
+          initialArticleSlug="deep-dive"
+          publication={h2Pub}
+        />
+      );
+      const mobileDialog = screen.getByRole("dialog", {
+        name: /記事リーダー/,
+      });
+      expect(
+        within(mobileDialog).getByText("SEC4_UNIQUE_BODY")
+      ).toBeInTheDocument();
+      expect(
+        within(mobileDialog).queryByText("SEC1_UNIQUE_BODY")
+      ).not.toBeInTheDocument();
+      expect(window.location.search).toBe("?p=4");
+
+      // 「記事全文」で全文へ切り替え、「このページ」で再び4ページ目のみへ戻せる
+      fireEvent.click(
+        within(mobileDialog).getByRole("button", { name: "記事全文" })
+      );
+      expect(
+        within(mobileDialog).getByText("SEC1_UNIQUE_BODY")
+      ).toBeInTheDocument();
+      expect(
+        within(mobileDialog).getByText("SEC4_UNIQUE_BODY")
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(mobileDialog).getByRole("button", { name: "このページ" })
+      );
+      expect(
+        within(mobileDialog).queryByText("SEC1_UNIQUE_BODY")
+      ).not.toBeInTheDocument();
+      expect(
+        within(mobileDialog).getByText("SEC4_UNIQUE_BODY")
+      ).toBeInTheDocument();
+      mobileView.unmount();
+
+      // 2) PCで ?p=4 の4ページ目上からリーダーを開いた場合も、4ページ目のみ表示される
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1280,
+      });
+      window.history.replaceState({}, "", "/h2-reader-mag/deep-dive/?p=4");
+      const { container } = render(
+        <MagazineViewer
+          assetBase="/"
+          initialArticleSlug="deep-dive"
+          publication={h2Pub}
+        />
+      );
+      const page4Sheet = container.querySelector<HTMLElement>(
+        '.baiten-mag-sheet[data-page="4"]'
+      );
+      expect(page4Sheet).not.toBeNull();
+      if (page4Sheet) {
+        fireEvent.click(
+          within(page4Sheet).getByRole("button", { name: "全文リーダー" })
+        );
+      }
+      const pcDialog = screen.getByRole("dialog", { name: /記事リーダー/ });
+      expect(
+        within(pcDialog).getByText("SEC4_UNIQUE_BODY")
+      ).toBeInTheDocument();
+      expect(
+        within(pcDialog).queryByText("SEC1_UNIQUE_BODY")
+      ).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+      window.history.replaceState({}, "", origPath);
     }
   });
 });

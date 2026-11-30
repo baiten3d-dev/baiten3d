@@ -72,16 +72,15 @@ import nightDeskBgUrl from "../../site/art/night-desk-bg.avif";
 import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
 import { NewspaperClippingModal } from "./NewspaperClippingModal";
-import { NewspaperTurn3D } from "./NewspaperTurn3D";
 import type { NewspaperViewerProps } from "./NewspaperViewer";
 import { OpticalLoupe } from "./OpticalLoupe";
+import { PageTurn3DOverlay } from "./PageTurn3DOverlay";
 import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
 import {
   readInitialHashId,
   readInitialPageParam,
   syncReaderUrl,
 } from "./readerUrl";
-import { captureSheetCanvas } from "./sheetInk";
 import { isInsideHorizontallyScrollable } from "./touchScrollGuard";
 
 export type MagazineViewerProps = NewspaperViewerProps;
@@ -121,23 +120,22 @@ const DESKTOP_COVER_W = 845;
 const DESKTOP_COVER_H = 1120;
 const MOBILE_BREAKPOINT = MOBILE_VIEWPORT_BREAKPOINT;
 const MOBILE_LOUPE_TOUCH_LIFT_PX = 36;
-const COVER_TRAVEL_MS = 260;
-const COVER_HINGE_MS = 480;
+const COVER_TRAVEL_MS = 275;
+const COVER_HINGE_MS = 495;
 
 interface TurnState {
-  readonly phase: "preparing" | "animating";
-  /** NewspaperTurn3D 物理方向: next = 左→右, prev = 右→左 */
+  readonly turnKey: number;
+  /** PageTurn3DOverlay 物理方向: next = 左→右, prev = 右→左 */
   readonly physicalDir: "next" | "prev";
+  /** 意味方向: true = 次ページへ進む, false = 前ページへ戻る */
+  readonly isForward: boolean;
+  readonly sourceCursor: number;
   readonly targetCursor: number;
   readonly singlePage: boolean;
   readonly frontSheet: ComposedSheet | null;
   readonly backSheet: ComposedSheet | null;
-  readonly stagingSheet: ComposedSheet | null;
-  readonly stagingSide: "left" | "right";
-  readonly frontCanvas: HTMLCanvasElement | null;
-  readonly backCanvas: HTMLCanvasElement | null;
-  readonly spreadWidth: number;
-  readonly spreadHeight: number;
+  readonly frontScrollTop: number;
+  readonly frontScrollLeft: number;
 }
 
 interface CoverTransitionState {
@@ -285,10 +283,15 @@ export function MagazineViewer({
       articleSlug: initialArticleSlug,
       sheetTemplate: resolvedSheet?.template,
     });
+    const sheetArticle = initialArticleSlug
+      ? resolvedSheet?.blocks.find((b) => b.article.slug === initialArticleSlug)
+          ?.article
+      : undefined;
     const fullArticle = initialArticleSlug
       ? publication.allArticles.find((a) => a.slug === initialArticleSlug)
       : undefined;
-    const article = fullArticle ?? loc.article ?? null;
+    // paginateBy: "h2" 等で分割された改ページ URL へ着地した場合は、記事全文ではなく該当ページのスライス片を表示する
+    const article = sheetArticle ?? loc.article ?? fullArticle ?? null;
     return {
       ...loc,
       sheetIndex: resolvedSheetIndex,
@@ -406,8 +409,12 @@ export function MagazineViewer({
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
   const [turning, setTurning] = useState<TurnState | null>(null);
+  const turnKeyRef = useRef(0);
+  const activeTurnRef = useRef<TurnState | null>(null);
   const [coverTransition, setCoverTransition] =
     useState<CoverTransitionState | null>(null);
+  const coverTransitionRef = useRef<CoverTransitionState | null>(null);
+  coverTransitionRef.current = coverTransition;
 
   const [hudReveal, setHudReveal] = useState<{ top: boolean; bottom: boolean }>(
     { top: true, bottom: true }
@@ -425,7 +432,6 @@ export function MagazineViewer({
   const spreadGridRef = useRef<HTMLDivElement | null>(null);
   const leftPageRef = useRef<HTMLDivElement | null>(null);
   const rightPageRef = useRef<HTMLDivElement | null>(null);
-  const stagingPageRef = useRef<HTMLDivElement | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const focusDragRef = useRef<{
     pointerId: number;
@@ -573,7 +579,6 @@ export function MagazineViewer({
       : null;
     const preservePageWithArticle = Boolean(
       activeSlug &&
-        !clippingArticle &&
         currentPage !== null &&
         firstPageOfActiveSlug !== null &&
         currentPage !== firstPageOfActiveSlug
@@ -694,7 +699,7 @@ export function MagazineViewer({
     const availW = Math.max(240, stageBox.width - padX);
     const availH = Math.max(240, stageBox.height - padY);
     const visibleFactorW = isMobile ? 1 : isCoverView ? 0.89 : 0.9;
-    const visibleFactorH = isMobile ? 1 : isCoverView ? 0.9 : 0.895;
+    const visibleFactorH = isMobile ? 1 : 0.895;
     return Math.min(
       availW / (logicalW * visibleFactorW),
       availH / (logicalH * visibleFactorH),
@@ -818,6 +823,44 @@ export function MagazineViewer({
     logicalW,
   ]);
 
+  const advanceCoverTransition = useCallback(
+    (
+      expectedDirection: "open" | "close",
+      expectedStage: "travel" | "hinge"
+    ) => {
+      const curr = coverTransitionRef.current;
+      if (
+        !curr ||
+        curr.direction !== expectedDirection ||
+        curr.stage !== expectedStage
+      ) {
+        return;
+      }
+      if (curr.direction === "open") {
+        if (curr.stage === "travel") {
+          const nextState: CoverTransitionState = { ...curr, stage: "hinge" };
+          coverTransitionRef.current = nextState;
+          setCoverTransition(nextState);
+          return;
+        }
+        coverTransitionRef.current = null;
+        setPageCursor(curr.targetCursor);
+        setCoverTransition(null);
+        return;
+      }
+      if (curr.stage === "hinge") {
+        const nextState: CoverTransitionState = { ...curr, stage: "travel" };
+        coverTransitionRef.current = nextState;
+        setCoverTransition(nextState);
+        return;
+      }
+      coverTransitionRef.current = null;
+      setPageCursor(-1);
+      setCoverTransition(null);
+    },
+    []
+  );
+
   // 表紙 2段階可逆トランジション（open: travel → hinge / close: hinge → travel）
   useEffect(() => {
     if (!coverTransition) return;
@@ -832,47 +875,42 @@ export function MagazineViewer({
       setCoverTransition(null);
       return;
     }
-    const delay =
-      coverTransition.stage === "travel" ? COVER_TRAVEL_MS : COVER_HINGE_MS;
+    const { direction, stage } = coverTransition;
+    const delay = stage === "travel" ? COVER_TRAVEL_MS : COVER_HINGE_MS;
     const timer = window.setTimeout(() => {
-      if (coverTransition.direction === "open") {
-        if (coverTransition.stage === "travel") {
-          setCoverTransition({ ...coverTransition, stage: "hinge" });
-        } else {
-          setPageCursor(coverTransition.targetCursor);
-          setCoverTransition(null);
-        }
-      } else if (coverTransition.stage === "hinge") {
-        setCoverTransition({ ...coverTransition, stage: "travel" });
-      } else {
-        setPageCursor(-1);
-        setCoverTransition(null);
-      }
+      advanceCoverTransition(direction, stage);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [coverTransition]);
+  }, [advanceCoverTransition, coverTransition]);
 
   const step = isMobile ? 1 : 2;
+  const effectiveCursor = turning ? turning.targetCursor : alignedCursor;
   const canGoForward = isCoverView
     ? sheets.length > 0
-    : alignedCursor + step < sheets.length;
+    : effectiveCursor + step < sheets.length;
   const canGoBackward = !isCoverView;
 
   /**
-   * 任意ページへの統一遷移（次へ／前へ／表紙開閉／目次クリックすべてを3Dめくりで駆動）。
+   * 任意ページへの統一遷移（次へ／前へ／表紙開閉／目次クリックすべてを実DOM 3Dめくりで駆動）。
    */
   const turnToCursor = useCallback(
     (rawTarget: number) => {
-      if (turning || coverTransition) return;
+      if (coverTransition) return;
       setFocusedSlug(null);
       setFocusedPage(null);
       setLandedSlug(null);
       setLandedPage(null);
       setMagnifierOn(false);
 
+      const active = activeTurnRef.current;
+
       // 表紙へ閉じる（まず3Dでパタンと閉じてから中央へ逆スライド）
       if (rawTarget < 0) {
         if (isCoverView) return;
+        if (active) {
+          activeTurnRef.current = null;
+          setTurning(null);
+        }
         if (isMobile) {
           setPageCursor(-1);
           return;
@@ -903,93 +941,110 @@ export function MagazineViewer({
         return;
       }
 
-      if (targetCursor === alignedCursor) return;
-      const isForward = targetCursor > alignedCursor;
+      const baseCursor = active ? active.targetCursor : alignedCursor;
+      if (targetCursor === baseCursor) return;
+
+      if (active) {
+        setPageCursor(active.targetCursor);
+      }
+
+      const isForward = targetCursor > baseCursor;
 
       // 物理めくり方向:
-      // - LTR進む / RTL戻る → 右面を左へめくる（physicalDir = "prev"）
-      // - RTL進む / LTR戻る → 左面を右へめくる（physicalDir = "next"）
-      const physicalDir: "next" | "prev" = isForward
+      // - PC見開き: LTR進む / RTL戻る → 右面を左へめくる (prev)、RTL進む / LTR戻る → 左面を右へめくる (next)
+      // - モバイル単面: RTLは右端軸(next)、LTRは左端軸(prev)で前進はめくり去り・後退はめくれ戻り
+      const physicalDir: "next" | "prev" = isMobile
         ? isRtl
           ? "next"
           : "prev"
-        : isRtl
-          ? "prev"
-          : "next";
+        : isForward
+          ? isRtl
+            ? "next"
+            : "prev"
+          : isRtl
+            ? "prev"
+            : "next";
 
-      const spreadEl = spreadGridRef.current;
-      const spreadWidth = spreadEl?.clientWidth || logicalW;
-      const spreadHeight = spreadEl?.clientHeight || logicalH;
+      const livePageEl = isMobile
+        ? isForward
+          ? rightPageRef.current
+          : null
+        : physicalDir === "next"
+          ? leftPageRef.current
+          : rightPageRef.current;
+      const scrollHost = !active
+        ? livePageEl?.querySelector<HTMLElement>(
+            ".baiten-mag-page-scroll, .baiten-mag-scroll"
+          )
+        : null;
+      const frontScrollTop = scrollHost?.scrollTop ?? 0;
+      const frontScrollLeft = scrollHost?.scrollLeft ?? 0;
+
+      turnKeyRef.current += 1;
+      const turnKey = turnKeyRef.current;
 
       if (isMobile) {
-        setTurning({
-          phase: "preparing",
+        const nextState: TurnState = {
+          turnKey,
           physicalDir,
+          isForward,
+          sourceCursor: baseCursor,
           targetCursor,
           singlePage: true,
-          frontSheet: isForward ? firstSheet : (sheets[targetCursor] ?? null),
+          frontSheet: isForward
+            ? (sheets[baseCursor] ?? null)
+            : (sheets[targetCursor] ?? null),
           backSheet: null,
-          stagingSheet: isForward ? null : (sheets[targetCursor] ?? null),
-          stagingSide: "right",
-          frontCanvas: null,
-          backCanvas: null,
-          spreadWidth,
-          spreadHeight,
-        });
+          frontScrollTop,
+          frontScrollLeft,
+        };
+        activeTurnRef.current = nextState;
+        setTurning(nextState);
         return;
       }
 
       // 見開き2面の4面整合を LTR / RTL 両対応で算出
-      // - physicalDir === "next"（左→右）: 表＝現在左面、裏＝遷移先右面（stagingSide="right"）
-      // - physicalDir === "prev"（右→左）: 表＝遷移先左面（stagingSide="left"）、裏＝現在右面
+      // - physicalDir === "next"（左→右）: 表＝現在左面、裏＝遷移先右面
+      // - physicalDir === "prev"（右→左）: 表＝現在右面、裏＝遷移先左面
+      const sourceFirst = sheets[baseCursor] ?? null;
+      const sourceSecond = sheets[baseCursor + 1] ?? null;
+      const sourceLeft = isRtl ? sourceSecond : sourceFirst;
+      const sourceRight = isRtl ? sourceFirst : sourceSecond;
+
       const targetFirst = sheets[targetCursor] ?? null;
       const targetSecond = sheets[targetCursor + 1] ?? null;
       const targetLeft = isRtl ? targetSecond : targetFirst;
       const targetRight = isRtl ? targetFirst : targetSecond;
 
-      const stagingSheet = physicalDir === "next" ? targetRight : targetLeft;
-      const stagingSide: "left" | "right" =
-        physicalDir === "next" ? "right" : "left";
-
-      setTurning({
-        phase: "preparing",
+      const nextState: TurnState = {
+        turnKey,
         physicalDir,
+        isForward,
+        sourceCursor: baseCursor,
         targetCursor,
         singlePage: false,
-        frontSheet: physicalDir === "next" ? leftSheet : targetLeft,
-        backSheet: physicalDir === "next" ? targetRight : rightSheet,
-        stagingSheet,
-        stagingSide,
-        frontCanvas: null,
-        backCanvas: null,
-        spreadWidth,
-        spreadHeight,
-      });
+        frontSheet: physicalDir === "next" ? sourceLeft : sourceRight,
+        backSheet: physicalDir === "next" ? targetRight : targetLeft,
+        frontScrollTop,
+        frontScrollLeft,
+      };
+      activeTurnRef.current = nextState;
+      setTurning(nextState);
     },
-    [
-      alignedCursor,
-      coverTransition,
-      firstSheet,
-      isCoverView,
-      isMobile,
-      isRtl,
-      leftSheet,
-      logicalH,
-      logicalW,
-      rightSheet,
-      sheets,
-      turning,
-    ]
+    [alignedCursor, coverTransition, isCoverView, isMobile, isRtl, sheets]
   );
 
   const startTurn = useCallback(
     (semanticDir: "forward" | "backward") => {
+      const baseCursor = activeTurnRef.current
+        ? activeTurnRef.current.targetCursor
+        : alignedCursor;
       if (semanticDir === "forward") {
         if (!canGoForward) return;
-        turnToCursor(isCoverView ? 0 : alignedCursor + step);
+        turnToCursor(isCoverView ? 0 : baseCursor + step);
       } else {
         if (!canGoBackward) return;
-        turnToCursor(alignedCursor <= 0 ? -1 : alignedCursor - step);
+        turnToCursor(baseCursor <= 0 ? -1 : baseCursor - step);
       }
     },
     [
@@ -1002,103 +1057,15 @@ export function MagazineViewer({
     ]
   );
 
-  // 3D めくり準備：実 DOM を紙質別高精細キャンバスへキャプチャ（スクロール位置・画像デコード完備）
-  useEffect(() => {
-    if (turning?.phase !== "preparing") return;
-    let cancelled = false;
-
-    const prepare = async () => {
-      // staging DOM と画像のマウント完了を確実に待つ
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      );
-      if (cancelled) return;
-
-      const spreadEl = spreadGridRef.current;
-      const spreadWidth = spreadEl?.clientWidth || logicalW;
-      const spreadHeight = spreadEl?.clientHeight || logicalH;
-      const paperBg = pubStyle.paperTint || "#faf9f6";
-
-      if (turning.singlePage) {
-        const sourceEl = turning.stagingSheet
-          ? stagingPageRef.current
-          : rightPageRef.current;
-        const frontCanvas = sourceEl
-          ? await captureSheetCanvas(sourceEl, paperBg, "right", {
-              surface: "magazine",
-            })
-          : null;
-        if (cancelled) return;
-        setTurning((curr) =>
-          curr && curr.phase === "preparing"
-            ? {
-                ...curr,
-                phase: "animating",
-                frontCanvas,
-                backCanvas: null,
-                spreadWidth,
-                spreadHeight,
-              }
-            : curr
-        );
-        return;
-      }
-
-      // physicalDir === "next": 左→右めくり（表＝左面 / 裏＝遷移先右面）
-      // physicalDir === "prev": 右→左めくり（表＝遷移先左面 / 裏＝右面）
-      const liveEl =
-        turning.physicalDir === "next"
-          ? leftPageRef.current
-          : rightPageRef.current;
-      const liveSide: "left" | "right" =
-        turning.physicalDir === "next" ? "left" : "right";
-      const stagingEl = stagingPageRef.current;
-
-      const [liveCanvas, stagingCanvas] = await Promise.all([
-        liveEl
-          ? captureSheetCanvas(liveEl, paperBg, liveSide, {
-              surface: "magazine",
-            })
-          : Promise.resolve(null),
-        stagingEl
-          ? captureSheetCanvas(stagingEl, paperBg, turning.stagingSide, {
-              surface: "magazine",
-            })
-          : Promise.resolve(null),
-      ]);
-
-      if (cancelled) return;
-      const frontCanvas =
-        turning.physicalDir === "next" ? liveCanvas : stagingCanvas;
-      const backCanvas =
-        turning.physicalDir === "next" ? stagingCanvas : liveCanvas;
-
-      setTurning((curr) =>
-        curr && curr.phase === "preparing"
-          ? {
-              ...curr,
-              phase: "animating",
-              frontCanvas,
-              backCanvas,
-              spreadWidth,
-              spreadHeight,
-            }
-          : curr
-      );
-    };
-
-    void prepare();
-    return () => {
-      cancelled = true;
-    };
-  }, [logicalH, logicalW, pubStyle.paperTint, turning]);
-
-  const handleTurnComplete = useCallback(() => {
-    setTurning((curr) => {
-      if (curr) setPageCursor(curr.targetCursor);
-      return null;
-    });
-  }, []);
+  const handleTurnComplete = useCallback(
+    (completedKey: number, targetCursor: number) => {
+      if (activeTurnRef.current?.turnKey !== completedKey) return;
+      activeTurnRef.current = null;
+      setPageCursor(targetCursor);
+      setTurning(null);
+    },
+    []
+  );
 
   // キーボード操作（開き方向に合わせて左右キーを自然に割り当て）
   useEffect(() => {
@@ -1256,15 +1223,23 @@ export function MagazineViewer({
     ]
   );
 
-  // 分割ページ上から「全文リーダー」を開いた場合でも、スライス片ではなく記事全文を表示する
-  const handleOpenClipping = useCallback(
-    (article: Article) => {
-      const fullArticle =
-        publication.allArticles.find((a) => a.slug === article.slug) ?? article;
-      setClippingArticle(fullArticle);
-    },
-    [publication.allArticles]
-  );
+  // 分割ページ上からリーダーを開いた場合は、今見ているページ（該当 h2 セクション）をそのまま表示する
+  const handleOpenClipping = useCallback((article: Article) => {
+    setClippingArticle(article);
+  }, []);
+
+  // 分割されたページ片をリーダーで開いている場合のみ、ヘッダーから「記事全文」へ切り替えられるようにする
+  const fullArticleForClipping = useMemo(() => {
+    if (!clippingArticle) return null;
+    const full = publication.allArticles.find(
+      (a) => a.slug === clippingArticle.slug
+    );
+    if (!full) return null;
+    const isSliced =
+      full.body !== clippingArticle.body ||
+      full.bodyHtml !== clippingArticle.bodyHtml;
+    return isSliced ? full : null;
+  }, [clippingArticle, publication.allArticles]);
 
   const resolveClickedFigureHost = useCallback(
     (origin: HTMLElement | null, current: HTMLElement): HTMLElement | null => {
@@ -1655,6 +1630,8 @@ export function MagazineViewer({
   };
 
   const handleSelectEdition = (editionId: string) => {
+    activeTurnRef.current = null;
+    setTurning(null);
     setSelectedEditionId(editionId);
     setPageCursor(-1);
     setFocusedSlug(null);
@@ -1683,49 +1660,176 @@ export function MagazineViewer({
         : `${firstSheet?.page ?? alignedCursor + 1}P / 全${sheets.length}P`;
 
   const displayLeftSheet = useMemo<ComposedSheet | null>(() => {
-    if (turning?.phase !== "animating" || turning.singlePage) {
+    if (!turning) {
+      if (resolvedPreviewTurn !== undefined) {
+        if (isMobile) {
+          return isRtl ? null : (sheets[alignedCursor + 1] ?? leftSheet);
+        }
+        if (isRtl) {
+          return sheets[alignedCursor + 3] ?? null;
+        }
+      }
       return leftSheet;
     }
+    if (turning.singlePage) {
+      if (isRtl) return null;
+      return turning.isForward
+        ? (sheets[turning.targetCursor] ?? null)
+        : (sheets[turning.sourceCursor] ?? null);
+    }
+    const sourceFirst = sheets[turning.sourceCursor] ?? null;
+    const sourceSecond = sheets[turning.sourceCursor + 1] ?? null;
+    const sourceLeft = isRtl ? sourceSecond : sourceFirst;
     if (turning.physicalDir === "next") {
       // めくり元が左面 → 捲り上がった下に見えるのは遷移先見開きの左面
       const targetFirst = sheets[turning.targetCursor] ?? null;
       const targetSecond = sheets[turning.targetCursor + 1] ?? null;
       return isRtl ? targetSecond : targetFirst;
     }
-    return leftSheet;
-  }, [isRtl, leftSheet, sheets, turning]);
+    return sourceLeft;
+  }, [
+    alignedCursor,
+    isMobile,
+    isRtl,
+    leftSheet,
+    resolvedPreviewTurn,
+    sheets,
+    turning,
+  ]);
 
   const displayRightSheet = useMemo<ComposedSheet | null>(() => {
-    if (turning?.phase !== "animating" || turning.singlePage) {
+    if (!turning) {
+      if (resolvedPreviewTurn !== undefined) {
+        if (isMobile) {
+          return isRtl ? (sheets[alignedCursor + 1] ?? rightSheet) : null;
+        }
+        if (!isRtl) {
+          return sheets[alignedCursor + 3] ?? null;
+        }
+      }
       return rightSheet;
     }
+    if (turning.singlePage) {
+      if (!isRtl) return null;
+      return turning.isForward
+        ? (sheets[turning.targetCursor] ?? null)
+        : (sheets[turning.sourceCursor] ?? null);
+    }
+    const sourceFirst = sheets[turning.sourceCursor] ?? null;
+    const sourceSecond = sheets[turning.sourceCursor + 1] ?? null;
+    const sourceRight = isRtl ? sourceFirst : sourceSecond;
     if (turning.physicalDir === "prev") {
       // めくり元が右面 → 捲り上がった下に見えるのは遷移先見開きの右面
       const targetFirst = sheets[turning.targetCursor] ?? null;
       const targetSecond = sheets[turning.targetCursor + 1] ?? null;
       return isRtl ? targetFirst : targetSecond;
     }
-    return rightSheet;
-  }, [isRtl, rightSheet, sheets, turning]);
+    return sourceRight;
+  }, [
+    alignedCursor,
+    isMobile,
+    isRtl,
+    resolvedPreviewTurn,
+    rightSheet,
+    sheets,
+    turning,
+  ]);
 
-  const turnOverlay =
-    turning && turning.phase === "animating" ? (
-      <NewspaperTurn3D
-        backCanvas={turning.backCanvas}
-        backSheet={turning.backSheet}
-        direction={turning.physicalDir}
-        frontCanvas={turning.frontCanvas}
-        frontSheet={turning.frontSheet}
-        onComplete={handleTurnComplete}
-        paperTint={pubStyle.paperTint || "#faf9f6"}
-        publicationTitle={publication.config.title}
-        singlePage={turning.singlePage}
-        spreadHeight={turning.spreadHeight}
-        spreadWidth={turning.spreadWidth}
-        staticProgress={resolvedPreviewTurn}
-        surface="magazine"
-      />
-    ) : null;
+  const renderMagazineTurnFace = (
+    sheet: ComposedSheet | null,
+    side: "left" | "right",
+    single = false
+  ): ReactNode => (
+    <div
+      className={
+        single
+          ? "baiten-mag-page baiten-mag-page--single"
+          : `baiten-mag-page baiten-mag-page--${side}`
+      }
+    >
+      {sheet ? (
+        <MagazinePageCanvas
+          allSheets={sheets}
+          assetBase={assetBase}
+          edition={activeEdition}
+          focusedPage={null}
+          focusedSlug={null}
+          isVertical={isVertical}
+          onFigureClick={handleFigureClick}
+          onFigureKeyDown={handleFigureKeyDown}
+          onJumpToSheet={handleJumpToSheet}
+          onOpenClipping={handleOpenClipping}
+          onSelectArticle={handleOpenArticle}
+          publication={publication}
+          sheet={sheet}
+          side={side}
+        />
+      ) : (
+        <div className="baiten-mag-page__endpaper">
+          <span>{publication.config.title}</span>
+        </div>
+      )}
+    </div>
+  );
+
+  const turnOverlay = turning ? (
+    <PageTurn3DOverlay
+      backContent={
+        turning.singlePage
+          ? null
+          : renderMagazineTurnFace(
+              turning.backSheet,
+              turning.physicalDir === "next" ? "right" : "left"
+            )
+      }
+      direction={turning.physicalDir}
+      frontContent={renderMagazineTurnFace(
+        turning.frontSheet,
+        turning.singlePage
+          ? isRtl
+            ? "right"
+            : "left"
+          : turning.physicalDir === "next"
+            ? "left"
+            : "right",
+        turning.singlePage
+      )}
+      frontScrollLeft={turning.frontScrollLeft}
+      frontScrollTop={turning.frontScrollTop}
+      key={turning.turnKey}
+      onComplete={() =>
+        handleTurnComplete(turning.turnKey, turning.targetCursor)
+      }
+      paperTint={pubStyle.paperTint || "#faf9f6"}
+      singlePage={turning.singlePage}
+      singlePageFlow={turning.isForward ? "forward" : "backward"}
+      staticProgress={resolvedPreviewTurn}
+      surface="magazine"
+    />
+  ) : resolvedPreviewTurn !== undefined && !isCoverView ? (
+    <PageTurn3DOverlay
+      backContent={
+        isMobile
+          ? null
+          : renderMagazineTurnFace(
+              sheets[alignedCursor + 2] ?? (isRtl ? leftSheet : rightSheet),
+              isRtl ? "right" : "left"
+            )
+      }
+      direction={isRtl ? "next" : "prev"}
+      frontContent={renderMagazineTurnFace(
+        isMobile ? firstSheet : isRtl ? leftSheet : rightSheet,
+        isRtl ? (isMobile ? "right" : "left") : isMobile ? "left" : "right",
+        isMobile
+      )}
+      onComplete={() => {}}
+      paperTint={pubStyle.paperTint || "#faf9f6"}
+      singlePage={isMobile}
+      singlePageFlow="forward"
+      staticProgress={resolvedPreviewTurn}
+      surface="magazine"
+    />
+  ) : null;
 
   const coverHingeOverlay =
     coverTransition?.stage === "hinge" ? (
@@ -1734,6 +1838,9 @@ export function MagazineViewer({
         direction={coverTransition.direction}
         edition={activeEdition}
         isRtl={isRtl}
+        onStageComplete={() =>
+          advanceCoverTransition(coverTransition.direction, "hinge")
+        }
         publication={publication}
       />
     ) : null;
@@ -1744,6 +1851,7 @@ export function MagazineViewer({
       allSheets={sheets}
       assetBase={assetBase}
       binding={binding}
+      coverOverlay={coverHingeOverlay}
       coverTransition={coverTransition}
       focusedPage={focusedPage}
       focusedSlug={focusedSlug}
@@ -1762,10 +1870,6 @@ export function MagazineViewer({
       rightSheet={displayRightSheet}
       spreadGridRef={spreadGridRef}
       spreadOverlay={turnOverlay}
-      coverOverlay={coverHingeOverlay}
-      stagingPageRef={stagingPageRef}
-      stagingSheet={turning?.stagingSheet ?? null}
-      stagingSide={turning?.stagingSide ?? "left"}
     />
   );
 
@@ -2062,7 +2166,7 @@ export function MagazineViewer({
         ref={stageRef}
       >
         <div
-          className={`baiten-camera-rig${isDraggingFocus ? " is-dragging" : ""}`}
+          className={`baiten-camera-rig${isDraggingFocus ? " is-dragging" : ""}${isCoverView || coverTransition ? " is-instant-rig" : ""}`}
           style={{
             width: logicalW,
             height: logicalH,
@@ -2083,6 +2187,9 @@ export function MagazineViewer({
               direction={coverTransition.direction}
               edition={activeEdition}
               isRtl={isRtl}
+              onStageComplete={() =>
+                advanceCoverTransition(coverTransition.direction, "travel")
+              }
               publication={publication}
             />
           ) : (
@@ -2146,9 +2253,7 @@ export function MagazineViewer({
             <>
               <button
                 className="baiten-bottom-pill__turn-btn"
-                disabled={
-                  !canGoForward || Boolean(turning) || Boolean(coverTransition)
-                }
+                disabled={!canGoForward || Boolean(coverTransition)}
                 onClick={() => startTurn("forward")}
                 type="button"
               >
@@ -2167,13 +2272,11 @@ export function MagazineViewer({
               </span>
               <button
                 className="baiten-bottom-pill__turn-btn"
-                disabled={
-                  !canGoBackward || Boolean(turning) || Boolean(coverTransition)
-                }
+                disabled={!canGoBackward || Boolean(coverTransition)}
                 onClick={() => startTurn("backward")}
                 type="button"
               >
-                <span>{alignedCursor <= 0 ? "表紙へ" : "前のページ"}</span>
+                <span>{effectiveCursor <= 0 ? "表紙へ" : "前のページ"}</span>
                 <ChevronRight aria-hidden="true" size={16} />
               </button>
             </>
@@ -2181,14 +2284,12 @@ export function MagazineViewer({
             <>
               <button
                 className="baiten-bottom-pill__turn-btn"
-                disabled={
-                  !canGoBackward || Boolean(turning) || Boolean(coverTransition)
-                }
+                disabled={!canGoBackward || Boolean(coverTransition)}
                 onClick={() => startTurn("backward")}
                 type="button"
               >
                 <ChevronLeft aria-hidden="true" size={16} />
-                <span>{alignedCursor <= 0 ? "表紙へ" : "前のページ"}</span>
+                <span>{effectiveCursor <= 0 ? "表紙へ" : "前のページ"}</span>
               </button>
               <span aria-hidden="true" className="baiten-bottom-pill__sep">
                 |
@@ -2202,9 +2303,7 @@ export function MagazineViewer({
               </span>
               <button
                 className="baiten-bottom-pill__turn-btn"
-                disabled={
-                  !canGoForward || Boolean(turning) || Boolean(coverTransition)
-                }
+                disabled={!canGoForward || Boolean(coverTransition)}
                 onClick={() => startTurn("forward")}
                 type="button"
               >
@@ -2258,6 +2357,7 @@ export function MagazineViewer({
         article={clippingArticle}
         assetBase={assetBase}
         edition={activeEdition}
+        fullArticle={fullArticleForClipping}
         onClose={() => setClippingArticle(null)}
         onFigureClick={handleFigureClick}
         onFigureKeyDown={handleFigureKeyDown}
@@ -2401,12 +2501,14 @@ function CoverTravelOverlay({
   assetBase,
   isRtl,
   direction,
+  onStageComplete,
 }: {
   readonly publication: ComposedPublication;
   readonly edition: ComposedEdition | null;
   readonly assetBase: string;
   readonly isRtl: boolean;
   readonly direction: "open" | "close";
+  readonly onStageComplete?: () => void;
 }): JSX.Element {
   return (
     <div
@@ -2415,7 +2517,14 @@ function CoverTravelOverlay({
       data-direction={direction}
       data-testid="baiten-cover-travel"
     >
-      <div className="baiten-mag-cover-travel__book">
+      <div
+        className="baiten-mag-cover-travel__book"
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) {
+            onStageComplete?.();
+          }
+        }}
+      >
         <ClosedMagazineCover
           assetBase={assetBase}
           edition={edition}
@@ -2437,12 +2546,14 @@ function CoverHingeOverlay({
   assetBase,
   isRtl,
   direction,
+  onStageComplete,
 }: {
   readonly publication: ComposedPublication;
   readonly edition: ComposedEdition | null;
   readonly assetBase: string;
   readonly isRtl: boolean;
   readonly direction: "open" | "close";
+  readonly onStageComplete?: () => void;
 }): JSX.Element {
   const { config, allArticles } = publication;
   const cover = config.cover;
@@ -2456,7 +2567,14 @@ function CoverHingeOverlay({
       className={`baiten-mag-cover-hinge is-${direction} is-${isRtl ? "rtl" : "ltr"}`}
       data-testid="baiten-cover-hinge"
     >
-      <div className="baiten-mag-cover-hinge__leaf">
+      <div
+        className="baiten-mag-cover-hinge__leaf"
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) {
+            onStageComplete?.();
+          }
+        }}
+      >
         <div className="baiten-mag-cover-hinge__front">
           {heroSrc ? (
             <img alt="" className="baiten-mag-cover__photo" src={heroSrc} />
@@ -2482,8 +2600,6 @@ function MagazineBookSpread({
   coverTransition,
   leftSheet,
   rightSheet,
-  stagingSheet,
-  stagingSide = "left",
   focusedSlug,
   focusedPage,
   assetBase,
@@ -2493,7 +2609,6 @@ function MagazineBookSpread({
   spreadGridRef,
   leftPageRef,
   rightPageRef,
-  stagingPageRef,
   spreadOverlay,
   coverOverlay,
   onJumpToSheet,
@@ -2509,8 +2624,6 @@ function MagazineBookSpread({
   readonly coverTransition?: CoverTransitionState | null;
   readonly leftSheet: ComposedSheet | null;
   readonly rightSheet: ComposedSheet | null;
-  readonly stagingSheet?: ComposedSheet | null;
-  readonly stagingSide?: "left" | "right";
   readonly focusedSlug: string | null;
   readonly focusedPage: number | null;
   readonly assetBase: string;
@@ -2520,7 +2633,6 @@ function MagazineBookSpread({
   readonly spreadGridRef?: RefObject<HTMLDivElement | null>;
   readonly leftPageRef?: RefObject<HTMLDivElement | null>;
   readonly rightPageRef?: RefObject<HTMLDivElement | null>;
-  readonly stagingPageRef?: RefObject<HTMLDivElement | null>;
   readonly spreadOverlay?: ReactNode;
   readonly coverOverlay?: ReactNode;
   readonly onJumpToSheet: (sheetIdx: number) => void;
@@ -2653,32 +2765,6 @@ function MagazineBookSpread({
             />
           </>
         )}
-
-        {/* 裏ページ撮影用の完全独立オフスクリーン面（絶対にグリッド行を増やさない） */}
-        {stagingSheet ? (
-          <div
-            aria-hidden="true"
-            className={`baiten-mag-turn-staging baiten-mag-page--${stagingSide}`}
-            ref={stagingPageRef}
-          >
-            <MagazinePageCanvas
-              allSheets={allSheets}
-              assetBase={assetBase}
-              edition={activeEdition}
-              focusedPage={null}
-              focusedSlug={null}
-              isVertical={isVertical}
-              onFigureClick={onFigureClick}
-              onFigureKeyDown={onFigureKeyDown}
-              onJumpToSheet={onJumpToSheet}
-              onOpenClipping={onOpenClipping}
-              onSelectArticle={onSelectArticle}
-              publication={publication}
-              sheet={stagingSheet}
-              side={stagingSide}
-            />
-          </div>
-        ) : null}
 
         {spreadOverlay}
         {coverOverlay}

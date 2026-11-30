@@ -24,6 +24,8 @@ export interface NewspaperClippingModalProps {
   readonly publication: ComposedPublication;
   readonly edition: ComposedEdition | null;
   readonly article: Article | null;
+  /** paginateBy: "h2" 等で分割されたページ片を表示している場合の全文記事（切替ボタン表示用） */
+  readonly fullArticle?: Article | null;
   readonly assetBase: string;
   readonly onClose: () => void;
   readonly onFigureClick: (
@@ -47,6 +49,7 @@ export function NewspaperClippingModal({
   publication,
   edition,
   article,
+  fullArticle,
   assetBase,
   onClose,
   onFigureClick,
@@ -56,20 +59,22 @@ export function NewspaperClippingModal({
   const defaultVertical =
     isMagazine && publication.writingMode === "vertical-rl";
   const [verticalMode, setVerticalMode] = useState(defaultVertical);
+  const [showFullArticle, setShowFullArticle] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!article) return;
     setVerticalMode(defaultVertical);
+    setShowFullArticle(false);
   }, [article, defaultVertical]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 記事切替・縦横切替のたびにスクロール位置を先頭へ戻す
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 記事切替・表示範囲切替・縦横切替のたびにスクロール位置を先頭へ戻す
   useEffect(() => {
     const el = bodyRef.current;
     if (!el || !article) return;
     el.scrollTop = 0;
     el.scrollLeft = 0;
-  }, [article, verticalMode]);
+  }, [article, showFullArticle, verticalMode]);
 
   // 縦書きリーダー時、縦ホイールでも右→左へ自然に進めるようにする
   useEffect(() => {
@@ -94,16 +99,19 @@ export function NewspaperClippingModal({
 
   if (!article) return null;
 
+  const hasFullToggle = Boolean(fullArticle);
+  const displayArticle = showFullArticle && fullArticle ? fullArticle : article;
+
   const assetPrefix = `${assetBase}${publication.config.id}/`;
-  const renderedHtml = article.bodyHtml
-    ? rewriteClippingImgs(article.bodyHtml, assetPrefix)
+  const renderedHtml = displayArticle.bodyHtml
+    ? rewriteClippingImgs(displayArticle.bodyHtml, assetPrefix)
     : null;
 
   const modalTitleLabel = isMagazine ? "記事リーダー" : "新聞切り抜き";
 
   return (
     <div
-      aria-label={`${article.title} — ${modalTitleLabel}`}
+      aria-label={`${displayArticle.title} — ${modalTitleLabel}`}
       aria-modal="true"
       className={`baiten-clipping-backdrop${isMagazine ? " baiten-clipping-backdrop--magazine" : ""}`}
       dir="ltr"
@@ -145,9 +153,9 @@ export function NewspaperClippingModal({
               {publication.config.title}
             </span>
             <span className="baiten-clipping-date">
-              {formatJapaneseDate(article.publishedAt)}
+              {formatJapaneseDate(displayArticle.publishedAt)}
               {edition?.label ? `　${edition.label}` : ""}
-              {article.author ? `　${article.author}` : ""}
+              {displayArticle.author ? `　${displayArticle.author}` : ""}
             </span>
           </div>
 
@@ -186,36 +194,68 @@ export function NewspaperClippingModal({
           </div>
         </header>
 
+        {hasFullToggle ? (
+          <div className="baiten-clipping-scope-bar">
+            <span className="baiten-clipping-scope-bar__note">
+              {showFullArticle
+                ? "分割前の記事全文を表示中"
+                : "このページのセクションのみ表示中"}
+            </span>
+            <fieldset aria-label="表示範囲" className="baiten-clipping-mode">
+              <button
+                aria-pressed={!showFullArticle}
+                className={`baiten-clipping-mode__btn${!showFullArticle ? " is-active" : ""}`}
+                onClick={() => setShowFullArticle(false)}
+                type="button"
+              >
+                このページ
+              </button>
+              <button
+                aria-pressed={showFullArticle}
+                className={`baiten-clipping-mode__btn${showFullArticle ? " is-active" : ""}`}
+                onClick={() => setShowFullArticle(true)}
+                type="button"
+              >
+                記事全文
+              </button>
+            </fieldset>
+          </div>
+        ) : null}
+
         <div className="baiten-clipping-body" ref={bodyRef}>
           <article
             className="baiten-clipping-article"
-            onClick={(event) => onFigureClick(event, article.title)}
-            onKeyDown={(event) => onFigureKeyDown(event, article.title)}
+            onClick={(event) => onFigureClick(event, displayArticle.title)}
+            onKeyDown={(event) => onFigureKeyDown(event, displayArticle.title)}
           >
             <div className="baiten-clipping-title-group">
-              {article.kicker ? (
-                <span className="baiten-clipping-kicker">{article.kicker}</span>
+              {displayArticle.kicker ? (
+                <span className="baiten-clipping-kicker">
+                  {displayArticle.kicker}
+                </span>
               ) : null}
-              <h2 className="baiten-clipping-title">{article.title}</h2>
-              {article.subtitle ? (
-                <p className="baiten-clipping-subtitle">{article.subtitle}</p>
+              <h2 className="baiten-clipping-title">{displayArticle.title}</h2>
+              {displayArticle.subtitle ? (
+                <p className="baiten-clipping-subtitle">
+                  {displayArticle.subtitle}
+                </p>
               ) : null}
             </div>
 
-            {article.heroImage ? (
+            {displayArticle.heroImage ? (
               <figure
                 className="baiten-figure baiten-figure--image baiten-clipping-hero"
                 data-figure-kind="image"
               >
                 <img
-                  alt={article.heroCaption ?? article.title}
+                  alt={displayArticle.heroCaption ?? displayArticle.title}
                   decoding="async"
                   height={540}
-                  src={`${assetPrefix}${article.heroImage}`}
+                  src={`${assetPrefix}${displayArticle.heroImage}`}
                   width={900}
                 />
-                {article.heroCaption ? (
-                  <figcaption>{article.heroCaption}</figcaption>
+                {displayArticle.heroCaption ? (
+                  <figcaption>{displayArticle.heroCaption}</figcaption>
                 ) : null}
               </figure>
             ) : null}
@@ -228,7 +268,7 @@ export function NewspaperClippingModal({
               />
             ) : (
               <div className="baiten-clipping-prose">
-                <p>{article.body}</p>
+                <p>{displayArticle.body}</p>
               </div>
             )}
           </article>

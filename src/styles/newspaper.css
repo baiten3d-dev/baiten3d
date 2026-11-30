@@ -160,7 +160,8 @@
   will-change: transform;
 }
 
-.baiten-camera-rig.is-dragging {
+.baiten-camera-rig.is-dragging,
+.baiten-camera-rig.is-instant-rig {
   transition: none;
 }
 
@@ -245,18 +246,6 @@
 
 .baiten-page--right {
   padding-left: 34px;
-}
-
-.baiten-turn-staging {
-  position: absolute;
-  top: 0;
-  left: -99999px !important;
-  right: auto !important;
-  width: 50%;
-  height: 100%;
-  opacity: 1;
-  pointer-events: none;
-  mix-blend-mode: normal;
 }
 
 .baiten-page__continuation {
@@ -1549,11 +1538,6 @@
   .baiten-page--right {
     padding: 10px 14px;
   }
-  .baiten-turn-staging {
-    width: 100%;
-    left: 0;
-    right: 0;
-  }
   .baiten-bottom-pill__hint {
     display: none;
   }
@@ -1857,26 +1841,6 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-/* 3D 紙面めくり WebGL キャンバスオーバーレイ（.baiten-spread 基準でピクセル完全一致） */
-.baiten-turn3d {
-  position: absolute;
-  z-index: 24;
-  pointer-events: none;
-  mix-blend-mode: normal;
-}
-
-.baiten-turn3d__canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.baiten-turn3d__canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
 }
 
 /* 紙端クリックめくりゾーン（右開き：左端＝次の面、右端＝前の面） */
@@ -3107,6 +3071,26 @@
 
 .baiten-clipping-close:hover {
   background: rgba(27, 26, 24, 0.2);
+}
+
+.baiten-clipping-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(27, 26, 24, 0.05);
+  flex-shrink: 0;
+}
+
+.baiten-clipping-scope-bar__note {
+  font-family: var(--baiten-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #4b4741;
 }
 
 .baiten-clipping-body {
