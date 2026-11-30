@@ -57,12 +57,11 @@ import { BackNumberDrawer } from "./BackNumberDrawer";
 import { FigureLightbox, type LightboxPayload } from "./FigureLightbox";
 import { MagazineViewer } from "./MagazineViewer";
 import { NewspaperClippingModal } from "./NewspaperClippingModal";
-import { NewspaperTurn3D } from "./NewspaperTurn3D";
 import { OpticalLoupe } from "./OpticalLoupe";
+import { PageTurn3DOverlay } from "./PageTurn3DOverlay";
 import { PaperSearchDialog, SheetListDrawer } from "./ReaderOverlays";
 import { readInitialPageParam, syncReaderUrl } from "./readerUrl";
 import { READING_SCENES } from "./scenes";
-import { captureSheetCanvas } from "./sheetInk";
 import { isInsideHorizontallyScrollable } from "./touchScrollGuard";
 
 const ZOOM_STEPS = [115, 130, 150, 180, 210] as const;
@@ -81,18 +80,13 @@ interface LogicalRect {
 }
 
 interface ActiveTurnState {
+  readonly turnKey: number;
   readonly direction: "next" | "prev";
+  readonly sourceCursor: number;
   readonly targetCursor: number;
   readonly singlePage: boolean;
-  readonly phase: "preparing" | "animating";
   readonly frontSheet: ComposedSheet | null;
   readonly backSheet: ComposedSheet | null;
-  readonly stagingSheet: ComposedSheet | null;
-  readonly stagingSide: "left" | "right";
-  readonly frontCanvas: HTMLCanvasElement | null;
-  readonly backCanvas: HTMLCanvasElement | null;
-  readonly spreadWidth: number;
-  readonly spreadHeight: number;
 }
 
 interface ParagraphUnit {
@@ -244,16 +238,12 @@ function BroadsheetNewspaperViewer({
   const [sheetListOpen, setSheetListOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [turning, setTurning] = useState<ActiveTurnState | null>(null);
+  const turnKeyRef = useRef(0);
+  const activeTurnRef = useRef<ActiveTurnState | null>(null);
   const [hudReveal, setHudReveal] = useState<{ top: boolean; bottom: boolean }>(
     { top: true, bottom: true }
   );
   const hudTimerRef = useRef<number | null>(null);
-  const [previewCapture, setPreviewCapture] = useState<{
-    readonly frontCanvas: HTMLCanvasElement | null;
-    readonly backCanvas: HTMLCanvasElement | null;
-    readonly spreadWidth: number;
-    readonly spreadHeight: number;
-  } | null>(null);
   const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
 
   const stageRef = useRef<HTMLElement | null>(null);
@@ -261,7 +251,6 @@ function BroadsheetNewspaperViewer({
   const spreadRef = useRef<HTMLDivElement | null>(null);
   const leftPageRef = useRef<HTMLDivElement | null>(null);
   const rightPageRef = useRef<HTMLDivElement | null>(null);
-  const stagingPageRef = useRef<HTMLDivElement | null>(null);
 
   const [stageBox, setStageBox] = useState(() =>
     typeof window !== "undefined"
@@ -417,17 +406,33 @@ function BroadsheetNewspaperViewer({
 
   const pageStep = isMobile ? 1 : 2;
   const currentAnchor = isMobile ? safeCursor : alignedSpreadCursor;
-  const canGoNext = currentAnchor + pageStep < totalSheets;
-  const canGoPrev = currentAnchor > 0;
+  const effectiveAnchor = turning
+    ? isMobile
+      ? turning.targetCursor
+      : Math.floor(turning.targetCursor / 2) * 2
+    : currentAnchor;
+  const canGoNext = effectiveAnchor + pageStep < totalSheets;
+  const canGoPrev = effectiveAnchor > 0;
 
   const triggerTurn = useCallback(
     (direction: "next" | "prev") => {
-      if (turning) return;
+      const active = activeTurnRef.current;
+      const baseAnchor = active
+        ? isMobile
+          ? active.targetCursor
+          : Math.floor(active.targetCursor / 2) * 2
+        : currentAnchor;
+      if (direction === "next" && baseAnchor + pageStep >= totalSheets) return;
+      if (direction === "prev" && baseAnchor <= 0) return;
       const targetCursor =
         direction === "next"
-          ? Math.min(totalSheets - 1, currentAnchor + pageStep)
-          : Math.max(0, currentAnchor - pageStep);
-      if (targetCursor === currentAnchor) return;
+          ? baseAnchor + pageStep
+          : Math.max(0, baseAnchor - pageStep);
+      if (targetCursor === baseAnchor) return;
+
+      if (active) {
+        setSheetCursor(active.targetCursor);
+      }
 
       setFocusedSlug(null);
       setTocOpen(false);
@@ -435,205 +440,65 @@ function BroadsheetNewspaperViewer({
       setLightbox(null);
       setMagnifierOn(false);
 
-      const spreadEl = spreadRef.current;
-      const fallbackW = isMobile
-        ? Math.round(MOBILE_LOGICAL_W * 0.84)
-        : Math.round(DESKTOP_LOGICAL_W * 0.89);
-      const fallbackH = isMobile
-        ? Math.round(MOBILE_LOGICAL_H * 0.82)
-        : Math.round(DESKTOP_LOGICAL_H * 0.84);
-      const spreadWidth = spreadEl?.clientWidth || fallbackW;
-      const spreadHeight = spreadEl?.clientHeight || fallbackH;
+      turnKeyRef.current += 1;
+      const turnKey = turnKeyRef.current;
 
       if (isMobile) {
-        // 単面モード：next は現在面を左→右へめくって次面を現す、prev は前面を右から戻す
+        // 単面モード：next は現在面を左→右へめくり去り、prev は前面を右から戻す
         const frontSheet =
           direction === "next"
-            ? (sheets[safeCursor] ?? null)
+            ? (sheets[baseAnchor] ?? null)
             : (sheets[targetCursor] ?? null);
-        setTurning({
+        const nextState: ActiveTurnState = {
+          turnKey,
           direction,
+          sourceCursor: baseAnchor,
           targetCursor,
           singlePage: true,
-          phase: "preparing",
           frontSheet,
           backSheet: null,
-          stagingSheet: direction === "prev" ? frontSheet : null,
-          stagingSide: "right",
-          frontCanvas: null,
-          backCanvas: null,
-          spreadWidth,
-          spreadHeight,
-        });
+        };
+        activeTurnRef.current = nextState;
+        setTurning(nextState);
         return;
       }
 
-      // PC 見開きモード：next は左面(2面)→右面(3面)の表裏同一シート、prev は右面(3面)→左面(2面)
+      // PC 見開きモード：
+      // - next（左→右）: 表＝現在左面(2面) / 裏＝遷移先右面(3面)
+      // - prev（右→左）: 表＝現在右面(3面) / 裏＝遷移先左面(2面)
       const frontSheet =
         direction === "next"
-          ? (sheets[alignedSpreadCursor + 1] ?? null)
-          : (sheets[targetCursor + 1] ?? null);
+          ? (sheets[baseAnchor + 1] ?? null)
+          : (sheets[baseAnchor] ?? null);
       const backSheet =
         direction === "next"
           ? (sheets[targetCursor] ?? null)
-          : (sheets[alignedSpreadCursor] ?? null);
-      const stagingSheet = direction === "next" ? backSheet : frontSheet;
-      const stagingSide = direction === "next" ? "right" : "left";
+          : (sheets[targetCursor + 1] ?? null);
 
-      setTurning({
+      const nextState: ActiveTurnState = {
+        turnKey,
         direction,
+        sourceCursor: baseAnchor,
         targetCursor,
         singlePage: false,
-        phase: "preparing",
         frontSheet,
         backSheet,
-        stagingSheet,
-        stagingSide,
-        frontCanvas: null,
-        backCanvas: null,
-        spreadWidth,
-        spreadHeight,
-      });
+      };
+      activeTurnRef.current = nextState;
+      setTurning(nextState);
     },
-    [
-      turning,
-      totalSheets,
-      currentAnchor,
-      pageStep,
-      isMobile,
-      sheets,
-      safeCursor,
-      alignedSpreadCursor,
-    ]
+    [totalSheets, currentAnchor, pageStep, isMobile, sheets]
   );
 
-  // preparing フェーズ：実紙面 DOM とオフスクリーン対向面を並列キャプチャして即座に 3D めくり開始
-  useEffect(() => {
-    if (turning?.phase !== "preparing") return;
-    let cancelled = false;
-
-    const prepare = async () => {
-      const spreadEl = spreadRef.current;
-      const spreadWidth = spreadEl?.clientWidth || turning.spreadWidth;
-      const spreadHeight = spreadEl?.clientHeight || turning.spreadHeight;
-
-      if (turning.singlePage) {
-        const sourceEl =
-          turning.direction === "next"
-            ? rightPageRef.current
-            : stagingPageRef.current;
-        const frontCanvas = sourceEl
-          ? await captureSheetCanvas(sourceEl, pubStyle.paperTint, "right")
-          : null;
-        if (cancelled) return;
-        setTurning((curr) =>
-          curr && curr.phase === "preparing"
-            ? {
-                ...curr,
-                phase: "animating",
-                frontCanvas,
-                backCanvas: null,
-                spreadWidth,
-                spreadHeight,
-              }
-            : curr
-        );
-        return;
-      }
-
-      const liveEl =
-        turning.direction === "next"
-          ? leftPageRef.current
-          : rightPageRef.current;
-      const liveSide = turning.direction === "next" ? "left" : "right";
-      const stagingEl = stagingPageRef.current;
-
-      const [liveCanvas, stagingCanvas] = await Promise.all([
-        liveEl
-          ? captureSheetCanvas(liveEl, pubStyle.paperTint, liveSide)
-          : Promise.resolve(null),
-        stagingEl
-          ? captureSheetCanvas(
-              stagingEl,
-              pubStyle.paperTint,
-              turning.stagingSide
-            )
-          : Promise.resolve(null),
-      ]);
-
-      if (cancelled) return;
-      const frontCanvas =
-        turning.direction === "next" ? liveCanvas : stagingCanvas;
-      const backCanvas =
-        turning.direction === "next" ? stagingCanvas : liveCanvas;
-
-      setTurning((curr) =>
-        curr && curr.phase === "preparing"
-          ? {
-              ...curr,
-              phase: "animating",
-              frontCanvas,
-              backCanvas,
-              spreadWidth,
-              spreadHeight,
-            }
-          : curr
-      );
-    };
-
-    void prepare();
-    return () => {
-      cancelled = true;
-    };
-  }, [turning, pubStyle.paperTint]);
-
-  // ?previewTurn=0.42 等の静的プレビューでも実紙面 DOM キャプチャを使う
-  useEffect(() => {
-    if (resolvedPreviewTurn === undefined) {
-      setPreviewCapture(null);
-      return;
-    }
-    let cancelled = false;
-    const capturePreview = async () => {
-      const spreadEl = spreadRef.current;
-      const spreadWidth =
-        spreadEl?.clientWidth || Math.round(DESKTOP_LOGICAL_W * 0.89);
-      const spreadHeight =
-        spreadEl?.clientHeight || Math.round(DESKTOP_LOGICAL_H * 0.84);
-      const [frontCanvas, backCanvas] = await Promise.all([
-        leftPageRef.current
-          ? captureSheetCanvas(leftPageRef.current, pubStyle.paperTint, "left")
-          : Promise.resolve(null),
-        stagingPageRef.current
-          ? captureSheetCanvas(
-              stagingPageRef.current,
-              pubStyle.paperTint,
-              "right"
-            )
-          : Promise.resolve(null),
-      ]);
-      if (cancelled) return;
-      setPreviewCapture({
-        frontCanvas,
-        backCanvas,
-        spreadWidth,
-        spreadHeight,
-      });
-    };
-    void capturePreview();
-    return () => {
-      cancelled = true;
-    };
-  }, [resolvedPreviewTurn, pubStyle.paperTint]);
-
-  const handleTurnComplete = useCallback(() => {
-    setTurning((current) => {
-      if (current) {
-        setSheetCursor(current.targetCursor);
-      }
-      return null;
-    });
-  }, []);
+  const handleTurnComplete = useCallback(
+    (completedKey: number, targetCursor: number) => {
+      if (activeTurnRef.current?.turnKey !== completedKey) return;
+      activeTurnRef.current = null;
+      setSheetCursor(targetCursor);
+      setTurning(null);
+    },
+    []
+  );
 
   useEffect(() => {
     if (
@@ -925,6 +790,8 @@ function BroadsheetNewspaperViewer({
         suppressNextClickRef.current = false;
         return;
       }
+      activeTurnRef.current = null;
+      setTurning(null);
       const inCurrent = sheets.some((sheet) =>
         sheet.blocks.some((block) => block.article.slug === slug)
       );
@@ -948,6 +815,8 @@ function BroadsheetNewspaperViewer({
   const handleJumpToSheet = useCallback(
     (sheetIdx: number) => {
       const clamped = Math.max(0, Math.min(totalSheets - 1, sheetIdx));
+      activeTurnRef.current = null;
+      setTurning(null);
       setFocusedSlug(null);
       setTocOpen(false);
       setMagnifierOn(false);
@@ -1311,60 +1180,114 @@ function BroadsheetNewspaperViewer({
   };
 
   // めくりアニメーション中（または previewTurn 中）はめくれ上がる下の次紙面を即座に露出させる
-  const isAnimatingTurn = turning?.phase === "animating";
+  const turnSourceAnchor = turning
+    ? turning.singlePage
+      ? turning.sourceCursor
+      : Math.floor(turning.sourceCursor / 2) * 2
+    : currentAnchor;
   const displayLeftSheet = isMobile
     ? null
-    : isAnimatingTurn && turning.direction === "next"
+    : turning && turning.direction === "next"
       ? (sheets[turning.targetCursor + 1] ?? null)
-      : resolvedPreviewTurn !== undefined && previewCapture
-        ? (sheets[alignedSpreadCursor + 3] ?? null)
-        : leftSheet;
+      : turning
+        ? (sheets[turnSourceAnchor + 1] ?? null)
+        : resolvedPreviewTurn !== undefined
+          ? (sheets[alignedSpreadCursor + 3] ?? null)
+          : leftSheet;
   const displayRightSheet = isMobile
-    ? isAnimatingTurn && turning.direction === "next"
+    ? turning && turning.direction === "next"
       ? (sheets[turning.targetCursor] ?? null)
-      : rightSheet
-    : isAnimatingTurn && turning.direction === "prev"
+      : turning
+        ? (sheets[turnSourceAnchor] ?? null)
+        : resolvedPreviewTurn !== undefined
+          ? (sheets[safeCursor + 1] ?? rightSheet)
+          : rightSheet
+    : turning && turning.direction === "prev"
       ? (sheets[turning.targetCursor] ?? null)
-      : rightSheet;
+      : turning
+        ? (sheets[turnSourceAnchor] ?? null)
+        : rightSheet;
 
-  // オフスクリーンで反対側の印刷面を事前レンダリングして実DOMキャプチャに使う
-  const stagingSheetForCapture =
-    turning?.phase === "preparing"
-      ? turning.stagingSheet
-      : resolvedPreviewTurn !== undefined && !previewCapture
-        ? (sheets[alignedSpreadCursor + 2] ?? null)
-        : null;
-  const stagingSideForCapture =
-    turning?.phase === "preparing" ? turning.stagingSide : "right";
+  const renderBroadsheetTurnFace = (
+    sheet: ComposedSheet | null,
+    side: "left" | "right"
+  ): ReactNode => (
+    <div className={`baiten-page baiten-page--${side}`}>
+      {sheet ? (
+        <SheetCanvas
+          allSheets={sheets}
+          assetBase={assetBase}
+          edition={activeEdition}
+          focusedSlug={null}
+          onFigureClick={handleFigureClick}
+          onFigureKeyDown={handleFigureKeyDown}
+          onJumpToSheet={handleJumpToSheet}
+          onOpenClipping={handleOpenClipping}
+          onSelectArticle={handleOpenArticle}
+          publication={publication}
+          sheet={sheet}
+          side={side}
+        />
+      ) : side === "left" ? (
+        <div className="baiten-page__continuation">
+          <p>
+            {publication.config.title} —
+            バックナンバーより過去号をご覧いただけます
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
 
-  const turnOverlay = isAnimatingTurn ? (
-    <NewspaperTurn3D
-      backCanvas={turning.backCanvas}
-      backSheet={turning.backSheet}
-      direction={turning.direction}
-      frontCanvas={turning.frontCanvas}
-      frontSheet={turning.frontSheet}
-      onComplete={handleTurnComplete}
+  const turnOverlay = turning ? (
+    <PageTurn3DOverlay
+      backContent={
+        turning.singlePage
+          ? null
+          : renderBroadsheetTurnFace(
+              turning.backSheet,
+              turning.direction === "next" ? "right" : "left"
+            )
+      }
+      direction={turning.singlePage ? "next" : turning.direction}
+      frontContent={renderBroadsheetTurnFace(
+        turning.frontSheet,
+        turning.singlePage
+          ? "right"
+          : turning.direction === "next"
+            ? "left"
+            : "right"
+      )}
+      key={turning.turnKey}
+      onComplete={() =>
+        handleTurnComplete(turning.turnKey, turning.targetCursor)
+      }
       paperTint={pubStyle.paperTint}
-      publicationTitle={publication.config.title}
       singlePage={turning.singlePage}
-      spreadHeight={turning.spreadHeight}
-      spreadWidth={turning.spreadWidth}
+      singlePageFlow={turning.direction === "next" ? "forward" : "backward"}
+      surface="newsprint"
     />
-  ) : resolvedPreviewTurn !== undefined && previewCapture ? (
-    <NewspaperTurn3D
-      backCanvas={previewCapture.backCanvas}
-      backSheet={sheets[alignedSpreadCursor + 2] ?? leftSheet}
+  ) : resolvedPreviewTurn !== undefined ? (
+    <PageTurn3DOverlay
+      backContent={
+        isMobile
+          ? null
+          : renderBroadsheetTurnFace(
+              sheets[alignedSpreadCursor + 2] ?? leftSheet,
+              "right"
+            )
+      }
       direction="next"
-      frontCanvas={previewCapture.frontCanvas}
-      frontSheet={leftSheet ?? rightSheet}
-      onComplete={handleTurnComplete}
+      frontContent={renderBroadsheetTurnFace(
+        isMobile ? rightSheet : (leftSheet ?? rightSheet),
+        isMobile ? "right" : "left"
+      )}
+      onComplete={() => {}}
       paperTint={pubStyle.paperTint}
-      publicationTitle={publication.config.title}
       singlePage={isMobile}
-      spreadHeight={previewCapture.spreadHeight}
-      spreadWidth={previewCapture.spreadWidth}
+      singlePageFlow="forward"
       staticProgress={resolvedPreviewTurn}
+      surface="newsprint"
     />
   ) : null;
 
@@ -1386,9 +1309,6 @@ function BroadsheetNewspaperViewer({
       rightSheet={displayRightSheet}
       spreadOverlay={turnOverlay}
       spreadRef={spreadRef}
-      stagingPageRef={stagingPageRef}
-      stagingSheet={stagingSheetForCapture}
-      stagingSide={stagingSideForCapture}
     />
   );
 
@@ -1825,6 +1745,8 @@ function BroadsheetNewspaperViewer({
           }
         }}
         onSelectEdition={(editionId) => {
+          activeTurnRef.current = null;
+          setTurning(null);
           setSelectedEditionId(editionId);
           setSheetCursor(0);
           setFocusedSlug(null);
@@ -1840,6 +1762,8 @@ function BroadsheetNewspaperViewer({
         activeSpreadIndex={activeSpreadIndex}
         onClose={() => setSheetListOpen(false)}
         onJumpToSpread={(idx) => {
+          activeTurnRef.current = null;
+          setTurning(null);
           setFocusedSlug(null);
           setTocOpen(false);
           setClippingArticle(null);
@@ -1885,9 +1809,6 @@ function BroadsheetSpreadContent({
   spreadRef,
   leftPageRef,
   rightPageRef,
-  stagingPageRef,
-  stagingSheet,
-  stagingSide = "right",
   spreadOverlay,
   onJumpToSheet,
   onSelectArticle,
@@ -1905,9 +1826,6 @@ function BroadsheetSpreadContent({
   readonly spreadRef?: RefObject<HTMLDivElement | null>;
   readonly leftPageRef?: RefObject<HTMLDivElement | null>;
   readonly rightPageRef?: RefObject<HTMLDivElement | null>;
-  readonly stagingPageRef?: RefObject<HTMLDivElement | null>;
-  readonly stagingSheet?: ComposedSheet | null;
-  readonly stagingSide?: "left" | "right";
   readonly spreadOverlay?: ReactNode;
   readonly onJumpToSheet: (sheetIdx: number) => void;
   readonly onSelectArticle: (slug: string) => void;
@@ -1977,30 +1895,6 @@ function BroadsheetSpreadContent({
             />
           ) : null}
         </div>
-
-        {/* めくり裏面キャプチャ用の非表示ステージング面（めくり開始直前のみ描画） */}
-        {stagingSheet ? (
-          <div
-            aria-hidden="true"
-            className={`baiten-page baiten-page--${stagingSide} baiten-turn-staging`}
-            ref={stagingPageRef}
-          >
-            <SheetCanvas
-              allSheets={allSheets}
-              assetBase={assetBase}
-              edition={activeEdition}
-              focusedSlug={null}
-              onFigureClick={onFigureClick}
-              onFigureKeyDown={onFigureKeyDown}
-              onJumpToSheet={onJumpToSheet}
-              onOpenClipping={onOpenClipping}
-              onSelectArticle={onSelectArticle}
-              publication={publication}
-              sheet={stagingSheet}
-              side={stagingSide}
-            />
-          </div>
-        ) : null}
 
         {spreadOverlay}
       </div>

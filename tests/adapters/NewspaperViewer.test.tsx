@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { NewspaperViewer } from "../../src/adapters/react/NewspaperViewer";
 import { composePublication } from "../../src/domain/layout";
 
@@ -477,6 +477,114 @@ describe("NewspaperViewer", () => {
         screen.queryByRole("button", { name: "紙面全体へ戻る" })
       ).not.toBeInTheDocument();
     } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+    }
+  });
+
+  it("PC見開き(全4面)で最終見開き3–4面に到達した後は、矢印キーでも次めくりが発火しない", () => {
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1280,
+    });
+    const fourSheetPub = composePublication(
+      {
+        id: "it-news-4p",
+        title: "IT情報新聞",
+        category: "IT・技術",
+        format: "newspaper",
+        theme: "it-broadsheet",
+        scene: "morning-table",
+        sheets: [
+          {
+            page: 1,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "webgpu-era.md",
+                role: "lead",
+                col: 2,
+                row: 1,
+                colSpan: 5,
+                rowSpan: 10,
+              },
+            ],
+          },
+          {
+            page: 2,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "cwv-design.md",
+                role: "feature",
+                col: 1,
+                row: 1,
+                colSpan: 6,
+                rowSpan: 12,
+              },
+            ],
+          },
+          {
+            page: 3,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "seo-vertical.md",
+                role: "feature",
+                col: 1,
+                row: 1,
+                colSpan: 6,
+                rowSpan: 12,
+              },
+            ],
+          },
+          {
+            page: 4,
+            template: "broadsheet-12dan",
+            blocks: [
+              {
+                file: "page3-story.md",
+                role: "feature",
+                col: 1,
+                row: 1,
+                colSpan: 6,
+                rowSpan: 12,
+              },
+            ],
+          },
+        ],
+      },
+      publication.allArticles
+    );
+
+    vi.useFakeTimers();
+    try {
+      render(<NewspaperViewer publication={fourSheetPub} />);
+      // 1–2面 → 3–4面へめくり完了させる
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(screen.getByTestId("baiten-page-turn-3d")).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(
+        screen.queryByTestId("baiten-page-turn-3d")
+      ).not.toBeInTheDocument();
+      expect(screen.getByText(/3–4面 \/ 全4面/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "次の面へ" })).toBeDisabled();
+
+      // 最終見開き 3–4面でさらに ArrowLeft を押してもめくりが発火しない
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(
+        screen.queryByTestId("baiten-page-turn-3d")
+      ).not.toBeInTheDocument();
+      expect(screen.getByText(/3–4面 \/ 全4面/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
       Object.defineProperty(window, "innerWidth", {
         configurable: true,
         writable: true,
