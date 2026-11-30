@@ -673,27 +673,6 @@
   box-sizing: border-box;
 }
 
-/* 裏ページ撮影専用の完全独立オフスクリーン面（グリッド行への割り込みを完全防止） */
-.baiten-mag-turn-staging {
-  position: absolute !important;
-  top: 0 !important;
-  left: -99999px !important;
-  right: auto !important;
-  width: 50% !important;
-  height: 100% !important;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background: var(--baiten-paper-tint, #faf9f6);
-  box-sizing: border-box;
-  z-index: -1;
-}
-
-.baiten-mag-spread.is-mobile .baiten-mag-turn-staging {
-  width: 100% !important;
-}
-
 .baiten-mag-page__endpaper {
   width: 100%;
   height: 100%;
