@@ -1034,10 +1034,12 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
   width: 100%;
   overflow: hidden;
   padding: 0;
+  transition: height 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .baiten-bay-track {
   display: flex;
+  align-items: flex-start;
   width: 100%;
   transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
@@ -1052,6 +1054,10 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
   align-items: flex-end;
   box-sizing: border-box;
   padding: 0 24px;
+}
+
+.baiten-bay-slide.is-inactive {
+  pointer-events: none;
 }
 
 .baiten-bay-slide.is-multi-row {
@@ -1158,57 +1164,54 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
   right: 18px;
 }
 
-/* ── 雑誌・週刊誌ラック（Blender Cycles 物理ラック本体＋クローム前面ガード＋1枚絵表紙） ── */
+/* ── 雑誌・週刊誌ラック（Blender Cycles 4区画物理ラック本体＋クローム前面ガード＋1枚絵表紙） ── */
 .baiten-rack--magazine {
   position: relative;
-  max-width: min(1260px, 162vh, 94vw);
-  width: 100%;
+  width: min(1320px, 176vh, 94vw);
+  max-width: none;
+  margin: 0 auto;
   background: transparent;
   border: 0;
   box-shadow: none;
-  padding: 16px 52px 0;
+  padding: 8px 3.2% 0;
   box-sizing: border-box;
 }
 
-.baiten-rack__body-art--magazine {
+.baiten-rack__body-art--magazine,
+.baiten-rack__guard-art {
   position: absolute;
-  left: -1.2%;
-  right: -1.2%;
+  left: 0;
+  right: 0;
   bottom: 0;
-  height: 78%;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1920 / 500;
   background-size: 100% 100%;
   background-repeat: no-repeat;
   background-position: bottom center;
   pointer-events: none;
+}
+
+.baiten-rack__body-art--magazine {
   z-index: 1;
   filter: drop-shadow(0 24px 44px rgba(0, 0, 0, 0.62));
 }
 
 .baiten-rack__guard-art {
-  position: absolute;
-  left: 1.4%;
-  right: 1.4%;
-  bottom: 72px;
-  height: 40px;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  background-position: center;
-  pointer-events: none;
   z-index: 8;
   filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.52));
 }
 
 .baiten-rack--magazine .baiten-slot__ledge {
-  padding: 8px 6px 14px;
+  padding: 12px 4px 18px;
 }
 
 .baiten-rack__grid--magazine {
   position: relative;
   z-index: 4;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, min(296px, 34vh)));
-  justify-content: space-evenly;
-  gap: 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2.2%;
   align-items: end;
 }
 
@@ -1218,7 +1221,7 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
 }
 
 .baiten-slot__pocket--magazine {
-  padding: 6px 8px 0;
+  padding: 0 2%;
   display: flex;
   justify-content: center;
 }
@@ -1444,6 +1447,15 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
 }
 
+@media (max-width: 1366px) and (min-width: 768px) {
+  .baiten-rack--magazine {
+    width: min(1200px, 172vh, 94vw);
+  }
+  .baiten-rack--magazine .baiten-slot__ledge {
+    padding: 10px 4px 16px;
+  }
+}
+
 @media (max-width: 767px) {
   .baiten-bay-arrow {
     display: none;
@@ -1452,6 +1464,8 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
     padding: 0 10px;
   }
   .baiten-rack--magazine {
+    width: 100%;
+    max-width: none;
     padding: 12px 10px 14px;
     background: linear-gradient(
       180deg,
@@ -1468,6 +1482,9 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
   .baiten-rack__grid--magazine {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+  }
+  .baiten-rack--magazine .baiten-slot__ledge {
+    padding: 8px 2px 6px;
   }
   .baiten-mag-card__content {
     padding: 9px 9px 22px;
@@ -1494,6 +1511,7 @@ body:has(.baiten-kiosk, .baiten-viewer, .baiten-archive-page) {
 @media (prefers-reduced-motion: reduce) {
   .baiten-folded,
   .baiten-mag-card,
+  .baiten-bay-viewport,
   .baiten-bay-track,
   .baiten-kiosk,
   .baiten-segmented__btn {

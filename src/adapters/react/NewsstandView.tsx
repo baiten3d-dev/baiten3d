@@ -88,6 +88,10 @@ export function NewsstandView({
     }
   );
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const slideRefs = useRef<
+    Partial<Record<"newspaper" | "magazine", HTMLElement | null>>
+  >({});
+  const [activeBayHeight, setActiveBayHeight] = useState<number | null>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -205,6 +209,32 @@ export function NewsstandView({
       return next;
     });
   }, [resolvedActiveBayId]);
+
+  useEffect(() => {
+    if (mode !== "stand") {
+      setActiveBayHeight(null);
+      return;
+    }
+    const target = slideRefs.current[resolvedActiveBayId];
+    if (!target) {
+      setActiveBayHeight(null);
+      return;
+    }
+    const updateHeight = () => {
+      const nextHeight = Math.ceil(target.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setActiveBayHeight(nextHeight);
+      }
+    };
+    updateHeight();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateHeight);
+      return () => window.removeEventListener("resize", updateHeight);
+    }
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [mode, resolvedActiveBayId]);
   const hasMultipleBays = bays.length > 1;
   const prevBay = activeBayIndex > 0 ? bays[activeBayIndex - 1] : null;
   const nextBay =
@@ -435,7 +465,12 @@ export function NewsstandView({
               <p>「{query}」に一致する新聞・記事は見つかりませんでした。</p>
             </div>
           ) : (
-            <div className="baiten-bay-viewport">
+            <div
+              className="baiten-bay-viewport"
+              style={
+                activeBayHeight ? { height: `${activeBayHeight}px` } : undefined
+              }
+            >
               {prevBay ? (
                 <button
                   aria-label={`${prevBay.shortLabel}（${prevBay.label}へ移動）`}
@@ -468,13 +503,19 @@ export function NewsstandView({
               >
                 {bays.map((bay) => {
                   const isMagazineBay = bay.id === "magazine";
+                  const isActiveBay = bay.id === resolvedActiveBayId;
                   const rows = chunkRackRows(bay.slots, 4);
                   const isMultiRow = rows.length > 1;
                   return (
                     <section
+                      aria-hidden={!isActiveBay}
                       aria-label={bay.label}
-                      className={`baiten-bay-slide${isMultiRow ? " is-multi-row" : ""}`}
+                      className={`baiten-bay-slide${isMultiRow ? " is-multi-row" : ""}${isActiveBay ? " is-active" : " is-inactive"}`}
+                      inert={!isActiveBay ? true : undefined}
                       key={bay.id}
+                      ref={(el) => {
+                        slideRefs.current[bay.id] = el;
+                      }}
                     >
                       <div
                         className={`baiten-rack-rows${isMultiRow ? " is-multi-row" : ""}`}
