@@ -371,7 +371,7 @@ function renderEditionPage(
     edition.leadArticle?.summary ??
     `${pub.config.title}の紙面`;
 
-  const body = `<main class="baiten-ssr-edition" data-pub="${escapeHtml(pub.config.id)}" data-theme="${escapeHtml(pub.config.theme)}" data-scene="${escapeHtml(pub.config.scene)}" dir="${pub.readingDirection}">
+  const body = `<main class="baiten-ssr-edition" data-pub="${escapeHtml(pub.config.id)}" data-theme="${escapeHtml(pub.config.theme)}" data-scene="${escapeHtml(pub.config.scene)}">
   <header>
     <nav aria-label="紙面ナビゲーション">
       <a href="${prefix}">売店へ戻る</a>
@@ -499,7 +499,7 @@ function renderArticlePage(
   const pageTitle = `${article.title} | ${pub.config.title}`;
   const description = article.summary || `${pub.config.title}の記事`;
 
-  const body = `<main class="baiten-ssr-article" data-pub="${escapeHtml(pub.config.id)}" data-slug="${escapeHtml(article.slug)}" data-theme="${escapeHtml(pub.config.theme)}" data-scene="${escapeHtml(pub.config.scene)}" dir="${pub.readingDirection}">
+  const body = `<main class="baiten-ssr-article" data-pub="${escapeHtml(pub.config.id)}" data-slug="${escapeHtml(article.slug)}" data-theme="${escapeHtml(pub.config.theme)}" data-scene="${escapeHtml(pub.config.scene)}">
   <nav aria-label="パンくずリスト">
     <ol>
       <li><a href="${prefix}">売店</a></li>
@@ -632,7 +632,7 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
               `<link rel="stylesheet" href="${prefix}${escapeHtml(href)}">`
           )
           .join("\n  ")
-      : `<style>body{margin:0;background:#16181C;color:#EFECE4;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;line-height:1.8}main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem}a{color:#E6D7B9}img{max-width:100%;height:auto}.baiten-figure{margin:1.25rem 0;padding:1rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);overflow-x:auto}</style>`,
+      : "",
   ]
     .filter(Boolean)
     .join("\n  ");
@@ -647,6 +647,10 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
         `<script type="module" src="${prefix}${escapeHtml(src)}"></script>`
     )
     .join("\n  ");
+  const bootGuardScript =
+    ctx.runtimeAssets.scripts.length > 0
+      ? `<script>document.documentElement.classList.add("baiten-js-booting");window.__baitenBootTimer=setTimeout(function(){document.documentElement.classList.remove("baiten-js-booting");},3000);</script>`
+      : "";
   const reloadScript = ctx.liveReload
     ? `<script>new EventSource('/__baiten_reload').onmessage=()=>location.reload();</script>`
     : "";
@@ -655,7 +659,8 @@ function wrapDocument(ctx: RenderContext, doc: DocumentOptions): string {
 <html lang="ja">
 <head>
   ${metaTags}
-  <style>html,body{margin:0;padding:0;background:#141518;}</style>
+  <style>html,body{margin:0;padding:0;background:#141518;color:#efece4;}#baiten-root>main[class^="baiten-ssr-"]{max-width:56rem;margin:0 auto;padding:2rem 1.25rem;color:#efece4;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;line-height:1.85;}#baiten-root>main[class^="baiten-ssr-"] a{color:#e6d7b9;}#baiten-root>main[class^="baiten-ssr-"] img{max-width:100%;height:auto;}#baiten-root>main[class^="baiten-ssr-"] .baiten-figure{margin:1.25rem 0;padding:1rem;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);overflow-x:auto;}html.baiten-js-booting #baiten-root>main[class^="baiten-ssr-"]{opacity:0;pointer-events:none;}</style>
+  ${bootGuardScript}
 </head>
 <body>
   <div id="baiten-root" data-initial-view="${escapeHtml(initialPayload)}">
