@@ -153,4 +153,51 @@ describe("静的SEOサイト生成とプレビュー配信", () => {
       await rm(outDir, { recursive: true, force: true });
     }
   });
+
+  it("静的本文へ誤った dir=rtl を付けず、非JSフォールバック配色とJS起動時の初期描画FOUC防止を出力する", async () => {
+    const outDir = await mkdtemp(join(tmpdir(), "baiten3d-fouc-test-"));
+    const runtimeDir = await mkdtemp(join(tmpdir(), "baiten3d-runtime-test-"));
+    try {
+      const { mkdir, writeFile } = await import("node:fs/promises");
+      await mkdir(join(runtimeDir, "assets"), { recursive: true });
+      await writeFile(join(runtimeDir, "assets/index-test.css"), "body{}");
+      await writeFile(join(runtimeDir, "assets/index-test.js"), "export {};");
+      await writeFile(
+        join(runtimeDir, "index.html"),
+        '<!doctype html><html><head><link rel="stylesheet" href="./assets/index-test.css"></head><body><script type="module" src="./assets/index-test.js"></script></body></html>'
+      );
+
+      await buildStaticSite({
+        projectDir: PROJECT_DIR,
+        outDir,
+        runtimeDistDir: runtimeDir,
+      });
+
+      const editionHtml = await readFile(
+        join(outDir, "it-news/index.html"),
+        "utf8"
+      );
+      const articleHtml = await readFile(
+        join(outDir, "it-news/webgpu-era/index.html"),
+        "utf8"
+      );
+
+      for (const html of [editionHtml, articleHtml]) {
+        expect(html).not.toContain('dir="rtl"');
+        expect(html).toContain(
+          '#baiten-root>main[class^="baiten-ssr-"]{max-width:56rem;'
+        );
+        expect(html).toContain(
+          'html.baiten-js-booting #baiten-root>main[class^="baiten-ssr-"]{opacity:0;pointer-events:none;}'
+        );
+        expect(html).toContain(
+          'document.documentElement.classList.add("baiten-js-booting")'
+        );
+        expect(html).toContain("window.__baitenBootTimer=setTimeout");
+      }
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+      await rm(runtimeDir, { recursive: true, force: true });
+    }
+  });
 });
