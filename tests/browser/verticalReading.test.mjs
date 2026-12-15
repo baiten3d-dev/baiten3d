@@ -59,9 +59,23 @@ test("縦書きのコラムを左端の一行から末尾の句点まで読む",
     "none",
     "左端の一行にぼかしを重ねない"
   );
-  await hint.waitFor();
-  const arrow = await hint.boundingBox();
-  assert.ok(arrow.x + arrow.width <= (await text.boundingBox()).x);
+  const expectArrowInMargin = async () => {
+    await hint.waitFor();
+    const visibleRatio = await hint.evaluate(
+      (element) =>
+        new Promise((resolve) => {
+          const observer = new IntersectionObserver(([entry]) => {
+            observer.disconnect();
+            resolve(entry.intersectionRatio);
+          });
+          observer.observe(element);
+        })
+    );
+    assert.ok(visibleRatio > 0.95, "左の余白で矢印が切れずに見える");
+    const arrow = await hint.boundingBox();
+    assert.ok(arrow.x + arrow.width <= (await text.boundingBox()).x);
+  };
+  await expectArrowInMargin();
   await text.hover();
   await page.mouse.wheel(0, 15);
   await page.waitForFunction(
@@ -69,7 +83,7 @@ test("縦書きのコラムを左端の一行から末尾の句点まで読む",
       document.querySelector('[data-page="1"] .baiten-mag-scroll').scrollLeft <
       0
   );
-  assert.ok(await hint.isVisible());
+  await expectArrowInMargin();
   assert.equal(
     await page
       .locator('[data-page="2"] .baiten-mag-scroll')
@@ -81,12 +95,12 @@ test("縦書きのコラムを左端の一行から末尾の句点まで読む",
   await hint.waitFor({ state: "hidden" });
   assert.ok(await text.evaluate((el) => el.scrollWidth === el.clientWidth));
   await size("大");
-  await hint.waitFor();
+  await expectArrowInMargin();
   await text.hover();
   await page.mouse.wheel(0, 1000);
   await hint.waitFor({ state: "hidden" });
   const last = text.getByText("終点に着いた。");
   assert.ok((await last.boundingBox()).x >= (await text.boundingBox()).x);
   await page.mouse.wheel(0, -20);
-  await hint.waitFor();
+  await expectArrowInMargin();
 });
