@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -3118,15 +3119,10 @@ function MagazineArticleBlock({
   const syncScrollHint = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (isVertical) {
-      const overflow = el.scrollWidth - el.clientWidth;
-      // vertical-rl では scrollLeft は 0 から負方向へ進む
-      setHasMoreScroll(overflow > 6 && Math.abs(el.scrollLeft) < overflow - 6);
-    } else {
-      const overflow = el.scrollHeight - el.clientHeight;
-      setHasMoreScroll(overflow > 6 && el.scrollTop < overflow - 6);
-    }
-  }, [isVertical]);
+    // vertical-rl では scrollLeft は 0 から負方向へ進む
+    const remaining = el.scrollWidth - el.clientWidth - Math.abs(el.scrollLeft);
+    setHasMoreScroll(remaining > 6);
+  }, []);
 
   // 縦書きブロックが切り替わったときも必ず先頭（右端/上端）から読み始められるようリセット
   // biome-ignore lint/correctness/useExhaustiveDependencies: 記事スラグ・書字方向切替時に確実に先頭へ戻す
@@ -3144,6 +3140,8 @@ function MagazineArticleBlock({
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(syncScrollHint);
     ro.observe(el);
+    // 文字サイズの変更で表示枠が変わらず、本文の幅だけが変わる場合も追う
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
   }, [syncScrollHint]);
 
@@ -3241,9 +3239,14 @@ function MagazineArticleBlock({
 
       {/* 縦書きは2段組み本文のみ右→左スクロール、横書きは全Markdown要素を本文フローで組版 */}
       {isVertical ? (
-        <div
-          className={`baiten-mag-scroll-wrap${hasMoreScroll ? " has-more-scroll" : ""} is-vertical`}
-        >
+        <div className="baiten-mag-scroll-wrap is-vertical">
+          {hasMoreScroll ? (
+            <ArrowLeft
+              aria-hidden="true"
+              className="baiten-mag-scroll-hint"
+              size={14}
+            />
+          ) : null}
           <div
             className="baiten-mag-scroll is-vertical"
             onScroll={syncScrollHint}
