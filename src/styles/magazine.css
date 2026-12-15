@@ -1216,18 +1216,23 @@
   pointer-events: none;
 }
 
-.baiten-mag-scroll-wrap.is-vertical.has-more-scroll::after {
-  content: "";
+/* 本文の幅を保ち、左の余白まで案内を描けるようにする。囲み記事には元の余白がある。 */
+.baiten-mag-blocks.is-vertical,
+.baiten-mag-blocks.is-vertical .baiten-mag-article:not(.baiten-mag-article--framed, .baiten-mag-article--tinted) {
+  margin-left: -16px;
+  padding-left: 16px;
+}
+
+.baiten-mag-scroll-wrap.is-vertical {
+  overflow: visible;
+}
+
+.baiten-mag-scroll-hint {
   position: absolute;
-  top: 0;
-  bottom: 8px;
-  left: 0;
-  width: 32px;
-  background: linear-gradient(
-    270deg,
-    rgba(250, 249, 246, 0) 0%,
-    rgba(250, 249, 246, 0.92) 100%
-  );
+  right: calc(100% + 2px);
+  top: 50%;
+  transform: translateY(-50%);
+  color: #62594d;
   pointer-events: none;
 }
 
